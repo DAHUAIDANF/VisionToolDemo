@@ -40,6 +40,11 @@ namespace VisionToolDemo.Vision.Automation
         PlcRead,        // PLC 读取（读寄存器/线圈 → 全局变量）
         PlcWrite,       // PLC 写入（寄存器/线圈 ← 常量或变量）
         TimerTrigger,   // 定时触发：按间隔节流（配合循环做周期采集/检测）
+        // ↓ OPC UA / MQTT 通信节点，同样追加在末尾：老图按整数存 Kind，插中间整张图错位
+        OpcRead,        // OPC UA 读取（节点标识 → 全局变量）
+        OpcWrite,       // OPC UA 写入（节点标识 ← 常量或变量）
+        MqttRead,       // MQTT 读取（订阅主题的最近一条 → 全局变量）
+        MqttPublish,    // MQTT 发布（主题 ← 内容：产线上报 / 联动上位机）
     }
 
     /// <summary>一个自动化节点</summary>
@@ -104,6 +109,10 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.PlcRead => "PLC读取",
             AutoNodeKind.PlcWrite => "PLC写入",
             AutoNodeKind.TimerTrigger => "定时触发",
+            AutoNodeKind.OpcRead => "OPC读取",
+            AutoNodeKind.OpcWrite => "OPC写入",
+            AutoNodeKind.MqttRead => "MQTT读取",
+            AutoNodeKind.MqttPublish => "MQTT发布",
             _ => "结束",
         };
 
@@ -133,6 +142,10 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.PlcRead => "PLC读取",
             AutoNodeKind.PlcWrite => "PLC写入",
             AutoNodeKind.TimerTrigger => "定时触发",
+            AutoNodeKind.OpcRead => "OPC读取",
+            AutoNodeKind.OpcWrite => "OPC写入",
+            AutoNodeKind.MqttRead => "MQTT读取",
+            AutoNodeKind.MqttPublish => "MQTT发布",
             _ => null,      // VisionOp 的算子由节点自带的 OpName 决定
         };
 
@@ -199,6 +212,26 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.PlcWrite =>
             [
                 ("值来源变量名", "值来源=变量 时用：取这个全局变量的数值写入 PLC（支持 {变量} 间接引用）", false),
+            ],
+            AutoNodeKind.OpcRead =>
+            [
+                ("节点标识", "如 ns=2;s=通道1.温度（先在「采集」页连上 OPC UA 服务端）；支持 {变量}", false),
+                ("结果变量名", "读到的值写进这个变量；留空默认「OPC结果」", false),
+            ],
+            AutoNodeKind.OpcWrite =>
+            [
+                ("节点标识", "如 ns=2;s=通道1.设定值；支持 {变量}", false),
+                ("写入值", "数字 / true / false / 文本（真/假 也认，读到什么就能原样写回）；支持 {变量}", false),
+            ],
+            AutoNodeKind.MqttRead =>
+            [
+                ("主题 / 过滤器", "订阅主题，可用 + 和 # 通配；留空 = 取最近收到的一条", false),
+                ("结果变量名", "收到的报文内容写进这个变量；留空默认「MQTT结果」", false),
+            ],
+            AutoNodeKind.MqttPublish =>
+            [
+                ("主题", "如 vision/line1/result；支持 {变量}", false),
+                ("内容", "报文内容（JSON / 文本），支持 {变量}", true),
             ],
             _ => [],
         };
@@ -1306,3 +1339,4 @@ namespace VisionToolDemo.Vision.Automation
         }
     }
 }
+

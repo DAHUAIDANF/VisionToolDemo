@@ -71,6 +71,11 @@ namespace VisionToolDemo.Wpf
             AddKind(AutoNodeKind.CameraGrab, "采集", "相机取图：从「采集」页已连接的相机抓一帧作为当前图");
             AddKind(AutoNodeKind.PlcRead, "采集", "PLC读取：读寄存器/线圈 → 全局变量（Modbus TCP/RTU）");
             AddKind(AutoNodeKind.PlcWrite, "采集", "PLC写入：写寄存器/线圈 ← 常量或变量（Modbus TCP/RTU）");
+            // 工作流页的"数据源"也要有 OPC UA / MQTT：产线上位机现在走这两条线，比 PLC 更常用
+            AddKind(AutoNodeKind.OpcRead, "采集", "OPC读取：OPC UA 节点 → 全局变量（采集页已连的服务端）");
+            AddKind(AutoNodeKind.OpcWrite, "采集", "OPC写入：OPC UA 节点 ← 常量或变量");
+            AddKind(AutoNodeKind.MqttRead, "采集", "MQTT读取：订阅主题的最近一条 → 全局变量（支持通配）");
+            AddKind(AutoNodeKind.MqttPublish, "采集", "MQTT发布：上报结果/联动上位机（主题 + 内容）");
             AddKind(AutoNodeKind.Match, "定位匹配", "用模板匹配找目标，输出中心坐标");
             AddKind(AutoNodeKind.Ocr, "识别", "字符识别（OCR），文字进变量");
             AddKind(AutoNodeKind.Rule, "判定", "一条规则：数值范围/等于/包含/非空/下限");

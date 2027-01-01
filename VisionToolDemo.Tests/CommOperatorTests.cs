@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using OpenCvSharp;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
@@ -249,6 +250,114 @@ namespace VisionToolDemo.Tests
             using var opc = back.CreateOpc();
             Assert.Equal("OPC UA", opc.Name);
             Assert.Equal("opc.tcp://192.168.1.30:4840", opc.EndpointUrl);
+        }
+
+        // ================================================================ 工作流节点
+
+        private static readonly AutoNodeKind[] CommKinds =
+        [
+            AutoNodeKind.OpcRead, AutoNodeKind.OpcWrite, AutoNodeKind.MqttRead, AutoNodeKind.MqttPublish,
+        ];
+
+        private static readonly string[] CommKindTitles = ["OPC读取", "OPC写入", "MQTT读取", "MQTT发布"];
+
+        [Fact(DisplayName = "工作流：OPC/MQTT 四种节点已进节点库「采集」分组，标题与算子一一对应")]
+        public void WorkflowKinds_AreInCatalogAndMapToOperators()
+        {
+            for (int i = 0; i < CommKinds.Length; i++)
+            {
+                var kind = CommKinds[i];
+                string title = CommKindTitles[i];
+
+                Assert.Equal(title, AutoNodeInfo.Title(kind));
+                Assert.Equal(title, AutoNodeInfo.TaskName(kind));
+                Assert.NotNull(VisionTaskRegistry.GetTask(title));
+
+                var item = NodeCatalog.All.FirstOrDefault(c => c.Kind == kind);
+                Assert.True(item != null, title + " 没进节点库：工作流页左栏里找不到它");
+                Assert.Equal("采集", item!.Category);
+                Assert.Equal(title, item.Title);
+                Assert.False(string.IsNullOrWhiteSpace(item.Sub), title + " 缺少一句话说明");
+            }
+        }
+
+        [Fact(DisplayName = "工作流：OPC/MQTT 节点的字符串槽与参数默认值齐全（参数名全中文并带提示）")]
+        public void WorkflowKinds_HaveSlotsAndParams()
+        {
+            foreach (var kind in CommKinds)
+            {
+                var slots = AutoNodeInfo.StringSlots(kind);
+                Assert.True(slots.Length >= 2, AutoNodeInfo.Title(kind) + " 至少要两个槽：地址/主题 + 变量名");
+                foreach (var s in slots)
+                {
+                    Assert.Matches("[\u4e00-\u9fa5]", s.Name);
+                    Assert.False(string.IsNullOrWhiteSpace(s.Tip), s.Name + " 缺提示");
+                }
+
+                // 参数定义来自对应算子，默认值与定义等长（新建节点就能直接跑）
+                var node = new AutoNode { Id = 1, Kind = kind };
+                var defs = AutoNodeInfo.Params(node);
+                Assert.NotNull(defs);
+                Assert.Equal(defs!.Length, AutoNodeInfo.DefaultParams(node).Length);
+                foreach (var d in defs)
+                {
+                    Assert.Matches("[\u4e00-\u9fa5]", d.ParamName);
+                    Assert.False(string.IsNullOrWhiteSpace(d.Tip));
+                }
+            }
+        }
+
+        [Fact(DisplayName = "工作流：OPC/MQTT 节点存盘再读回，种类/参数/节点标识/主题都不丢")]
+        public void WorkflowKinds_SurviveGraphRoundTrip()
+        {
+            var g = new AutomationGraph();
+            var start = g.Add(AutoNodeKind.Start, 0, 0);
+            var opcRead = g.Add(AutoNodeKind.OpcRead, 200, 0);
+            var opcWrite = g.Add(AutoNodeKind.OpcWrite, 400, 0);
+            var mqttPublish = g.Add(AutoNodeKind.MqttPublish, 600, 0);
+            var mqttRead = g.Add(AutoNodeKind.MqttRead, 800, 0);
+
+            opcRead.Params = new[] { 1 };                       // 值加类型
+            opcWrite.Params = new[] { 1 };                      // 写后读回校验
+            mqttPublish.Params = new[] { 1, 0 };                // QoS1，不保留
+            mqttRead.Params = new[] { 1500 };
+
+            g.SetNodeString(opcRead.Id, 0, "ns=2;s=通道1.温度");
+            g.SetNodeString(opcRead.Id, 1, "温度");
+            g.SetNodeString(opcWrite.Id, 0, "ns=2;s=通道1.设定值");
+            g.SetNodeString(opcWrite.Id, 1, "{温度}");
+            g.SetNodeString(mqttPublish.Id, 0, "vision/line1/result");
+            g.SetNodeString(mqttPublish.Id, 1, "{\"结果\":\"{总判定}\"}");
+            g.SetNodeString(mqttRead.Id, 0, "vision/line1/command");
+            g.SetNodeString(mqttRead.Id, 1, "上位指令");
+
+            start.NextId = opcRead.Id;
+
+            string json = AutomationGraphIO.Export(g);
+            var back = new AutomationGraph();
+            AutomationGraphIO.Import(back, json);
+
+            Assert.Equal(5, back.Nodes.Count);
+            Assert.Equal(AutoNodeKind.OpcRead, back.Nodes.First(n => n.Kind == AutoNodeKind.OpcRead).Kind);
+            Assert.Equal("OPC读取", AutoNodeInfo.Title(back.Nodes.First(n => n.Kind == AutoNodeKind.OpcRead).Kind));
+
+            var r2 = back.Nodes.First(n => n.Kind == AutoNodeKind.OpcRead);
+            Assert.Equal("ns=2;s=通道1.温度", back.GetNodeString(r2.Id, 0));
+            Assert.Equal("温度", back.GetNodeString(r2.Id, 1));
+            Assert.Equal(1, r2.Params[0]);
+
+            var p2 = back.Nodes.First(n => n.Kind == AutoNodeKind.MqttPublish);
+            Assert.Equal("vision/line1/result", back.GetNodeString(p2.Id, 0));
+            Assert.Equal("{\"结果\":\"{总判定}\"}", back.GetNodeString(p2.Id, 1));
+            Assert.Equal(1, p2.Params[0]);
+
+            var mr = back.Nodes.First(n => n.Kind == AutoNodeKind.MqttRead);
+            Assert.Equal(1500, mr.Params[0]);
+            Assert.Equal("vision/line1/command", back.GetNodeString(mr.Id, 0));
+
+            var ow = back.Nodes.First(n => n.Kind == AutoNodeKind.OpcWrite);
+            Assert.Equal("ns=2;s=通道1.设定值", back.GetNodeString(ow.Id, 0));
+            Assert.Equal("{温度}", back.GetNodeString(ow.Id, 1));
         }
     }
 }
