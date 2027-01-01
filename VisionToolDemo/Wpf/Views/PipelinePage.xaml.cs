@@ -423,6 +423,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void OpenVideoInteractive()
         {
+            if (BlockedWhileRunning("换视频")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "打开视频",
@@ -461,6 +462,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void OpenCameraInteractive()
         {
+            if (BlockedWhileRunning("换输入图")) return;
             var win = new CameraWindow { Owner = Window.GetWindow(this) };
             if (win.ShowDialog() != true || win.CapturedMat == null || win.CapturedMat.Empty()) return;
             SetInputImage(win.CapturedMat, "相机取帧");
