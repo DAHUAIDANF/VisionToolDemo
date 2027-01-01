@@ -29,6 +29,9 @@ namespace VisionToolDemo.Vision
         public string Summary = "";
         public bool Ok = true;
         public Mat Output;
+
+        /// <summary>本步结构化结果（算子未实现 IStructuredResult 时为空表）</summary>
+        public List<ResultItem> Results = new();
     }
 
     /// <summary>
@@ -39,6 +42,46 @@ namespace VisionToolDemo.Vision
     /// </summary>
     public static class OperatorChain
     {
+        /// <summary>
+        /// 取一个算子的结构化结果。算子没实现 IStructuredResult 或有文字摘要时，
+        /// 用摘要顶上 —— 否则结果面板对绝大多数算子是一张空网格，现场会误以为"这一步没执行"。
+        /// 本方法绝不抛异常：图已经算完了，不能因为整理展示把整批判成失败。
+        /// </summary>
+        public static List<ResultItem> CollectResults(IVisionTask task)
+        {
+            if (task == null) return new List<ResultItem>();
+
+            if (task is IStructuredResult sr)
+            {
+                try
+                {
+                    var items = sr.LastResultItems;
+                    if (items != null && items.Count > 0) return new List<ResultItem>(items);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine("整理结构化结果失败：" + task.TaskName + " " + ex.Message);
+                }
+            }
+
+            if (task is IResultReporter rep)
+            {
+                try
+                {
+                    string summary = rep.LastSummary;
+                    if (!string.IsNullOrWhiteSpace(summary))
+                        return new List<ResultItem> { ResultItemText(summary) };
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine("读取算子摘要失败：" + task.TaskName + " " + ex.Message);
+                }
+            }
+            return new List<ResultItem>();
+        }
+
+        private static ResultItem ResultItemText(string summary) => R.Text("摘要", summary);
+
         public static string ToJson(IEnumerable<ChainStepData> steps)
             => JsonConvert.SerializeObject(steps ?? Enumerable.Empty<ChainStepData>(), Formatting.Indented);
 
@@ -154,6 +197,8 @@ namespace VisionToolDemo.Vision
 
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = (task as IResultReporter)?.LastSummary ?? "";
+                        row.Results = CollectResults(task);
+                        row.Results = CollectResults(task);
                         row.Output = output;
                         current = output;
                         last = output;

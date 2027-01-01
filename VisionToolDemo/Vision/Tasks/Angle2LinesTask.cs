@@ -12,8 +12,21 @@ namespace VisionToolDemo.Vision.Tasks
     /// 用于弯角件角度、装配位置检测，配合 ROI 框选角部使用。
     /// 参数：Canny 低/高阈值、最短线段长度。
     /// </summary>
-    public class Angle2LinesTask : IVisionTask, IResultReporter
+    public class Angle2LinesTask : IVisionTask, IResultReporter, IStructuredResult
     {
+
+        /// <summary>结构化结果：两线夹角与代表线总长（Angle 失败时保持 0，靠状态区分）</summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(3);
+                list.Add(R.Text("模式", HasManualLines ? "手动标定" : "自动检测"));
+                list.Add(R.Text("结果", LastSummary));
+                return list;
+            }
+        }
+
         public string TaskName => "两线夹角";
 
         public string LastSummary { get; private set; } = "";

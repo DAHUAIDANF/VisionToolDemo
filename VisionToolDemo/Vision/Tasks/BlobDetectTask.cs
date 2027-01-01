@@ -1,5 +1,6 @@
 ﻿using System;
 using OpenCvSharp;
+using System.Collections.Generic;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -8,8 +9,21 @@ namespace VisionToolDemo.Vision.Tasks
     /// 输出原图叠加斑点圆圈。用于圆点阵列、细胞、焊点定位。
     /// 参数：最小半径、最大半径、灰度极性、检测阈值。
     /// </summary>
-    public class BlobDetectTask : IVisionTask, IResultReporter
+    public class BlobDetectTask : IVisionTask, IResultReporter, IStructuredResult
     {
+
+        /// <summary>结构化结果：斑点个数（面积/圆度分布见摘要）</summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(2);
+                list.Add(R.Int("斑点数", BlobCount, "个", BlobCount > 0 ? ResultState.Ok : ResultState.Ng));
+                list.Add(R.Text("摘要", LastSummary));
+                return list;
+            }
+        }
+
         public string TaskName => "斑点检测";
 
         public string LastSummary { get; private set; } = "";

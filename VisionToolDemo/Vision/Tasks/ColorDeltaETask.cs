@@ -1,5 +1,6 @@
 using System;
 using OpenCvSharp;
+using System.Collections.Generic;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -17,8 +18,21 @@ namespace VisionToolDemo.Vision.Tasks
     ///   · 参考色模式 —— 取图上某个矩形区域的平均色作参考，分割全图相似区域；
     ///   · 色差图模式 —— 输出逐像素 ΔE 热图，用来定位色偏/污点，不做二值分割。
     /// </summary>
-    public class ColorDeltaETask : IVisionTask, IResultReporter
+    public class ColorDeltaETask : IVisionTask, IResultReporter, IStructuredResult
     {
+
+        /// <summary>结构化结果：目标色匹配率（内部 0~1 换算为百分比）</summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(3);
+                list.Add(R.Num("匹配率", MatchFraction * 100.0, "%", 2, MatchFraction > 0 ? ResultState.Ok : ResultState.Ng));
+                list.Add(R.Text("参考Lab", string.Format("({0},{1},{2})", LastReferenceLab.Item0, LastReferenceLab.Item1, LastReferenceLab.Item2)));
+                return list;
+            }
+        }
+
         public string TaskName => "色差ΔE分割";
 
         public string LastSummary { get; private set; } = "";

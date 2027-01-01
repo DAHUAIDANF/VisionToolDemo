@@ -13,8 +13,32 @@ namespace VisionToolDemo.Vision.Tasks
     /// 显示分工：圆环带（黄）+ 扫描方向箭头（青）由 UI 层叠加在原图上；
     /// 本任务在结果图上只绘制拟合出的圆（绿）。
     /// </summary>
-    public class CircleCaliperTask : IVisionTask, IResultReporter, IStatefulTask
+    public class CircleCaliperTask : IVisionTask, IResultReporter, IStatefulTask, IStructuredResult
     {
+
+        /// <summary>结构化结果：圆心/半径/边缘点（工具几何由卡尺状态维护，不在此列）</summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(5);
+                list.Add(R.Flag("定位成功", HasCircle));
+                if (FitOk)
+                {
+                    var st = HasCircle ? ResultState.Ok : ResultState.Ng;
+                    list.Add(R.At("圆心X", FitCenter.X, FitCenter.X, FitCenter.Y, "px", 2, st));
+                    list.Add(R.At("圆心Y", FitCenter.Y, FitCenter.X, FitCenter.Y, "px", 2, st));
+                    list.Add(R.Num("半径", FitRadius, "px", 2, st));
+                    list.Add(R.Int("边缘点", FitPointCount, "个"));
+                }
+                else
+                {
+                    list.Add(R.Text("说明", "拟合未完成（边缘点不足或共线）"));
+                }
+                return list;
+            }
+        }
+
         public string TaskName => "圆卡尺";
 
         /// <summary>圆心与半径（真实像素坐标），UI 层拖动后赋值</summary>
