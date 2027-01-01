@@ -9,6 +9,7 @@ namespace VisionToolDemo.Tests
     /// 坐标系换算回归测试（覆盖 ROI 框选/点击坐标链路：图像坐标 → 屏幕坐标）。
     /// ImageToScreen 是纯数学，Windows/Linux 均可运行。
     /// </summary>
+[Collection(AutomationGlobals.CollectionName)]
     public class CoordinateSpaceImageToScreenTests
     {
         [Theory]

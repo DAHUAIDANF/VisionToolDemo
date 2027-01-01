@@ -23,6 +23,7 @@ namespace VisionToolDemo.Tests
     ///   P3-2 结果聚合：0 条规则 + 跳过不计入时仍按"无规则时判定"配置
     ///   P3-3 窗口"是否存在"找不到算正常答案，不算动作跳过
     /// </summary>
+[Collection(AutomationGlobals.CollectionName)]
     public class WorkflowReviewFixTests
     {
         // ================================================================ P1-1 换算比

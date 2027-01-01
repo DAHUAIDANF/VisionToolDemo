@@ -18,6 +18,7 @@ namespace VisionToolDemo.Tests
     /// 生产级加固回归：xlsx 数值边界、算子链/流水线文件健壮性、浏览器协议校验、
     /// 自动化循环输出图释放与批量取消。
     /// </summary>
+[Collection(AutomationGlobals.CollectionName)]
     public class ProductionHardeningTests
     {
         private static string ReadSheet1(byte[] xlsxBytes)

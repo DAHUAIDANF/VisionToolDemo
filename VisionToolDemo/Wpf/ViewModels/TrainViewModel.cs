@@ -147,13 +147,21 @@ namespace VisionToolDemo.Wpf.ViewModels
         public void AppendLog(string line) => AppendText((line ?? "") + Environment.NewLine);
 
         /// <summary>
+        /// 界面日志窗口上限：超过 24000 字符只留最近 12000。
+        /// 全量日志已经逐次落盘到 logs\train-*.log（见 TrainLogFile），界面不需要再扛几万字符：
+        /// TextBox 每换一次前景/背景色（切主题就在改它）都要把整串文本重新排版，串越长越卡。
+        /// </summary>
+        private const int LogTextMax = 24_000;
+        private const int LogTextKeep = 12_000;
+
+        /// <summary>
         /// 追加一整段文本（自带换行）。界面把高频日志攒成一段再一次性写，
         /// 免得每行都整串重设 TextBox 内容（几万字符时每次都要重新排版）。
         /// </summary>
         public void AppendText(string block)
         {
             if (string.IsNullOrEmpty(block)) return;
-            if (LogText.Length > 60_000) LogText = LogText.Substring(LogText.Length - 40_000);
+            if (LogText.Length > LogTextMax) LogText = LogText.Substring(LogText.Length - LogTextKeep);
             LogText += block;
         }
     }

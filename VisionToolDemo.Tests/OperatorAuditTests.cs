@@ -24,6 +24,7 @@ namespace VisionToolDemo.Tests
     /// 会碰硬件、起进程、写外部文件、联网的算子（相机/PLC/浏览器/命令行/云）不自动执行，
     /// 只检查参数声明，单独列成"需人工/环境验证"，不假装通过。
     /// </summary>
+[Collection(AutomationGlobals.CollectionName)]
     public class OperatorAuditTests
     {
         // ------------------------------ 发现 ------------------------------

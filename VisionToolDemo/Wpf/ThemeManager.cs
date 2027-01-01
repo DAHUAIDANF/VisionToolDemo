@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using VisionToolDemo.Vision;
 
 namespace VisionToolDemo.Wpf
 {
@@ -43,14 +46,42 @@ namespace VisionToolDemo.Wpf
         public static int Current { get; private set; }
 
         /// <summary>
-        /// 页面级合并了 Styles.xaml 的根元素（每页一套独立 brush 实例，与 Application 级不同步）。
-        /// 注册后主题切换会同步就地改这些页面字典里的实例，保证页面颜色即时跟随。
+        /// 逐键诊断日志开关。默认关闭：一次切换有 (1+页面数)×18 次改色，
+        /// 逐键写盘会让切换卡住（实测本机 204 次逐行追加 ≈ 2.2 秒），
+        /// 排查"哪个键没变色"时才临时打开（每次切换后写一次）。
         /// </summary>
+        public static bool Verbose { get; set; }
+
+        /// <summary>上一次成功应用的主题索引（-1 = 还没应用过）</summary>
+        private static int _appliedIndex = -1;
+
+        /// <summary>上一次应用后实际生效的配色（key → 打包 ARGB），用于判断"重复点同一主题"</summary>
+        private static Dictionary<string, uint> _appliedColors = new();
+
+        /// <summary>主题索引 → 打包后的配色表（避免每次切换重新打包）</summary>
+        private static readonly Dictionary<int, Dictionary<string, uint>> _packed = new();
+
+        /// <summary>Verbose 模式下的逐键明细缓冲：每次切换只落盘一次，绝不逐键写文件</summary>
+        private static readonly List<string> _paintNotes = new();
+
+        /// <summary>页面级合并了 Styles.xaml 的根元素（每页一套独立 brush 实例，与 Application 级不同步）。</summary>
         private static readonly List<FrameworkElement> _pageRoots = new();
+
+        /// <summary>打包配色表：Color → uint(ARGB)</summary>
+        private static Dictionary<string, uint> PackedOf(int index)
+        {
+            if (_packed.TryGetValue(index, out var cached)) return cached;
+            var map = new Dictionary<string, uint>();
+            foreach (var kv in Themes[index].Colors)
+                map[kv.Key] = ThemePlan.Pack(kv.Value.A, kv.Value.R, kv.Value.G, kv.Value.B);
+            _packed[index] = map;
+            return map;
+        }
 
         /// <summary>
         /// 页面注册：把页面根元素加入主题同步列表，并立即把当前主题应用到其合并字典
         /// （懒加载页面创建时调用，避免新页面显示默认配色）。
+        /// 每页只有一份 Styles.xaml 副本、18 个 brush，这里是纯内存操作，不写日志。
         /// </summary>
         public static void RegisterPage(FrameworkElement root)
         {
@@ -59,8 +90,9 @@ namespace VisionToolDemo.Wpf
             if (Application.Current == null) return;
             try
             {
+                int scanned = 0;
                 foreach (ResourceDictionary m in root.Resources.MergedDictionaries)
-                    Repaint(m, Themes[Current]);
+                    Repaint(m, Themes[Current], ref scanned);
             }
             catch (Exception ex) { Log("页面注册同步异常: " + ex.Message); }
         }
@@ -69,30 +101,49 @@ namespace VisionToolDemo.Wpf
         public static void Apply(int index)
         {
             if (index < 0 || index >= Themes.Length) return;
-            Current = index;
             var t = Themes[index];
+            var packed = PackedOf(index);
+
+            // 重复点击同一套主题（或配色本来就已经是这套）：直接返回。
+            // 以前每次点击都无条件走一遍全量就地改色 + 逐键写盘，等于白卡一次。
+            if (index == _appliedIndex && ThemePlan.Same(_appliedColors, packed)) return;
+            Current = index;
+
+            int changed = 0, scanned = 0, roots = 0;
+            var diff = ThemePlan.ChangedKeys(_appliedColors, packed);
+            _paintNotes.Clear();
+            var sw = Stopwatch.StartNew();
             try
             {
-                if (Application.Current == null) return;
-                Log("开始应用");
-                Repaint(Application.Current.Resources, t);
+                if (Application.Current == null) { Save(); return; }
+                changed += Repaint(Application.Current.Resources, t, ref scanned);
                 // 页面级合并的 Styles.xaml 实例是独立 brush，必须一并就地改色，主题才能即时生效
                 foreach (var root in _pageRoots)
                 {
                     try
                     {
                         foreach (ResourceDictionary m in root.Resources.MergedDictionaries)
-                            Repaint(m, t);
+                            changed += Repaint(m, t, ref scanned);
+                        roots++;
                     }
                     catch (Exception ex) { Log("页面同步异常: " + ex.Message); }
                 }
-                Log("应用完成");
+                _appliedIndex = index;
+                _appliedColors = packed;
             }
             catch (Exception ex)
             {
                 // 主题应用失败不影响程序运行（保持旧配色），但记录原因供排查
                 Log("应用异常: " + ex.GetType().Name + " " + ex.Message);
             }
+            sw.Stop();
+
+            // 一次切换只写一行（含耗时与改色处数），下次再报"卡"可直接看数字
+            var missing = ThemePlan.MissingKeys(t.Colors.Keys);
+            Log($"切换「{t.Name}」：配色差异 {diff.Count} 键，改色 {changed}/{scanned} 处，" +
+                $"页面根 {roots} 个，用时 {sw.ElapsedMilliseconds} ms" +
+                (missing.Count > 0 ? "；缺配色键: " + string.Join(",", missing) : "") +
+                (Verbose && _paintNotes.Count > 0 ? "；逐键: " + string.Join(" ", _paintNotes) : ""));
             Save();
         }
 
@@ -101,32 +152,44 @@ namespace VisionToolDemo.Wpf
         /// 关键：ResourceDictionary 的索引器【不查 MergedDictionaries】，直接 Application.Current.Resources[key]
         /// 永远取不到 Styles.xaml 里的实例；而控件 StaticResource 早已一次性绑定到 merged 里的实例，
         /// 只有就地改这个实例，已加载的所有控件才会即时变色（替换键对已绑定控件无效——那是主题不生效的根因）。
+        ///
+        /// 返回真正改动的 brush 数，scanned 累加命中的 brush 总数（含已是目标色而跳过的）。
+        /// 已是目标色的 brush 一律跳过：改 Color 会让所有引用它的元素失效重绘，重复设同色是纯浪费。
+        /// 本方法在 UI 线程上、每次切换跑 (1+页面数)×18 次，因此**不做任何 IO 与字符串拼接**。
         /// </summary>
-        private static void Repaint(ResourceDictionary rd, ThemePalette t)
+        private static int Repaint(ResourceDictionary rd, ThemePalette t, ref int scanned)
         {
-            if (rd == null) return;
+            if (rd == null) return 0;
+            int changed = 0;
             foreach (ResourceDictionary m in rd.MergedDictionaries)
-                Repaint(m, t);
+                changed += Repaint(m, t, ref scanned);
             foreach (var kv in t.Colors)
             {
                 if (rd[kv.Key] is not SolidColorBrush b) continue;   // 只查本字典直接定义的键
+                scanned++;
+                if (b.Color == kv.Value) continue;                   // 已是目标色，跳过重绘
                 try
                 {
                     // 就地改：已绑定控件（含 StaticResource 与 DynamicResource）全部跟随
                     b.Color = kv.Value;
-                    Log($"  {kv.Key}: #{(kv.Value.R << 16) | (kv.Value.G << 8) | kv.Value.B:X6} (就地改)");
                 }
                 catch (InvalidOperationException)
                 {
                     // 个别被冻结（Style Setter 共享时 WPF 会冻结 Freezable）的 brush 无法就地改：
                     // 替换键 + 控件改为 DynamicResource 引用（Styles.xaml 的 Setter 已是动态引用）即跟随
                     rd[kv.Key] = new SolidColorBrush(kv.Value);
-                    Log($"  {kv.Key}: #{(kv.Value.R << 16) | (kv.Value.G << 8) | kv.Value.B:X6} (冻结→替换键)");
                 }
+                changed++;
+                if (Verbose)
+                    _paintNotes.Add($"{kv.Key}=#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
             }
+            return changed;
         }
 
-        /// <summary>诊断日志：主题切换详情写 %APPDATA%\VisionToolDemo\theme.log，实机排查"哪个键没变色"用</summary>
+        /// <summary>
+        /// 诊断日志：主题切换详情写 %APPDATA%\VisionToolDemo\theme.log。
+        /// 调用点已收敛到"每次切换一行"（逐键明细只在 Verbose 打开时才有，且同样一次落盘）。
+        /// </summary>
         private static void Log(string line)
         {
             try

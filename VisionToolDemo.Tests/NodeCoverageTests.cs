@@ -15,6 +15,7 @@ namespace VisionToolDemo.Tests
     /// 3) 全部视觉算子（111 个）作为"视觉算子"节点逐一可执行
     /// 运行：dotnet test VisionToolDemo.Tests --filter NodeCoverageTests
     /// </summary>
+[Collection(AutomationGlobals.CollectionName)]
     public class NodeCoverageTests
     {
         /// <summary>构造 开始 → 目标节点 → 结束 的最小图，返回目标节点 id</summary>
