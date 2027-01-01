@@ -172,14 +172,18 @@ namespace VisionToolDemo.Wpf.Views
             }
             try
             {
-                var trainer = new DeepTrainer();
-                var stats = trainer.LoadFolder(dir);   // 返回 类别名 -> 样本数
+                var stats = new DeepTrainer().CountFolder(dir);   // 只数文件，不解码（否则上千张要冻结几十秒）
                 // 扫描子文件夹 = 明确切换到「子文件夹=类别」模式，退出标注模式（_useAnnotated=false）。
                 // 之前点过「从标注训练集加载」的话，不重置这里会一直按标注模式训练（这就是"取消不了"的根因）。
                 _useAnnotated = false;
                 if (stats.Count == 0)
                 {
-                    ScanInfo.Text = "该目录下没有找到任何图片（子文件夹=类别，支持 png/jpg/jpeg/bmp/webp）";
+                    ScanInfo.Text = "该目录下没有子文件夹（子文件夹=类别，支持 png/jpg/jpeg/bmp/webp/tif/tiff）";
+                    return;
+                }
+                if (stats.Values.Sum() == 0)
+                {
+                    ScanInfo.Text = "该目录的子文件夹里没有找到任何图片（子文件夹=类别，支持 png/jpg/jpeg/bmp/webp/tif/tiff）";
                     return;
                 }
                 ScanInfo.Text = "已切换到「子文件夹=类别」模式（取消标注）。类别 " + stats.Count + " 个，共 " + stats.Values.Sum() + " 张："
@@ -195,8 +199,12 @@ namespace VisionToolDemo.Wpf.Views
 
         // ============================== 参数读取 ==============================
 
-        /// <summary>从界面读取参数并构造训练器；参数非法时抛出带提示的异常</summary>
-        private DeepTrainer BuildTrainer()
+        /// <summary>
+        /// 从界面读取参数并构造训练器（只读参数、不加载数据）。
+        /// 加载数据集要解码成百上千张图，几十秒起步，必须放后台线程 ——
+        /// 以前是在这里同步 LoadFolder，点「开始训练」后整个窗口直接假死，还没任何提示。
+        /// </summary>
+        private DeepTrainer ReadTrainerSettings()
         {
             var t = new DeepTrainer();
             if (!int.TryParse(SideBox.Text.Trim(), out int side)) throw new InvalidOperationException("输入边长必须是整数");
@@ -220,7 +228,13 @@ namespace VisionToolDemo.Wpf.Views
             if (t.Lr <= 0 || t.Lr > 1) throw new InvalidOperationException("学习率需在 (0,1]");
             var dir = TrainDirBox.Text.Trim();
             if (!Directory.Exists(dir)) throw new InvalidOperationException("训练集目录不存在：" + dir);
-            if (_useAnnotated)
+            return t;
+        }
+
+        /// <summary>按当前模式加载数据集（标注框 / 子文件夹分类），供后台线程调用</summary>
+        private void LoadDataset(DeepTrainer t, string dir, bool annotated)
+        {
+            if (annotated)
             {
                 // 标注模式：从 标注.json 加载（框选目标+标签，人像姓名/产品NG类型识别用）
                 t.LoadAnnotated(dir);
@@ -231,24 +245,67 @@ namespace VisionToolDemo.Wpf.Views
                 t.LoadFolder(dir);
                 if (t.Labels.Count < 2) throw new InvalidOperationException("至少需要 2 个类别（子文件夹）");
             }
-            return t;
         }
 
         // ============================== 训练 ==============================
 
-        /// <summary>开始训练：后台线程执行，日志实时回流，可停止</summary>
-        private void BtnTrain_Click(object sender, RoutedEventArgs e)
+        /// <summary>开始训练：数据集在后台加载（有进度、可停止），加载完再进训练线程，日志实时回流</summary>
+        private async void BtnTrain_Click(object sender, RoutedEventArgs e)
         {
             if (_training) return;
             DeepTrainer trainer;
-            try { trainer = BuildTrainer(); }
+            try { trainer = ReadTrainerSettings(); }
             catch (Exception ex) { TrainStatus.Text = "参数错误：" + ex.Message; AppendLog("[错误] " + ex.Message); return; }
 
+            string dir = TrainDirBox.Text.Trim();
+            bool annotated = _useAnnotated;
             _trainer = trainer;
             _training = true;
             Vm.IsTrainRunning = true;
             Vm.IsModelReady = false;
             // _model 保持（加载过 .vtmodel 时=继续训练的种子）；首次训练为空=从头开始
+            AppendLog(annotated
+                ? "==== 加载标注训练集：" + dir + " ===="
+                : "==== 加载训练集：" + dir + " ====");
+
+            // 加载阶段：进度条改成"张数"，停止按钮同样可用（加载器每张检查一次停止标记）
+            trainer.OnLoadProgress = (done, total) => Ui(() =>
+            {
+                TrainStatus.Text = string.Format("正在加载样本 {0}/{1}…（可点停止）", done, total);
+                TrainProgress.Maximum = Math.Max(1, total);
+                TrainProgress.Value = done;
+                ProgText.Text = done + "/" + total;
+            });
+            TrainStatus.Text = "正在加载样本…";
+            try
+            {
+                await Task.Run(() => LoadDataset(trainer, dir, annotated));
+            }
+            catch (OperationCanceledException)
+            {
+                ResetAfterLoadCancel("已取消加载（未进入训练）");
+                return;
+            }
+            catch (Exception ex)
+            {
+                _training = false;
+                Vm.IsTrainRunning = false;
+                TrainStatus.Text = "数据加载失败：" + ex.Message;
+                AppendLog("[错误] 数据加载失败：" + ex.Message);
+                return;
+            }
+            finally
+            {
+                trainer.OnLoadProgress = null;
+            }
+
+            // 加载完成 → 进入训练。停止标记可能是在加载阶段被点下的
+            if (trainer.StopRequested)
+            {
+                ResetAfterLoadCancel("已停止（加载完成前点了停止）");
+                return;
+            }
+
             TrainStatus.Text = "训练中…（轮数 " + trainer.Epochs + "，学习率 " + trainer.Lr + "）";
             // 训练监控初始化：清空曲线、进度条按总轮数、摘要重置、开始计时
             _lossHist.Clear();
@@ -273,6 +330,14 @@ namespace VisionToolDemo.Wpf.Views
                 DrawChart(ChartLoss, _lossHist, Color.FromRgb(240, 101, 67));   // 红橙=loss
                 DrawChart(ChartAcc, _accHist, Color.FromRgb(52, 168, 83));      // 绿=acc
             });
+            // 轮内进度：大样本一轮要跑很久，只按轮回调时进度条会长时间不动（像卡死）。
+            // 每轮最多刷 20 次，避免 Dispatcher 队列被进度回调淹掉。
+            trainer.OnBatch = (ep, done, total) =>
+            {
+                int every = Math.Max(1, total / 20);
+                if (done != total && done % every != 0) return;
+                Ui(() => ProgText.Text = string.Format("{0}/{1} · 批 {2}/{3}", ep, trainer.Epochs, done, total));
+            };
             AppendLog("==== 开始训练：类别 " + string.Join("/", trainer.Labels)
                 + "，样本 " + trainer.Samples.Count + "，边长 " + trainer.InputSide + " ====");
 
@@ -294,6 +359,15 @@ namespace VisionToolDemo.Wpf.Views
                 var model = prev.Status == TaskStatus.RanToCompletion ? prev.Result : null;
                 Ui(() => OnTrainDone(model));
             }, TaskScheduler.Default);
+        }
+
+        /// <summary>加载阶段被取消/停止时的统一收尾（还没进训练线程，按钮状态要自己恢复）</summary>
+        private void ResetAfterLoadCancel(string message)
+        {
+            _training = false;
+            Vm.IsTrainRunning = false;
+            TrainStatus.Text = message;
+            AppendLog("[提示] " + message);
         }
 
         /// <summary>训练结束（成功或失败）统一收尾：更新状态、恢复按钮</summary>
@@ -322,11 +396,11 @@ namespace VisionToolDemo.Wpf.Views
             }
         }
 
-        /// <summary>请求停止训练（训练器在轮与轮之间检查标记）</summary>
+        /// <summary>请求停止训练（加载阶段每张图检查一次；训练阶段每批检查一次，不用等整轮跑完）</summary>
         private void BtnStop_Click(object sender, RoutedEventArgs e)
         {
             if (_trainer != null) _trainer.StopRequested = true;
-            AppendLog("[提示] 已请求停止，当前轮结束后生效");
+            AppendLog("[提示] 已请求停止：加载阶段立即生效，训练阶段在当前批结束后生效");
         }
 
         // ============================== 验证 ==============================
@@ -1175,15 +1249,25 @@ namespace VisionToolDemo.Wpf.Views
             if (!quiet) ScanInfo.Text = $"已保存 {_annotItems.Count} 条标注到 标注.json，已切换到标注模式（直接点「开始训练」即可）";
         }
 
-        /// <summary>从标注训练集加载：训练器按标注框+标签构建样本，可直接训练</summary>
-        private void BtnLoadAnnot_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// 从标注训练集加载：按标注框+标签构建样本，可直接训练。
+        /// 加载要按框裁图（每个框一次缩放），几千个框也是几十秒 —— 放后台跑，别冻住界面。
+        /// </summary>
+        private async void BtnLoadAnnot_Click(object sender, RoutedEventArgs e)
         {
             var dir = TrainDirBox.Text.Trim();
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { ScanInfo.Text = "目录不存在：" + dir; return; }
+            if (_training) { ScanInfo.Text = "训练进行中，先停下再加载标注训练集"; return; }
+
+            var trainer = new DeepTrainer();
+            _training = true;                     // 借这个标记挡住重复点击（不是训练，但没有它加载期间按钮还能再点）
+            Vm.IsTrainRunning = true;
+            ScanInfo.Text = "正在加载标注训练集…";
+            trainer.OnLoadProgress = (done, total) => Ui(() =>
+                ScanInfo.Text = string.Format("正在加载标注训练集 {0}/{1}…", done, total));
             try
             {
-                var trainer = new DeepTrainer();
-                var stats = trainer.LoadAnnotated(dir);
+                var stats = await Task.Run(() => trainer.LoadAnnotated(dir));
                 _useAnnotated = true;
                 ScanInfo.Text = "标注训练集：标签 " + stats.Count + " 个，样本 " + stats.Values.Sum() + " 个："
                     + string.Join("，", stats.Select(kv => kv.Key + "×" + kv.Value))
@@ -1192,6 +1276,12 @@ namespace VisionToolDemo.Wpf.Views
             catch (Exception ex)
             {
                 ScanInfo.Text = "加载标注训练集失败：" + ex.Message;
+            }
+            finally
+            {
+                trainer.OnLoadProgress = null;
+                _training = false;
+                Vm.IsTrainRunning = false;
             }
         }
 
@@ -1345,7 +1435,11 @@ namespace VisionToolDemo.Wpf.Views
         }
 
 
-        /// <summary>在 Canvas 上画训练曲线：归一化折线 + 上界/下界/末值刻度文字。</summary>
+        /// <summary>
+        /// 在 Canvas 上画训练曲线：归一化折线 + 上界/下界/末值刻度文字。
+        /// 点数超过上限时等间隔抽样（保留最后一个点）—— 曲线是每轮全量重画的，
+        /// 不抽样的话跑 5000 轮时每轮都要串 5000 个点，越训越卡。
+        /// </summary>
         private static void DrawChart(Canvas cv, List<float> hist, Color line)
         {
             cv.Children.Clear();
@@ -1354,10 +1448,11 @@ namespace VisionToolDemo.Wpf.Views
             if (w < 20 || h < 20) return;
             float mn = hist.Min(), mx = hist.Max();
             float span = Math.Max(1e-6f, mx - mn);
+            int n = hist.Count;
             var pts = new PointCollection();
-            for (int i = 0; i < hist.Count; i++)
+            foreach (int i in Vision.Train.ChartSampler.Indices(n))
             {
-                double x = 8 + i * (w - 16) / Math.Max(1, hist.Count - 1);
+                double x = 8 + i * (w - 16) / Math.Max(1, n - 1);
                 double y = h - 14 - (hist[i] - mn) / span * (h - 26);
                 pts.Add(new Point(x, y));
             }

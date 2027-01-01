@@ -59,7 +59,22 @@ namespace VisionToolDemo.Vision.Train
         /// <summary>每轮回调（轮号从 1 开始、该轮平均 loss、该轮训练集准确率）——训练监控曲线/进度条用。</summary>
         public Action<int, float, float> OnEpoch;
 
-        /// <summary>请求停止训练（页面"停止"按钮设置；每轮检查一次）</summary>
+        /// <summary>
+        /// 数据集加载进度（已处理 / 总数）。加载是纯 IO+解码，几百上千张要几十秒，
+        /// 放后台线程跑时靠它给界面反馈；每 25 张回一次，不刷屏。
+        /// </summary>
+        public Action<int, int> OnLoadProgress;
+
+        /// <summary>
+        /// 训练轮内进度（轮号 / 已跑批数 / 本轮总批数）。大样本一轮要跑很久，
+        /// 只按轮回调的话进度条会长时间不动，用户以为卡死。
+        /// </summary>
+        public Action<int, int, int> OnBatch;
+
+        /// <summary>上一次加载实际解码了几张图（诊断/测试用：同一张图的多个标注框只该解码一次）</summary>
+        public int LastLoadImageDecodes { get; private set; }
+
+        /// <summary>请求停止：加载阶段每张图检查一次（立即生效），训练阶段每批检查一次</summary>
         public volatile bool StopRequested;
 
         /// <summary>是否启用数据增强：每轮对样本做随机小平移/亮度抖动。
@@ -91,7 +106,9 @@ namespace VisionToolDemo.Vision.Train
             if (dirs.Count < 2)
                 throw new InvalidOperationException("至少需要 2 个类别子目录（例如 训练目录/良品/、训练目录/不良/）");
 
-            var stats = new Dictionary<string, int>();
+            // 两段式：先把每个类别的文件列出来（几乎不耗时，用来算出总张数给进度用），
+            // 再逐张解码。解码才是慢的那一步。
+            var plan = new List<(string Cls, List<string> Files)>();
             foreach (string dir in dirs)
             {
                 string cls = Path.GetFileName(dir);
@@ -100,16 +117,30 @@ namespace VisionToolDemo.Vision.Train
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 if (files.Count == 0)
-                    throw new InvalidOperationException($"类别「{cls}」里没有可读图片（支持 png/jpg/jpeg/bmp/tif/tiff）");
+                    throw new InvalidOperationException($"类别「{cls}」里没有可读图片（支持 png/jpg/jpeg/bmp/webp/tif/tiff）");
+                plan.Add((cls, files));
+            }
+            int total = plan.Sum(p => p.Files.Count);
+            int done = 0;
+            OnLoadProgress?.Invoke(0, total);
 
+            var stats = new Dictionary<string, int>();
+            foreach (var (cls, files) in plan)
+            {
+                int before = Samples.Count;
                 foreach (string f in files)
                 {
+                    // 加载也能停：上千张时用户点了「停止」不该还闷头解码十几秒
+                    if (StopRequested) throw new OperationCanceledException("已取消加载训练集");
                     float[] rgb = LoadImageAsRgb(f, InputSide);
+                    done++;
+                    // 每 25 张回一次进度（一张一回调会把 Dispatcher 队列刷爆）
+                    if (done % 25 == 0 || done == total) OnLoadProgress?.Invoke(done, total);
                     if (rgb == null) continue;
                     Samples.Add(rgb);
                     SampleClasses.Add(Labels.Count);
                 }
-                stats[cls] = Samples.Count - stats.Values.Sum();
+                stats[cls] = Samples.Count - before;   // 本类实际解码成功的张数
                 Labels.Add(cls);
             }
 
@@ -123,6 +154,29 @@ namespace VisionToolDemo.Vision.Train
 
             Log?.Invoke($"已加载 {Samples.Count} 张图 / {Labels.Count} 类：" +
                         string.Join(" / ", Labels.Select(l => $"{l}={stats[l]}张")));
+            return stats;
+        }
+
+        /// <summary>
+        /// 只统计目录、不解码：一级子目录=类别，返回 类别名→图片张数。
+        /// 「扫描统计」用它。之前这个按钮调的是 LoadFolder，等于"为了数个数把整个训练集解码一遍"，
+        /// 上千张时要冻结界面几十秒，而它想知道的只是每类有几张。
+        /// </summary>
+        public Dictionary<string, int> CountFolder(string folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                throw new InvalidOperationException("训练目录不存在：" + folder);
+
+            var stats = new Dictionary<string, int>();
+            var dirs = Directory.GetDirectories(folder)
+                .Where(d => !Path.GetFileName(d).StartsWith("."))
+                .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in dirs)
+            {
+                string cls = Path.GetFileName(dir);
+                stats[cls] = Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+                    .Count(f => IsImageExt(Path.GetExtension(f)));
+            }
             return stats;
         }
 
@@ -170,25 +224,54 @@ namespace VisionToolDemo.Vision.Train
             Labels = labelSet;   // 类别 = 标签名（含「背景」则作为独立负样本类）
 
             var stats = labelSet.ToDictionary(l => l, _ => 0);
-            foreach (var it in items)
+            LastLoadImageDecodes = 0;
+            OnLoadProgress?.Invoke(0, items.Count);
+
+            // 同一张图上往往标了好几个框：按路径缓存解码结果，别每个框都把原图重读一遍。
+            // 标注是按图片收集的（同一张图的框连在一起），所以"记住上一张"就够了；
+            // 万一顺序被打乱，也只是退回逐框解码，不会错。
+            Mat cached = null;
+            string cachedPath = null;
+            int doneItems = 0;
+            try
             {
-                string img = (string)it["image"];
-                string lab = (string)it["label"];
-                if (string.IsNullOrWhiteSpace(img) || string.IsNullOrWhiteSpace(lab)) continue;
-                int x = (int)(it["x"] ?? 0), y = (int)(it["y"] ?? 0);
-                int w = (int)(it["w"] ?? 0), h = (int)(it["h"] ?? 0);
-                string imgPath = Path.Combine(folder, img);
-                if (!File.Exists(imgPath)) continue;
-                using var mat = Cv2.ImRead(imgPath, ImreadModes.Color);
-                if (mat == null || mat.Empty()) continue;
-                var rect = new OpenCvSharp.Rect(x, y, w, h) & new OpenCvSharp.Rect(0, 0, mat.Cols, mat.Rows);
-                if (rect.Width < 2 || rect.Height < 2) continue;
-                using Mat roi = new Mat(mat, rect);           // 框区域子视图
-                float[] rgb = MatToRgb(roi, InputSide);
-                if (rgb == null) continue;
-                Samples.Add(rgb);
-                SampleClasses.Add(labelSet.IndexOf(lab));
-                stats[lab]++;
+                foreach (var it in items)
+                {
+                    // 加载也能停：几千个框时用户点了「停止」不该还闷头裁十几秒
+                    if (StopRequested) throw new OperationCanceledException("已取消加载标注训练集");
+                    string img = (string)it["image"];
+                    string lab = (string)it["label"];
+                    doneItems++;
+                    if (doneItems % 25 == 0 || doneItems == items.Count)
+                        OnLoadProgress?.Invoke(doneItems, items.Count);
+                    if (string.IsNullOrWhiteSpace(img) || string.IsNullOrWhiteSpace(lab)) continue;
+                    int x = (int)(it["x"] ?? 0), y = (int)(it["y"] ?? 0);
+                    int w = (int)(it["w"] ?? 0), h = (int)(it["h"] ?? 0);
+                    string imgPath = Path.Combine(folder, img);
+                    if (!File.Exists(imgPath)) continue;
+
+                    if (!string.Equals(imgPath, cachedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cached?.Dispose();
+                        cached = Cv2.ImRead(imgPath, ImreadModes.Color);
+                        cachedPath = imgPath;
+                        LastLoadImageDecodes++;
+                    }
+                    var mat = cached;
+                    if (mat == null || mat.Empty()) continue;
+                    var rect = new OpenCvSharp.Rect(x, y, w, h) & new OpenCvSharp.Rect(0, 0, mat.Cols, mat.Rows);
+                    if (rect.Width < 2 || rect.Height < 2) continue;
+                    using Mat roi = new Mat(mat, rect);           // 框区域子视图
+                    float[] rgb = MatToRgb(roi, InputSide);
+                    if (rgb == null) continue;
+                    Samples.Add(rgb);
+                    SampleClasses.Add(labelSet.IndexOf(lab));
+                    stats[lab]++;
+                }
+            }
+            finally
+            {
+                cached?.Dispose();
             }
             if (Samples.Count < labelSet.Count * 2)
                 throw new InvalidOperationException("样本太少：每个标签至少 2 个标注框（多标一些，建议含「背景」框）");
@@ -407,10 +490,15 @@ namespace VisionToolDemo.Vision.Train
                     for (int i = 0; i < N; i++) batchSamples.Add(AugmentSample(Samples[i], rnd, S));
                 }
                 float lossSum = 0f;
-                int steps = 0, correct = 0;
+                int steps = 0, correct = 0, seen = 0;
+                bool stoppedMidEpoch = false;
                 int bsz = Math.Min(Batch, N);
+                int totalBatches = (N + bsz - 1) / bsz;
                 for (int start = 0; start < N; start += bsz)
                 {
+                    // 停止按"批"检查：样本多、边长 128/256 时一轮可能要十几秒，
+                    // 只在轮间检查会让用户点了停止还干等一整轮。
+                    if (StopRequested) { stoppedMidEpoch = true; break; }
                     int cnt = Math.Min(bsz, N - start);
                     // 小批前向
                     float[] logits = new float[cnt * C];
@@ -432,12 +520,20 @@ namespace VisionToolDemo.Vision.Train
                         c1w, c1b, c2w, c2b, fcw, fcb, S);
                     adam.Step(grads);
                     steps++;
+                    seen += cnt;
+                    OnBatch?.Invoke(ep, steps, totalBatches);   // 轮内进度（大样本时进度条不再长时间不动）
                 }
                 lastLoss = lossSum / Math.Max(1, steps);
-                lastAcc = (float)correct / N;
+                // 分母用"实际看过的样本数"：半轮被停下时不能拿 N 当分母（会把准确率算低一截）
+                lastAcc = (float)correct / Math.Max(1, seen);
                 finalEpoch = ep;
                 Log?.Invoke($"轮 {ep}/{Epochs}  loss={lastLoss:F4}  训练准确率={lastAcc:P0}");
                 OnEpoch?.Invoke(ep, lastLoss, lastAcc);   // 训练监控（进度条/损失/准确率曲线）
+                if (stoppedMidEpoch)
+                {
+                    Log?.Invoke($"已停止（用户请求）：第 {ep} 轮跑了 {steps}/{totalBatches} 批，保存当前结果");
+                    break;
+                }
                 // 提前结束要求"既分对又分得稳"：acc=100% 但 loss 还高（置信度低）就继续训
                 if (lastAcc >= 0.999f && lastLoss < 0.2f && ep >= 3)
                 {
