@@ -10,11 +10,32 @@ namespace VisionToolDemo.Vision.Tasks
     /// 用于去毛刺检查、冲压件/注塑件飞边检测。
     /// 参数：角度阈值（10~170，越小越尖）、最小跨度（滤波窗口）、检测模式。
     /// </summary>
-    public class BurrDetectTask : IVisionTask, IResultReporter
+    public class BurrDetectTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "毛刺尖角检测";
 
         public string LastSummary { get; private set; } = "";
+
+        /// <summary>最近一次检出的毛刺/尖角数</summary>
+        public int BurrCount { get; private set; }
+
+        public int CountLimit { get; private set; }
+
+        /// <summary>数量判定：没设上限时只有 0 处才给 OK（有毛刺但没标准给 —，不替现场拍板）</summary>
+        public ResultState CountState { get; private set; } = ResultState.Info;
+
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(4);
+                list.Add(R.Int("毛刺数", BurrCount, "处", CountState));
+                if (CountLimit > 0) list.Add(R.Int("毛刺数上限", CountLimit, "处"));
+                list.Add(R.Text("判定", CountState == ResultState.Ok ? "OK"
+                    : CountState == ResultState.Ng ? "NG" : "未设分数线", CountState));
+                return list;
+            }
+        }
 
         public TaskParamDesc[] ParamDescriptions => new[]
         {
@@ -39,12 +60,23 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1, Max = 50, DefaultValue = 8,
                 DisplayFormat = "长度:{0}",
                 Tip = "毛刺最小长度（像素），短于此忽略"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "毛刺数上限",
+                Min = 0, Max = 10000, DefaultValue = 0,
+                DisplayFormat = "数≤{0}",
+                Group = "判定",
+                Tip = "良品分数线：毛刺处数不超过该值判 OK。0 = 不判（此时只有\"0 处\"才给 OK）。"
             }
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)
         {
             LastSummary = "";
+            BurrCount = 0;
+            CountLimit = paramValues.Length > 3 ? Math.Max(0, paramValues[3]) : 0;
+            CountState = ResultState.Info;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
 
@@ -75,7 +107,10 @@ namespace VisionToolDemo.Vision.Tasks
                 }
                 bin.Dispose();
 
-                LastSummary = $"毛刺尖角检测: 检出 {total} 处（角度<{angleThresh}° 长度>{minLen}px）";
+                BurrCount = total;
+                CountState = DefectVerdict.CountState(BurrCount, CountLimit);
+                LastSummary = $"毛刺尖角检测: 检出 {total} 处（角度<{angleThresh}° 长度>{minLen}px）"
+                    + (CountLimit > 0 ? $"  良品线 数量 {total}/{CountLimit} {(CountState == ResultState.Ok ? "OK" : "NG")}" : "");
                 return dst;
             }
         }

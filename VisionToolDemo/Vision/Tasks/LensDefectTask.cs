@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -16,11 +16,39 @@ namespace VisionToolDemo.Vision.Tasks
     ///   · 暗于周围 —— 麻点、气泡、脏污（比局部背景暗）
     ///   · 亮于周围 —— 划痕反光、崩边亮点（比局部背景亮）
     /// </summary>
-    public class LensDefectTask : IVisionTask, IResultReporter
+    public class LensDefectTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "Lens缺陷检测";
 
         public string LastSummary { get; private set; } = "";
+
+        /// <summary>缺陷总面积占有效区面积的百分比</summary>
+        public double DefectAreaPercent { get; private set; } = double.NaN;
+
+        public int CountLimit { get; private set; }
+        public int AreaLimitX1000 { get; private set; }
+
+        public ResultState CountState { get; private set; } = ResultState.Info;
+        public ResultState AreaState { get; private set; } = ResultState.Info;
+        public ResultState VerdictState { get; private set; } = ResultState.Info;
+
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(6);
+                list.Add(R.Int("缺陷数", DefectCount, "处", CountState));
+                list.Add(R.Num("面积占比", DefectAreaPercent, "%", 4, AreaState));
+                if (CountLimit > 0) list.Add(R.Int("缺陷数上限", CountLimit, "处"));
+                if (AreaLimitX1000 > 0)
+                    list.Add(R.Num("面积占比上限", DefectVerdict.LimitFromPermille(AreaLimitX1000), "%", 4));
+                list.Add(R.Text("判定", VerdictText(), VerdictState));
+                return list;
+            }
+        }
+
+        private string VerdictText() => VerdictState == ResultState.Ok ? "OK"
+            : VerdictState == ResultState.Ng ? "NG" : "未设分数线";
 
         public int DefectCount { get; private set; }
 
@@ -91,6 +119,23 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "area≤{0}",
                 Group = "判定",
                 Tip = "大于该面积不计为缺陷（避免把大片反光/整块阴影当缺陷）。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "缺陷数上限",
+                Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "数≤{0}",
+                Group = "判定",
+                Tip = "良品分数线：缺陷数不超过该值判 OK。0 = 不判（此时只有\"0 处\"才给 OK）。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "面积占比上限x1000",
+                Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "面积≤{0}/1000%",
+                Group = "判定",
+                Tip = "缺陷总面积占有效区面积的千分比。填 50 = 0.050%。" +
+                      "镜头脏污常在 0.01% 量级，用整百分比填不了，所以按 0.001% 为单位。0 = 不判。"
             }
         };
 
@@ -98,6 +143,9 @@ namespace VisionToolDemo.Vision.Tasks
         {
             LastSummary = "";
             DefectCount = 0;
+            DefectAreaPercent = double.NaN;
+            CountLimit = AreaLimitX1000 = 0;
+            CountState = AreaState = VerdictState = ResultState.Info;
             if (srcMat == null || srcMat.Empty())
             {
                 LastSummary = "Lens缺陷: 输入为空";
@@ -200,10 +248,12 @@ namespace VisionToolDemo.Vision.Tasks
             int n = Cv2.ConnectedComponentsWithStats(defects, labels, stats, centroids, PixelConnectivity.Connectivity8);
 
             var kept = new List<Rect>();
+            long areaSum = 0;                 // 缺陷总面积：按连通域面积累加，不能用外接框面积（会把空隙算进去）
             for (int i = 1; i < n; i++)
             {
                 int area = stats.At<int>(i, (int)ConnectedComponentsTypes.Area);
                 if (area < minArea || area > maxArea) continue;
+                areaSum += area;
                 int x = stats.At<int>(i, (int)ConnectedComponentsTypes.Left);
                 int y = stats.At<int>(i, (int)ConnectedComponentsTypes.Top);
                 int w = stats.At<int>(i, (int)ConnectedComponentsTypes.Width);
@@ -211,6 +261,12 @@ namespace VisionToolDemo.Vision.Tasks
                 kept.Add(new Rect(x, y, w, h));
             }
             DefectCount = kept.Count;
+            CountLimit = paramValues.Length > 8 ? Math.Max(0, paramValues[8]) : 0;
+            AreaLimitX1000 = paramValues.Length > 9 ? Math.Max(0, paramValues[9]) : 0;
+            DefectAreaPercent = effR > 1e-6 ? 100.0 * areaSum / (Math.PI * effR * effR) : double.NaN;
+            CountState = DefectVerdict.CountState(DefectCount, CountLimit);
+            AreaState = DefectVerdict.AreaState(DefectAreaPercent, DefectVerdict.LimitFromPermille(AreaLimitX1000));
+            VerdictState = DefectVerdict.Overall(CountState, AreaState);
 
             Cv2.Circle(dst, new Point((int)Math.Round(center.X), (int)Math.Round(center.Y)),
                 (int)Math.Round(radius), Scalar.Yellow, 2);
@@ -221,10 +277,16 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Rectangle(dst, r, Scalar.Red, 1);
                 Cv2.Rectangle(dst, new Rect(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), Scalar.Red, 1);
             }
-            MatDraw.DrawText(dst, "缺陷 " + DefectCount, 8, 22, DefectCount > 0 ? Scalar.Red : Scalar.Lime, 16);
+            MatDraw.DrawText(dst, "缺陷 " + DefectCount, 8, 22,
+                DefectCount > 0 ? Scalar.Red : Scalar.Lime, 16);
+            if (VerdictState != ResultState.Info)
+                MatDraw.DrawText(dst, VerdictState == ResultState.Ok ? "OK" : "NG",
+                    dst.Cols - 70, 26, VerdictState == ResultState.Ok ? Scalar.Lime : Scalar.Red, 20);
 
-            LastSummary = string.Format("Lens缺陷: 检出 {0} 处  R={1:F1} 有效区R={2:F1} 门限{3}",
-                DefectCount, radius, effR, diffThresh);
+            LastSummary = string.Format("Lens缺陷: 检出 {0} 处  R={1:F1} 有效区R={2:F1} 门限{3}{4}",
+                DefectCount, radius, effR, diffThresh,
+                DefectVerdict.Suffix(DefectCount, DefectAreaPercent, CountLimit, AreaLimitX1000,
+                    VerdictState, CountState, AreaState));
             return dst;
         }
 

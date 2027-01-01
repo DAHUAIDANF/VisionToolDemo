@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -17,7 +17,7 @@ namespace VisionToolDemo.Vision.Tasks
     /// 这样能区分"一块脏"和"一道划痕"——两者在灰度上都表现为暗（或亮）区域，
     /// 只有几何形状能区分。
     /// </summary>
-    public class SurfaceScratchTask : IVisionTask, IResultReporter
+    public class SurfaceScratchTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "表面划伤检测";
 
@@ -37,6 +37,35 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>划伤总面积占比（%）</summary>
         public double AreaPercent { get; private set; } = double.NaN;
+
+        public int CountLimit { get; private set; }
+        public int AreaLimitX1000 { get; private set; }
+
+        /// <summary>数量判定（划伤数）</summary>
+        public ResultState CountState { get; private set; } = ResultState.Info;
+        /// <summary>面积占比判定</summary>
+        public ResultState AreaState { get; private set; } = ResultState.Info;
+        /// <summary>整体判定：任一超限即 NG</summary>
+        public ResultState VerdictState { get; private set; } = ResultState.Info;
+
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(8);
+                list.Add(R.Int("划伤数", ScratchCount, "处", CountState));
+                list.Add(R.Num("面积占比", AreaPercent, "%", 4, AreaState));
+                if (CountLimit > 0) list.Add(R.Int("划伤数上限", CountLimit, "处"));
+                if (AreaLimitX1000 > 0)
+                    list.Add(R.Num("面积占比上限", DefectVerdict.LimitFromPermille(AreaLimitX1000), "%", 4));
+                list.Add(R.Num("最长划伤", MaxLength, "px", 2));
+                list.Add(R.Num("总长", TotalLength, "px", 2));
+                list.Add(R.Num("最大线性度", MaxLinearity, "", 3));
+                list.Add(R.Text("判定", VerdictState == ResultState.Ok ? "OK"
+                    : VerdictState == ResultState.Ng ? "NG" : "未设分数线", VerdictState));
+                return list;
+            }
+        }
 
         public TaskParamDesc[] ParamDescriptions =>
         [
@@ -64,6 +93,12 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "当量:{0}um", Group = "换算" },
             new TaskParamDesc { ParamName = "输出叠加图", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "叠加:{0}", Group = "输出" },
+            new TaskParamDesc { ParamName = "划伤数上限", Min = 0, Max = 10000, DefaultValue = 0,
+                DisplayFormat = "数≤{0}", Group = "判定", Tip = "良品分数线：划伤条数不超过该值判 OK。" +
+                "0 = 不判（此时只有\"0 处\"才给 OK）。" },
+            new TaskParamDesc { ParamName = "面积占比上限x1000", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "面积≤{0}/1000%", Group = "判定", Tip = "划伤总面积的千分比，填 500 = 0.5%。" +
+                "0 = 不判。" },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)
@@ -71,6 +106,8 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = "";
             ScratchCount = 0;
             MaxLength = TotalLength = MaxLinearity = AreaPercent = double.NaN;
+            CountLimit = AreaLimitX1000 = 0;
+            CountState = AreaState = VerdictState = ResultState.Info;
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -180,6 +217,12 @@ namespace VisionToolDemo.Vision.Tasks
                 AreaPercent = 100.0 * areaSum / (srcMat.Cols * (double)srcMat.Rows);
             }
 
+            CountLimit = paramValues.Length > 9 ? Math.Max(0, paramValues[9]) : 0;
+            AreaLimitX1000 = paramValues.Length > 10 ? Math.Max(0, paramValues[10]) : 0;
+            CountState = DefectVerdict.CountState(count, CountLimit);
+            AreaState = DefectVerdict.AreaState(AreaPercent, DefectVerdict.LimitFromPermille(AreaLimitX1000));
+            VerdictState = DefectVerdict.Overall(CountState, AreaState);
+
             if (overlay == 1)
             {
                 MatDraw.DrawText(dst, string.Format("划伤 {0} 处, 最长 {1:F1}px", count, maxLen), 6, 20, count > 0 ? Scalar.Red : Scalar.LimeGreen, 14);
@@ -189,14 +232,17 @@ namespace VisionToolDemo.Vision.Tasks
 
             if (count == 0)
             {
-                LastSummary = "表面划伤检测: 未检出划伤（检查对比度门限/最小长度）";
+                LastSummary = "表面划伤检测: 未检出划伤（检查对比度门限/最小长度）"
+                    + DefectVerdict.Suffix(0, 0, CountLimit, AreaLimitX1000, VerdictState, CountState, AreaState);
                 return dst;
             }
 
             LastSummary = string.Format(
-                "表面划伤检测: {0} 处, 最长 {1:F2}px{2}, 总长 {3:F2}px, 最大线性度 {4:F3}, 面积占比 {5:F3}%",
+                "表面划伤检测: {0} 处, 最长 {1:F2}px{2}, 总长 {3:F2}px, 最大线性度 {4:F3}, 面积占比 {5:F3}%{6}",
                 count, maxLen, mmPerPx > 0 ? string.Format("/{0:F4}mm", maxLen * mmPerPx) : "",
-                totalLen, maxLin, AreaPercent);
+                totalLen, maxLin, AreaPercent,
+                DefectVerdict.Suffix(count, AreaPercent, CountLimit, AreaLimitX1000,
+                    VerdictState, CountState, AreaState));
             return dst;
         }
 

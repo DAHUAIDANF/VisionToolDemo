@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -15,11 +16,35 @@ namespace VisionToolDemo.Vision.Tasks
     /// 只有每次都出现的异常才判为真实坏点 —— 这是区分**真实坏点**与**随机噪声**的关键
     /// （单帧上两者无法区分）。
     /// </summary>
-    public class DirtDeadPixelTask : IVisionTask, IResultReporter
+    public class DirtDeadPixelTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "脏污坏点检测";
 
         public string LastSummary { get; private set; } = "";
+
+        public int CountLimit { get; private set; }
+        public int AreaLimitX1000 { get; private set; }
+
+        public ResultState CountState { get; private set; } = ResultState.Info;
+        public ResultState AreaState { get; private set; } = ResultState.Info;
+        public ResultState VerdictState { get; private set; } = ResultState.Info;
+
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(7);
+                list.Add(R.Int("缺陷数", DefectCount, "处", CountState));
+                list.Add(R.Num("面积占比", DefectAreaPercent, "%", 4, AreaState));
+                if (CountLimit > 0) list.Add(R.Int("缺陷数上限", CountLimit, "处"));
+                if (AreaLimitX1000 > 0)
+                    list.Add(R.Num("面积占比上限", DefectVerdict.LimitFromPermille(AreaLimitX1000), "%", 4));
+                if (AccumulatedFrames > 0) list.Add(R.Int("累积帧数", AccumulatedFrames, "帧"));
+                list.Add(R.Text("判定", VerdictState == ResultState.Ok ? "OK"
+                    : VerdictState == ResultState.Ng ? "NG" : "未设分数线", VerdictState));
+                return list;
+            }
+        }
 
         public int DefectCount { get; private set; }
         /// <summary>缺陷总面积占比（%）</summary>
@@ -98,6 +123,23 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "reset:{0}",
                 Group = "多帧",
                 Tip = "置 1 后清空已累积的帧（换样品/换场景时用），执行一次后自动复位为 0。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "缺陷数上限",
+                Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "数≤{0}",
+                Group = "判定",
+                Tip = "良品分数线：缺陷数不超过该值判 OK。0 = 不判（此时只有\"0 处\"才给 OK）。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "面积占比上限x1000",
+                Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "面积≤{0}/1000%",
+                Group = "判定",
+                Tip = "缺陷总面积的千分比，填 10 = 0.010%。坏点面积极小（单像素级），" +
+                      "用整百分比填只能是 0，所以按 0.001% 为单位。0 = 不判。"
             }
         };
 
@@ -106,6 +148,8 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = "";
             DefectCount = 0;
             DefectAreaPercent = double.NaN;
+            CountLimit = AreaLimitX1000 = 0;
+            CountState = AreaState = VerdictState = ResultState.Info;
             if (srcMat == null || srcMat.Empty())
             {
                 LastSummary = "脏污坏点: 输入为空";
@@ -219,6 +263,12 @@ namespace VisionToolDemo.Vision.Tasks
             }
             DefectAreaPercent = 100.0 * total / (gray.Cols * (double)gray.Rows);
 
+            CountLimit = paramValues.Length > 8 ? Math.Max(0, paramValues[8]) : 0;
+            AreaLimitX1000 = paramValues.Length > 9 ? Math.Max(0, paramValues[9]) : 0;
+            CountState = DefectVerdict.CountState(DefectCount, CountLimit);
+            AreaState = DefectVerdict.AreaState(DefectAreaPercent, DefectVerdict.LimitFromPermille(AreaLimitX1000));
+            VerdictState = DefectVerdict.Overall(CountState, AreaState);
+
             if (outMode == 1)
             {
                 dst.Dispose();
@@ -243,10 +293,12 @@ namespace VisionToolDemo.Vision.Tasks
                 MatDraw.DrawText(dst, info, 8, 22, DefectCount > 0 ? Scalar.Red : Scalar.Lime, 14);
             }
 
-            LastSummary = string.Format("脏污坏点: {0} 检出 {1} 处，面积占比 {2:F4}%{3}",
+            LastSummary = string.Format("脏污坏点: {0} 检出 {1} 处，面积占比 {2:F4}%{3}{4}",
                 kind == 0 ? "亮点" : kind == 1 ? "暗点" : "亮+暗",
                 DefectCount, DefectAreaPercent,
-                AccumulatedFrames > 0 ? string.Format("（多帧 {0} 帧，{1:F1}σ）", AccumulatedFrames, kSigma) : "");
+                AccumulatedFrames > 0 ? string.Format("（多帧 {0} 帧，{1:F1}σ）", AccumulatedFrames, kSigma) : "",
+                DefectVerdict.Suffix(DefectCount, DefectAreaPercent, CountLimit, AreaLimitX1000,
+                    VerdictState, CountState, AreaState));
             return dst;
         }
     }

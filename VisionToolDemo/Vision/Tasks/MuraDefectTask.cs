@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -18,11 +18,47 @@ namespace VisionToolDemo.Vision.Tasks
     /// 与"频域频谱"算子的区别：那个只把频谱画出来给人看，不做数值判定；
     /// 本算子给出可直接进公差的量化指标。
     /// </summary>
-    public class MuraDefectTask : IVisionTask, IResultReporter
+    public class MuraDefectTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "Mura条纹检测";
 
         public string LastSummary { get; private set; } = "";
+
+        /// <summary>
+        /// 结构化结果：判定 + 条纹能量 + Mura 低频 + 粗糙度。
+        /// 这个算子本身已有门限（Verdict），缺的是"面板上能读到判的是什么" ——
+        /// 只显示 OK 不显示条纹占多少，误判时无法复核。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(5);
+                ResultState st = Verdict == 0
+                    ? (_evaluated ? ResultState.Ok : ResultState.Info)
+                    : ResultState.Ng;
+                string text = Verdict switch
+                {
+                    0 => "OK",
+                    1 => "NG-条纹",
+                    2 => "NG-Mura",
+                    _ => "NG-条纹+Mura",
+                };
+                list.Add(R.Text("判定", text, st));
+                list.Add(R.Num("条纹能量", PeakRatio * 100, "%", 2));
+                list.Add(R.Num("Mura低频", LowFreqRatio * 100, "%", 2));
+                list.Add(R.Num("粗糙度", Roughness, "", 2));
+                if (double.IsFinite(PeakPeriod))
+                {
+                    list.Add(R.Num("条纹周期", PeakPeriod, "px", 1));
+                    list.Add(R.Num("条纹方向", PeakAngle, "deg", 1));
+                }
+                return list;
+            }
+        }
+
+        /// <summary>是否真的跑过一次（否则 Verdict 的默认 0 会被误读成"合格"）</summary>
+        public bool Evaluated => _evaluated;
 
         /// <summary>周期条纹强度：径向谱尖峰能量 / 总能量（不含 DC）</summary>
         public double PeakRatio { get; private set; } = double.NaN;
@@ -41,6 +77,8 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>判定结果：0 = OK，1 = 检出条纹，2 = 检出 Mura，3 = 两者都有</summary>
         public int Verdict { get; private set; }
+
+        private bool _evaluated;
 
         public TaskParamDesc[] ParamDescriptions =>
         [
@@ -67,6 +105,7 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = "";
             PeakRatio = PeakPeriod = PeakAngle = LowFreqRatio = Roughness = double.NaN;
             Verdict = 0;
+            _evaluated = false;
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -178,6 +217,7 @@ namespace VisionToolDemo.Vision.Tasks
                 MatDraw.DrawText(dst, "完全均匀: 条纹 0.00%  Mura 0.00%", 6, 20, Scalar.LimeGreen, 13);
                 Cv2.PutText(dst, "OK", new Point(6, 44),
                     HersheyFonts.HersheySimplex, 0.9, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                _evaluated = true;
                 LastSummary = "Mura条纹检测: OK (图像完全均匀, 无起伏; 粗糙度 0.00)";
                 return dst;
             }
@@ -203,6 +243,7 @@ namespace VisionToolDemo.Vision.Tasks
             bool hasStripe = PeakRatio > peakThresh;
             bool hasMura = LowFreqRatio > muraThresh;
             Verdict = (hasStripe ? 1 : 0) | (hasMura ? 2 : 0);
+            _evaluated = true;
 
             // —— 结果绘制 ——
             if (display == 0)
