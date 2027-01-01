@@ -71,7 +71,11 @@
         <Grid Grid.Column="2" Background="{DynamicResource InputBg}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <!-- 图像区：占满剩余空间（结果区拖动时它自动让位） -->
+                <RowDefinition Height="*" MinHeight="140" />
+                <RowDefinition Height="Auto" />
+                <!-- 结构化结果区：固定初值 170，可拖 splitter 调整 -->
+                <RowDefinition Height="170" MinHeight="72" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,6">
@@ -108,6 +112,13 @@
                         <Rectangle x:Name="Selection" Stroke="{DynamicResource Warn}" StrokeThickness="2"
                                    Fill="#22FFCC00" Visibility="Collapsed" />
                         <!-- 卡尺画线临时线：选中直线卡尺/边缘对卡尺后，左键拖动时实时显示（黄），松手注入算子 -->
+                        <!-- 结果定位十字线：选中结果表里某个带坐标的项时，在画面上指出它在哪里 -->
+                        <Line x:Name="MarkerH" Stroke="#FF00C8FF" StrokeThickness="1" StrokeDashArray="4 3"
+                              Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Line x:Name="MarkerV" Stroke="#FF00C8FF" StrokeThickness="1" StrokeDashArray="4 3"
+                              Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Ellipse x:Name="MarkerDot" Width="8" Height="8" Stroke="#FF00C8FF" StrokeThickness="1.5"
+                                 Fill="Transparent" Visibility="Collapsed" IsHitTestVisible="False" />
                         <Line x:Name="CaliperLine" Stroke="#FFFFAA00" StrokeThickness="3"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
                         <!-- 圆卡尺临时圆：左键拖动，起点=圆心、拖动距离=半径 -->
@@ -131,7 +142,49 @@
                     </Border>
                 </Grid>
             </Border>
-            <Border Grid.Row="2" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,4">
+            <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource Line}"
+                          ToolTip="上下拖动调整结果区高度" />
+
+            <!-- ============ 结构化结果区（对标商业视觉软件的结果面板） ============ -->
+            <Border Grid.Row="3" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+                <DockPanel Margin="8,4,8,4">
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="True">
+                        <TextBlock x:Name="StatsText" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource CardSubFg}" FontSize="11"
+                                   Text="尚未运行" ToolTip="OK/NG 计数与节拍统计（本次运行内累计）" />
+                        <TextBlock Text="结构化结果" Style="{StaticResource SectionHeader}" />
+                    </DockPanel>
+                    <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionChanged="ResultsGrid_SelectionChanged"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="21"
+                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource Fg}"
+                              BorderThickness="0" RowBackground="Transparent"
+                              HorizontalGridLinesBrush="{DynamicResource Line}"
+                              CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Single"
+                              SelectionUnit="FullRow" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="{DynamicResource PanelBg}" />
+                                <Setter Property="Foreground" Value="{DynamicResource CardSubFg}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+                                <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                <Setter Property="Padding" Value="6,3" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="步骤" Binding="{Binding Step}" Width="52" />
+                            <DataGridTextColumn Header="算子" Binding="{Binding Op}" Width="104" />
+                            <DataGridTextColumn Header="项目" Binding="{Binding Name}" Width="*" MinWidth="90" />
+                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="120" />
+                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="46" />
+                            <DataGridTextColumn Header="状态" Binding="{Binding State}" Width="52" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="4" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,4">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

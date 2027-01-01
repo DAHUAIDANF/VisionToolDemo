@@ -54,7 +54,7 @@ namespace VisionToolDemo.Vision.Tasks
     /// 注意：ZXing.Net 0.16.10 net8.0 构建的解码方法为小写命名（decode/decodeMultiple/reset），
     /// 与 ZXing Java 上游一致；属性/编码 API（BarcodeWriterGeneric.Encode 等）仍为大写。
     /// </summary>
-    public class BarcodeTask : IVisionTask, IResultReporter
+    public class BarcodeTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "条码/二维码识别";
 
@@ -79,6 +79,38 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>最近一次 Execute 的识别结果，供 UI 层读取显示</summary>
         public List<CodeResult> LastResults { get; } = [];
+
+        /// <summary>结构化结果：识别数量 + 每个码的类型与内容（码中心坐标供界面定位）</summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>();
+                int n = LastResults?.Count ?? 0;
+                if (n == 0)
+                {
+                    list.Add(new ResultItem("识别数量", "0", "个", ResultState.Ng));
+                    return list;
+                }
+
+                list.Add(R.Int("识别数量", n, "个"));
+                for (int i = 0; i < n; i++)
+                {
+                    var r = LastResults[i];
+                    string type = string.IsNullOrEmpty(r.TypeName) ? "码" : r.TypeName;
+                    var item = new ResultItem("第" + (i + 1) + "个（" + type + "）", r.Text ?? "");
+                    if (r.Corners != null && r.Corners.Length > 0)
+                    {
+                        double cx = 0, cy = 0;
+                        for (int k = 0; k < r.Corners.Length; k++) { cx += r.Corners[k].X; cy += r.Corners[k].Y; }
+                        item.X = cx / r.Corners.Length;
+                        item.Y = cy / r.Corners.Length;
+                    }
+                    list.Add(item);
+                }
+                return list;
+            }
+        }
 
         /// <summary>最近一次 Execute 的结果摘要（条码识别: …），提示标签与运行完成弹窗共用</summary>
         public string LastSummary { get; private set; } = "";

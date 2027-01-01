@@ -29,6 +29,9 @@ namespace VisionToolDemo.Vision
         public string Summary = "";
         public bool Ok = true;
         public Mat Output;
+
+        /// <summary>本步的结构化结果（算子未实现 IStructuredResult 时为空列表）</summary>
+        public List<ResultItem> Results = new List<ResultItem>();
     }
 
     /// <summary>
@@ -156,6 +159,7 @@ namespace VisionToolDemo.Vision
 
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = (task as IResultReporter)?.LastSummary ?? "";
+                        row.Results = CollectResults(task);
                         row.Output = output;
 
                         // 中间结果就地释放：批量跑几百上千张时，每一步都留一张全尺寸大图，
@@ -188,6 +192,30 @@ namespace VisionToolDemo.Vision
                 // 模板只是"注入用"的临时对象，执行完就该释放（各算子不会接管它的所有权）
                 foreach (var t in temps) t?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// 取算子的结构化结果（未实现 IStructuredResult 的算子返回空列表）。
+        ///
+        /// 视觉页与批量处理都要用，所以放在这里而不是各自写一份：
+        /// 两边对"结果长什么样"的理解必须一致，否则同一张图在两个页面看到的数值会不同。
+        /// </summary>
+        public static List<ResultItem> CollectResults(IVisionTask task)
+        {
+            if (task is IStructuredResult sr)
+            {
+                try
+                {
+                    var items = sr.LastResultItems;
+                    if (items != null && items.Count > 0) return new List<ResultItem>(items);
+                }
+                catch (Exception ex)
+                {
+                    // 结果整理失败不能影响链的执行（图已经算完了，别因为展示失败把整批判成失败）
+                    AppLog.Warn("整理结构化结果失败：" + task?.TaskName, ex);
+                }
+            }
+            return new List<ResultItem>();
         }
 
         /// <summary>

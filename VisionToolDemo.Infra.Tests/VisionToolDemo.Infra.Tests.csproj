@@ -24,6 +24,7 @@
     <Compile Include="..\VisionToolDemo\Vision\AppLog.cs" Link="Source\AppLog.cs" />
     <Compile Include="..\VisionToolDemo\Vision\SafeFile.cs" Link="Source\SafeFile.cs" />
     <Compile Include="..\VisionToolDemo\Vision\StorageCleanup.cs" Link="Source\StorageCleanup.cs" />
+    <Compile Include="..\VisionToolDemo\Vision\IStructuredResult.cs" Link="Source\IStructuredResult.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,12 +1,44 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision;
 
 namespace VisionToolDemo.Vision.Tasks
 {
-    public class TemplateMatchTask : IVisionTask, IResultReporter, IStatefulTask
+    public class TemplateMatchTask : IVisionTask, IResultReporter, IStructuredResult, IStatefulTask
     {
         public string TaskName => "模板匹配";
+
+        /// <summary>
+        /// 结构化结果：分数、中心、倍率、命中个数。
+        ///
+        /// 未命中时**也**给出最高分与倍率——这正是现场排查最需要的两个数
+        /// （"分数 0.55 差一点"和"分数 0.05 完全是别的东西"是两种完全不同的问题）。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(6);
+                if (double.IsNaN(BestScore))
+                {
+                    list.Add(new ResultItem("匹配分数", "—", "%", ResultState.Info));
+                    return list;
+                }
+
+                list.Add(R.Num("匹配分数", BestScore * 100.0, "%", 1, Found ? ResultState.Ok : ResultState.Ng));
+                list.Add(R.Int("命中个数", DistinctCount, "个"));
+                if (BestScale > 0) list.Add(R.Int("模板倍率", BestScale, "%"));
+                if (Found)
+                {
+                    list.Add(R.At("中心X", BestCenter.X, BestCenter.X, BestCenter.Y, "px", 1));
+                    list.Add(R.At("中心Y", BestCenter.Y, BestCenter.X, BestCenter.Y, "px", 1));
+                    list.Add(R.At("框宽", BestBox.Width, BestBox.X, BestBox.Y, "px", 0));
+                    list.Add(R.At("框高", BestBox.Height, BestBox.X, BestBox.Y, "px", 0));
+                }
+                return list;
+            }
+        }
 
         // UI层赋值：选择的模板图片
         public Mat TemplateMat { get; set; }

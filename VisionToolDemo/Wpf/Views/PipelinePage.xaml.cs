@@ -30,6 +30,126 @@ namespace VisionToolDemo.Wpf.Views
     /// </summary>
     public partial class PipelinePage : UserControl, IShellPage
     {
+        /// <summary>
+        /// 结果表格的一行（步骤 + 算子 + 名称/值/单位/状态）。
+        /// 单独一个类是因为 DataGrid 只能绑属性，直接塞 ResultItem 会丢掉"哪一步算出来的"这一维。
+        /// </summary>
+        private sealed class ResultRow
+        {
+            public string Step { get; set; } = "";
+            public string Op { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string Value { get; set; } = "";
+            public string Unit { get; set; } = "";
+            public string State { get; set; } = "";
+
+            /// <summary>该结果在画面上的位置（图坐标；算子没给坐标时为空）</summary>
+            public double? X { get; set; }
+
+            public double? Y { get; set; }
+        }
+
+        // 本次运行的扁平结果行 + 运行内累计的 OK/NG 与节拍统计
+        private readonly List<ResultRow> _runResults = new List<ResultRow>();
+        private bool _runHasNg;
+        private int _okCount;
+        private int _ngCount;
+        private long _lastMs;
+        private long _sumMs;
+
+        /// <summary>开始一次运行：清空上一轮的结果行与 NG 标记（OK/NG 计数跨运行累计，不在这里清）</summary>
+        private void BeginResultCapture()
+        {
+            _runResults.Clear();
+            _runHasNg = false;
+        }
+
+        /// <summary>收集某一步的结构化结果（算子未实现 IStructuredResult 时什么也不加）</summary>
+        private void CaptureStepResults(int stepIndex, string opName, IVisionTask task)
+        {
+            var items = OperatorChain.CollectResults(task);
+            for (int k = 0; k < items.Count; k++)
+            {
+                var it = items[k];
+                _runResults.Add(new ResultRow
+                {
+                    Step = (stepIndex + 1).ToString(CultureInfo.InvariantCulture),
+                    Op = opName ?? "",
+                    Name = it.Name ?? "",
+                    Value = it.Value ?? "",
+                    Unit = it.Unit ?? "",
+                    State = it.State == ResultState.Ng ? "NG" : (it.State == ResultState.Info ? "信息" : "OK"),
+                    X = it.X,
+                    Y = it.Y
+                });
+                if (it.State == ResultState.Ng) _runHasNg = true;
+            }
+        }
+
+        /// <summary>结束一次运行：刷新表格与统计。failed=链中途报错（此时也判 NG，但保留已产出的部分结果）</summary>
+        private void EndResultCapture(long ms, bool failed)
+        {
+            _lastMs = ms;
+            _sumMs += ms;
+            bool ok = !failed && !_runHasNg;
+            if (ok) _okCount++; else _ngCount++;
+
+            ResultsGrid.ItemsSource = null;      // 先断开，避免 WPF 复用旧行容器导致值串行
+            ResultsGrid.ItemsSource = _runResults;
+            UpdateStatsText();
+
+            if (!ok)
+                AppLog.Warn(string.Format("视觉链判 NG：{0} 个结果项中{1}{2}",
+                    _runResults.Count,
+                    _runHasNg ? "存在超差/未命中项" : "",
+                    failed ? "；执行中途报错" : ""));
+        }
+
+        /// <summary>
+        /// 选中结果行 → 在画面上画十字线指出位置（对标商业软件的"点结果定位"）。
+        ///
+        /// 坐标是算子在自己输入图上的像素坐标；画面显示的是最后一步的结果图。
+        /// 链中若有改变尺寸的算子（缩放/裁剪），这个指示就会偏移——所以只做"指个大概位置"，
+        /// 不拿它当测量依据（测量请用结果表里的数值）。
+        /// </summary>
+        private void ResultsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            MarkerH.Visibility = Visibility.Collapsed;
+            MarkerV.Visibility = Visibility.Collapsed;
+            MarkerDot.Visibility = Visibility.Collapsed;
+
+            if (ResultsGrid.SelectedItem is not ResultRow row || !row.X.HasValue || !row.Y.HasValue) return;
+            if (View.Source is not System.Windows.Media.Imaging.BitmapSource bmp || bmp.PixelWidth <= 0) return;
+
+            double nx = row.X.Value / bmp.PixelWidth;
+            double ny = row.Y.Value / bmp.PixelHeight;
+            if (!TryUnmapNormalized(nx, ny, out Point p)) return;
+
+            MarkerH.X1 = 0; MarkerH.Y1 = p.Y;
+            MarkerH.X2 = Overlay.ActualWidth; MarkerH.Y2 = p.Y;
+            MarkerV.X1 = p.X; MarkerV.Y1 = 0;
+            MarkerV.X2 = p.X; MarkerV.Y2 = Overlay.ActualHeight;
+            Canvas.SetLeft(MarkerDot, p.X - 4);
+            Canvas.SetTop(MarkerDot, p.Y - 4);
+
+            MarkerH.Visibility = Visibility.Visible;
+            MarkerV.Visibility = Visibility.Visible;
+            MarkerDot.Visibility = Visibility.Visible;
+        }
+
+        private void UpdateStatsText()
+        {
+            int total = _okCount + _ngCount;
+            long avg = total > 0 ? _sumMs / total : 0;
+            StatsText.Text = string.Format(CultureInfo.InvariantCulture,
+                "OK {0} / NG {1}  ·  本次 {2} ms  ·  平均 {3} ms",
+                _okCount, _ngCount, _lastMs, avg);
+            // NG 存在时标红，操作员一眼就能看到（颜色仍走主题资源，跟随换肤）
+            StatsText.Foreground = _ngCount > 0
+                ? (Brush)FindResource("Warn")
+                : (Brush)FindResource("CardSubFg");
+        }
+
         /// <summary>算子链里的一步</summary>
         private sealed class ChainStep
         {
@@ -1247,6 +1367,10 @@ namespace VisionToolDemo.Wpf.Views
             }
             foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = ""; }
 
+            // 结果面板：本轮清空，算子中途报错时仍保留已产出的部分结果（现场要看的正是"哪一步开始不对"）
+            bool runFailed = false;
+            BeginResultCapture();
+
             var totalWatch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < _chain.Count; i++)
             {
@@ -1254,6 +1378,7 @@ namespace VisionToolDemo.Wpf.Views
                 var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);   // 缓存实例：掩膜/卡尺状态跨次执行保留
                 if (task == null)
                 {
+                    runFailed = true;
                     Warn(string.Format("第 {0} 步的算子取不到：{1}", i + 1, step.OpName));
                     break;
                 }
@@ -1363,6 +1488,7 @@ namespace VisionToolDemo.Wpf.Views
                         output = output.Clone();
                     step.Output = output;
                     step.Summary = (task as IResultReporter)?.LastSummary + (roiNote ?? "") ?? "";
+                    CaptureStepResults(i, step.OpName, task);
                     // 注意：**不要**释放 current —— 它就是上一步的 Output，界面上还要显示它。
                     // 每一步的输出都留在 step.Output 里，下一轮运行或切换图片时统一释放。
                     current = output;
@@ -1372,6 +1498,7 @@ namespace VisionToolDemo.Wpf.Views
                     step.Summary = "失败：" + ex.Message;
                     VisionToolDemo.Vision.AppLog.Warn(string.Format(
                         "视觉链第 {0} 步（{1}）执行失败：{2}", i + 1, step.OpName, ex.Message), ex);
+                    EndResultCapture(totalWatch.ElapsedMilliseconds, failed: true);
                     RefreshChain();
                     Warn(string.Format("第 {0} 步（{1}）执行失败：\n{2}", i + 1, step.OpName, ex.Message));
                     RenderView();
@@ -1381,6 +1508,7 @@ namespace VisionToolDemo.Wpf.Views
                 ChainList.SelectedItem = step;
             }
             totalWatch.Stop();
+            EndResultCapture(totalWatch.ElapsedMilliseconds, runFailed);
 
             _showSource = false;
             TabResult.IsChecked = true;
