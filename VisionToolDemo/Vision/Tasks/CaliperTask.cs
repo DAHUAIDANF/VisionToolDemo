@@ -36,6 +36,7 @@ namespace VisionToolDemo.Vision.Tasks
                     // 尺寸判定：两条边缘的距离就是"实测尺寸"。原来这一项只报数不判定，
                     // 所以尺寸超差的工件也永远绿 —— 上下限就是它的良品分数线。
                     list.Add(R.Num("边缘距离", EdgeDistance, "px", 2, DimensionState));
+                    if (PixelUm > 0) list.Add(R.Num("实测尺寸", EdgeDistanceMm, "mm", 4, DimensionState));
                     if (SizeMin > 0) list.Add(R.Int("尺寸下限", SizeMin, "px"));
                     if (SizeMax > 0) list.Add(R.Int("尺寸上限", SizeMax, "px"));
                 }
@@ -52,6 +53,13 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>本次采用的尺寸上限（px）；0=不判</summary>
         public int SizeMax { get; private set; }
+
+        /// <summary>像素当量（µm/px）；0=不换算</summary>
+        public int PixelUm { get; private set; }
+
+        /// <summary>实测尺寸换算成 mm（没填像素当量时为 NaN）</summary>
+        public double EdgeDistanceMm => PixelUm > 0 && !double.IsNaN(EdgeDistance)
+            ? EdgeDistance * PixelUm / 1000.0 : double.NaN;
 
         /// <summary>尺寸判定：没设上下限时只报数（—），设了才判 OK/NG</summary>
         private ResultState DimensionState
@@ -158,6 +166,17 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 0,
                 DisplayFormat = "≤{0}px",
                 Tip = "良品分数线：两条边缘的实测距离（px）大于该值判 NG。\n0 = 不判。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "像素当量um",
+                Min = 0,
+                Max = 100000,
+                DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "标定得到的 1 像素代表多少微米。填了之后实测尺寸同时给出 mm，" +
+                      "图纸公差是 mm 时不用自己换算。\n0 = 只报 px。\n" +
+                      "判定仍是 px 与上下限的等价比较，换算成 mm 只影响显示，不改变结论。"
             }
         ];
 
@@ -165,6 +184,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             SizeMin = 0;
             SizeMax = 0;
+            PixelUm = 0;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
             int edgeThresh = paramValues[0];
@@ -172,6 +192,8 @@ namespace VisionToolDemo.Vision.Tasks
             // 旧流水线只存了 2 个参数：越界读会抛，按"不判"兜底
             SizeMin = paramValues != null && paramValues.Length > 2 ? Math.Max(0, paramValues[2]) : 0;
             SizeMax = paramValues != null && paramValues.Length > 3 ? Math.Max(0, paramValues[3]) : 0;
+            // 像素当量：老链没这一项，按"不换算"兜底
+            PixelUm = paramValues != null && paramValues.Length > 4 ? Math.Max(0, paramValues[4]) : 0;
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             LastSummary = "";
@@ -253,11 +275,12 @@ namespace VisionToolDemo.Vision.Tasks
                 // 设了尺寸公差才在摘要里给结论（没设时保持旧摘要，避免现场对不上历史记录）
                 if (DimensionState != ResultState.Info)
                 {
-                    LastSummary += $" 尺寸 {EdgeDistance:F2}px"
+                    string mm = PixelUm > 0 ? $"/{EdgeDistanceMm:F3}mm" : "";
+                    LastSummary += $" 尺寸 {EdgeDistance:F2}px{mm}"
                         + (SizeMin > 0 ? $" ≥{SizeMin}" : "") + (SizeMax > 0 ? $" ≤{SizeMax}" : "")
                         + (DimensionState == ResultState.Ok ? " OK" : " NG");
                     if (DimensionState == ResultState.Ng)
-                        Cv2.PutText(dst, $"NG: 尺寸 {EdgeDistance:F2}px", new Point(8, Math.Max(18, dst.Rows - 12)),
+                        Cv2.PutText(dst, $"NG: 尺寸 {EdgeDistance:F2}px{mm}", new Point(8, Math.Max(18, dst.Rows - 12)),
                             HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 255), 2);
                 }
             }

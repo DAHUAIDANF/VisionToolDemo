@@ -161,12 +161,14 @@ namespace VisionToolDemo.Tests
         {
             var ps = new CaliperTask().ParamDescriptions;
 
-            Assert.Equal(4, ps.Length);
+            Assert.Equal(5, ps.Length);
             Assert.Equal("边缘阈值", ps[0].ParamName);
             Assert.Equal("检测带宽", ps[1].ParamName);
             Assert.Equal("尺寸下限", ps[2].ParamName);
             Assert.Equal("尺寸上限", ps[3].ParamName);
+            Assert.Equal("像素当量um", ps[4].ParamName);
             Assert.Equal(0, ps[2].DefaultValue);
+            Assert.Equal(0, ps[4].DefaultValue);
             Assert.Equal(0, ps[3].DefaultValue);
         }
 
@@ -222,6 +224,38 @@ namespace VisionToolDemo.Tests
             Assert.False(task.HasCaliper);
             Assert.DoesNotContain(items, i => i.Name == "边缘距离");
             Assert.DoesNotContain(items, i => i.StateText == "OK");
+        }
+
+        [Fact]
+        public void 卡尺像素当量把实测尺寸换算成毫米()
+        {
+            using var img = BandImage(40);
+            var task = new CaliperTask();
+            task.SetCaliper(new Point(20, 80), new Point(220, 80));
+
+            // 不填当量：只报 px，不出现 mm 行
+            task.Execute(img, new[] { 30, 100, 0, 0 });
+            Assert.Equal(0, task.PixelUm);
+            Assert.True(double.IsNaN(task.EdgeDistanceMm));
+            Assert.DoesNotContain(task.LastResultItems, i => i.Name == "实测尺寸");
+
+            // 200 µm/px：40px 的带 ≈ 8mm
+            task.Execute(img, new[] { 30, 100, 0, 0, 200 });
+            double px = task.EdgeDistance;
+            Assert.Equal(200, task.PixelUm);
+            Assert.Equal(px * 0.2, task.EdgeDistanceMm, 6);
+
+            var mm = task.LastResultItems.First(i => i.Name == "实测尺寸");
+            Assert.Equal("mm", mm.Unit);
+            Assert.InRange(task.EdgeDistanceMm, 7.0, 9.0);   // 40px ± 抗锯齿
+
+            // 设了公差：摘要里必须同时给出 px 与 mm，现场对图纸不用自己换算
+            int lo = (int)Math.Floor(px) - 5;
+            int hi = (int)Math.Ceiling(px) + 5;
+            task.Execute(img, new[] { 30, 100, lo, hi, 200 });
+            Assert.Contains("mm", task.LastSummary);
+            Assert.Contains("OK", task.LastSummary);
+            Assert.Equal("OK", task.LastResultItems.First(i => i.Name == "实测尺寸").StateText);
         }
     }
 }
