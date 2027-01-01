@@ -307,6 +307,23 @@ namespace VisionToolDemo.Vision
                     AppLog.Warn("整理结构化结果失败：" + task?.TaskName, ex);
                 }
             }
+
+            // 兜底：目前只有少数算子接了结构化输出，其余算子若返回空表，
+            // 结果面板就是一张空网格，现场会误以为"这一步没执行"。
+            // 有文字摘要的就把摘要顶上，至少能看出跑到哪、算了什么。
+            if (task is IResultReporter rep)
+            {
+                try
+                {
+                    string summary = rep.LastSummary;
+                    if (!string.IsNullOrWhiteSpace(summary))
+                        return new List<ResultItem> { R.Text("摘要", summary) };
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("读取算子摘要失败：" + task?.TaskName, ex);
+                }
+            }
             return new List<ResultItem>();
         }
 
