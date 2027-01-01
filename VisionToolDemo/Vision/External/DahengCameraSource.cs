@@ -136,9 +136,13 @@ namespace VisionToolDemo.Vision.External
         private bool _streaming;
         private readonly int _deviceIndex;
 
-        private int _failStreak;
-        private long _lastReopenTick;
         private const int ReopenMinIntervalMs = 3000;
+
+        /// <summary>掉线自愈策略（与海康/USB 同一实现，行为一致）</summary>
+        private readonly CameraRecovery _recovery = new(CameraRecovery.DefaultFailThreshold, ReopenMinIntervalMs);
+
+        /// <summary>人工断开标志：断开后 Grab 不许自动再打开设备</summary>
+        private bool _userClosed;
 
         public string Name => "大恒Galaxy";
         public string Status { get; private set; } = "未连接";
@@ -157,6 +161,8 @@ namespace VisionToolDemo.Vision.External
                 try
                 {
                     Close();
+                    // 这是"尝试打开"，不是人工断开：清掉标志，失败时 Grab 才能继续按间隔自愈
+                    _userClosed = false;
                     string libErr = AcquireLib();
                     if (libErr != null)
                     {
@@ -228,7 +234,7 @@ namespace VisionToolDemo.Vision.External
                         return Status;
                     }
                     _streaming = true;
-                    _failStreak = 0;
+                    _recovery.ReportSuccess();
                     Status = "大恒相机已连接（第 " + (_deviceIndex + 1) + " 台 / 共 " + num + " 台）";
                     CommLog.Write("CAM", Status);
                     return null;
@@ -252,7 +258,16 @@ namespace VisionToolDemo.Vision.External
         {
             lock (_lock)
             {
-                if (!IsOpen) { Status = "大恒相机未打开"; return null; }
+                if (!IsOpen)
+                {
+                    if (_userClosed) { Status = "大恒相机未打开（已手动断开）"; return null; }
+                    // 掉线自愈：设备没打开也按间隔持续重试（一次重开失败不再永久死态）
+                    if (!TryReopenDevice(bypassThreshold: true))
+                    {
+                        Status = "大恒相机未打开，将每 " + (ReopenMinIntervalMs / 1000) + " 秒自动重试连接";
+                        return null;
+                    }
+                }
                 try
                 {
                     var frame = new GX_FRAME_BUFFER { nReserved = new uint[16] };
@@ -271,8 +286,8 @@ namespace VisionToolDemo.Vision.External
                         CommLog.Write("CAM", Status);
                         return null;
                     }
-                    if (_failStreak > 0) CommLog.Write("CAM", "大恒取帧恢复");
-                    _failStreak = 0;
+                    if (_recovery.FailStreak > 0) CommLog.Write("CAM", "大恒取帧恢复");
+                    _recovery.ReportSuccess();
                     Status = string.Format("大恒取帧 {0}x{1}", w, h);
                     return mat;
                 }
@@ -285,27 +300,33 @@ namespace VisionToolDemo.Vision.External
             }
         }
 
-        /// <summary>记一次失败；连续 3 次则重开设备（限速 3s）</summary>
+        /// <summary>记一次失败；连续 3 次则重开设备（限速 3s，失败后按间隔继续重试）</summary>
         private void MarkFail()
         {
-            _failStreak++;
-            CommLog.Write("CAM", "大恒取帧失败（连续 " + _failStreak + " 次）：" + Status);
-            if (_failStreak < 3) return;
-            long now = Environment.TickCount64;
-            if (now - _lastReopenTick < ReopenMinIntervalMs) return;
-            _lastReopenTick = now;
+            int streak = _recovery.ReportFailure();
+            CommLog.Write("CAM", "大恒取帧失败（连续 " + streak + " 次）：" + Status);
+            if (streak < _recovery.FailThreshold) return;
+            if (!TryReopenDevice())
+                Status = "相机掉线，自动重开失败：" + _recovery.LastReopenError
+                         + "（每 " + (ReopenMinIntervalMs / 1000) + " 秒自动重试）";
+        }
+
+        /// <summary>重开设备；返回 true = 这次确实重开且成功。限速由 CameraRecovery 统一管。</summary>
+        private bool TryReopenDevice(bool bypassThreshold = false)
+        {
+            if (!_recovery.TryBeginReopen(Environment.TickCount64, bypassThreshold)) return false;
             CommLog.Write("CAM", "大恒相机连续失败，尝试重新打开设备");
             string e = Open();
+            _recovery.RecordReopen(e == null, e);
             if (e == null)
             {
-                _failStreak = 0;
                 CommLog.Write("CAM", "大恒相机已重开：" + Status);
+                return true;
             }
-            else
-            {
-                Status = "相机掉线，自动重开失败：" + e;
-                CommLog.Write("CAM", Status);
-            }
+            CommLog.Write("CAM", "大恒相机重开失败：" + e + "（后续按 "
+                                 + (ReopenMinIntervalMs / 1000) + " 秒间隔继续重试）");
+            Status = "相机掉线，自动重开失败：" + e;
+            return false;
         }
 
         /// <summary>按像素格式把帧缓冲转成 8U BGR Mat（数据拷贝走 Marshal/Clone，不持有 SDK 缓冲）</summary>
@@ -366,6 +387,9 @@ namespace VisionToolDemo.Vision.External
                 _handle = IntPtr.Zero;
                 _streaming = false;
                 if (hadLib) ReleaseLib();   // 与 Open 里的 AcquireLib 配对
+                // 人工断开：置标志，之后 Grab 不再自动重开（掉线自愈只对"意外掉线"生效）
+                _userClosed = true;
+                _recovery.Reset();
                 Status = "已关闭";
             }
         }

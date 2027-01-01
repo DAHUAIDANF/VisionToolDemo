@@ -48,6 +48,8 @@ namespace VisionToolDemo.Tests
             typeof(LocateTaskTests),
             typeof(SafeWriteWiringTests),
             typeof(StopAndReportDirTests),
+            // 批量续跑会写 AppLog，必须与别的日志测试串行
+            typeof(ResumeAndRecoveryTests),
         ];
 
         [Fact]

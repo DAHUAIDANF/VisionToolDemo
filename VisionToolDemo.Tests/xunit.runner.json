@@ -1,0 +1,6 @@
+{
+  "parallelizeTestCollections": true,
+  "maxParallelThreads": 4,
+  "longRunningTestSeconds": 45,
+  "diagnosticMessages": true
+}

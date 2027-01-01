@@ -130,7 +130,13 @@ namespace VisionToolDemo.Vision.External
         public static Mat TryGrabCamera()
         {
             var cam = CurrentCamera();
-            if (cam == null) return null;
+            if (cam == null)
+            {
+                // "没连相机"和"相机取不到图"是两回事，日志里必须能分开：
+                // 前者是操作员少点了一个按钮，后者是硬件/驱动问题。原来两种情况都只有一行 null，现场无从判断。
+                AppLog.Warn("取帧失败：相机未连接（先在“采集”页连接相机）");
+                return null;
+            }
             for (int i = 0; i <= RetryCount; i++)
             {
                 Mat m = cam.Grab();
@@ -139,6 +145,8 @@ namespace VisionToolDemo.Vision.External
                 if (i < RetryCount) System.Threading.Thread.Sleep(30);
             }
             CommLog.Write("CAM", "取帧失败：" + cam.Status);
+            // AppLog 自带 1 秒同文本去重，高频取帧不会刷爆日志
+            AppLog.Warn("相机取帧失败：" + cam.Status);
             return null;
         }
 
@@ -312,8 +320,12 @@ namespace VisionToolDemo.Vision.External
         private readonly int _width, _height, _fps;
         private VideoCapture _cap;
         private readonly object _lock = new();
-        private int _failStreak;
-        private long _lastReopenTick;
+
+        /// <summary>掉线自愈策略（阈值 3 次、重开限速 2s；与海康/大恒同一实现）</summary>
+        private readonly CameraRecovery _recovery = new(CameraRecovery.DefaultFailThreshold, 2000);
+
+        /// <summary>人工断开标志：断开后 Grab 不许自动再打开设备</summary>
+        private bool _userClosed;
 
         public string Name => "USB相机";
         public string Status { get; private set; } = "未连接";
@@ -335,6 +347,8 @@ namespace VisionToolDemo.Vision.External
                 try
                 {
                     Close();
+                    // 这是"尝试打开"，不是人工断开：清掉标志，失败时 Grab 才能继续按间隔自愈
+                    _userClosed = false;
                     var cap = new VideoCapture(_index, _api);
                     if (!cap.IsOpened())
                     {
@@ -346,6 +360,7 @@ namespace VisionToolDemo.Vision.External
                     if (_height > 0) cap.Set(VideoCaptureProperties.FrameHeight, _height);
                     if (_fps > 0) cap.Set(VideoCaptureProperties.Fps, _fps);
                     _cap = cap;
+                    _recovery.ReportSuccess();
                     Status = string.Format("已连接 {0}（后端 {1}）", _index, ApiName(_api));
                     return null;
                 }
@@ -363,49 +378,55 @@ namespace VisionToolDemo.Vision.External
             {
                 if (!IsOpen)
                 {
-                    // 掉线自恢复：连续失败后重开（限速 2s，避免每次取帧都去抢设备）
-                    if (_failStreak >= 3 && TryReopen()) { /* 重开成功后继续取帧 */ }
-                    else { Status = "相机未打开"; return null; }
+                    if (_userClosed) { Status = "相机未打开（已手动断开）"; return null; }
+                    // 掉线自恢复：设备没打开也按间隔持续重试（限速 2s，避免每次取帧都去抢设备）
+                    if (!TryReopen(bypassThreshold: true))
+                    {
+                        Status = "相机未打开，将每 2 秒自动重试连接";
+                        return null;
+                    }
                 }
                 try
                 {
                     using Mat frame = new();
                     if (!_cap.Read(frame) || frame.Empty())
                     {
-                        _failStreak++;
-                        Status = "取帧失败（相机可能被拔出或休眠）" + (_failStreak >= 3 ? "，正在尝试重开" : "");
-                        if (_failStreak >= 3) TryReopen();
+                        int streak = _recovery.ReportFailure();
+                        Status = "取帧失败（相机可能被拔出或休眠）"
+                                 + (streak >= _recovery.FailThreshold ? "，正在尝试重开" : "");
+                        if (streak >= _recovery.FailThreshold) TryReopen();
                         return null;
                     }
-                    if (_failStreak > 0) CommLog.Write("CAM", "USB 相机取帧恢复");
-                    _failStreak = 0;
+                    if (_recovery.FailStreak > 0) CommLog.Write("CAM", "USB 相机取帧恢复");
+                    _recovery.ReportSuccess();
                     Status = string.Format("取帧 {0}x{1}", frame.Cols, frame.Rows);
                     return frame.Clone();   // 独立拷贝：调用方负责释放
                 }
                 catch (Exception ex)
                 {
-                    _failStreak++;
+                    _recovery.ReportFailure();
                     Status = "取帧异常：" + ex.Message;
                     return null;
                 }
             }
         }
 
-        /// <summary>掉线后重开设备（限速 2s）。调用方已持锁。</summary>
-        private bool TryReopen()
+        /// <summary>
+        /// 掉线后重开设备（限速 2s，失败后按间隔继续重试）。调用方已持锁。
+        /// 返回 true = 这次确实重开且成功。
+        /// </summary>
+        private bool TryReopen(bool bypassThreshold = false)
         {
-            long now = Environment.TickCount64;
-            if (now - _lastReopenTick < 2000) return false;
-            _lastReopenTick = now;
+            if (!_recovery.TryBeginReopen(Environment.TickCount64, bypassThreshold)) return false;
             CommLog.Write("CAM", "USB 相机连续取帧失败，尝试重新打开 相机 " + _index);
             string e = Open();
+            _recovery.RecordReopen(e == null, e);
             if (e != null)
             {
-                CommLog.Write("CAM", "USB 相机重开失败：" + e);
+                CommLog.Write("CAM", "USB 相机重开失败：" + e + "（后续按 2 秒间隔继续重试）");
                 Status = "相机掉线，自动重开失败：" + e;
                 return false;
             }
-            _failStreak = 0;
             CommLog.Write("CAM", "USB 相机已重开（" + Status + "）");
             return true;
         }
@@ -416,6 +437,9 @@ namespace VisionToolDemo.Vision.External
             {
                 try { _cap?.Dispose(); } catch { }
                 _cap = null;
+                // 人工断开：置标志，之后 Grab 不再自动重开（掉线自愈只对"意外掉线"生效）
+                _userClosed = true;
+                _recovery.Reset();
                 Status = "已关闭";
             }
         }

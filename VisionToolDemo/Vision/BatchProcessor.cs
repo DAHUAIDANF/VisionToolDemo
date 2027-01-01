@@ -32,6 +32,13 @@ namespace VisionToolDemo.Vision
 
         public int OkCount;
         public int NgCount;
+
+        /// <summary>
+        /// 续跑（断点续跑）时本轮**没有再跑**的文件：输出目录里已经有它的结果图。
+        /// 这类行不参与判定与失败统计（判它是 OK 还是 NG 没有意义：本轮根本没算），
+        /// 但必须留在结果表里——否则班长对着表找不到这张图，会以为漏跑了。
+        /// </summary>
+        public bool Skipped;
     }
 
     /// <summary>
@@ -62,11 +69,13 @@ namespace VisionToolDemo.Vision
         /// <summary>
         /// 跑一批。progress(已完成数, 总数, 当前文件) 可为 null。
         /// report 返回报告全文；reportPath 返回报告文件路径（写失败时为空）。
+        /// resume=true 表示断点续跑：输出目录里已有「同名_结果.png」的图片直接跳过（夜班几千张跑到一半断了，
+        /// 重启后不必从头再来，也不必靠人工挪文件）。
         /// </summary>
         public static List<BatchRow> Run(string inputDir, string outputDir,
             IList<ChainStepData> chain, RawImageParams rawParams,
             Action<int, int, string> progress, out string report, out string reportPath,
-            CancellationToken cancel = default)
+            CancellationToken cancel = default, bool resume = false)
         {
             report = "";
             reportPath = "";
@@ -117,6 +126,25 @@ namespace VisionToolDemo.Vision
                 string file = files[i];
                 progress?.Invoke(i, files.Count, Path.GetFileName(file));
 
+                string baseName = Path.GetFileNameWithoutExtension(file);
+                string resultPath = Path.Combine(outRoot, baseName + "_结果.png");
+
+                // 断点续跑：上一轮已经出过结果图的，不再重算。
+                // 注意只在**结果图真的存在**时跳过——半路断电留下的空文件/0 字节文件不算，
+                // 那种文件继续跑才有意义（判它"已完成"等于把坏结果当成品交给现场）。
+                if (resume && IsFinishedResult(resultPath))
+                {
+                    rows.Add(new BatchRow
+                    {
+                        File = Path.GetFileName(file),
+                        Skipped = true,
+                        OutPath = resultPath,
+                        Verdict = "—",
+                        Summary = "续跑：结果图已存在，本轮跳过",
+                    });
+                    continue;
+                }
+
                 var row = new BatchRow { File = Path.GetFileName(file) };
                 var sw = Stopwatch.StartNew();
                 Mat src = null;
@@ -146,8 +174,7 @@ namespace VisionToolDemo.Vision
 
                         if (result != null && !result.Empty())
                         {
-                            row.OutPath = Path.Combine(outRoot,
-                                Path.GetFileNameWithoutExtension(file) + "_结果.png");
+                            row.OutPath = resultPath;
                             try { Cv2.ImWrite(row.OutPath, result); }
                             catch (Exception ex) { row.Error = "结果图保存失败：" + ex.Message; }
                         }
@@ -199,10 +226,11 @@ namespace VisionToolDemo.Vision
             }
 
             // 一次批量可能几千张：只落一条汇总，逐张明细在报告与失败清单里（逐张写会把日志刷爆）
-            int failedCount = 0, ngCount = 0;
+            int failedCount = 0, ngCount = 0, skippedCount = 0;
             string firstFails = "";
             foreach (var r in rows)
             {
+                if (r.Skipped) { skippedCount++; continue; }
                 if (!string.IsNullOrEmpty(r.Error))
                 {
                     failedCount++;
@@ -211,18 +239,33 @@ namespace VisionToolDemo.Vision
                 }
                 if (r.Verdict == "NG") ngCount++;
             }
+            int processedCount = rows.Count - skippedCount;
             string summary = string.Format(
-                "批量处理结束：{0} 张，失败 {1}，NG {2}，共 {3} ms，输出 {4}{5}",
-                rows.Count, failedCount, ngCount, swAll.ElapsedMilliseconds, outRoot,
+                "批量处理结束：{0} 张（续跑跳过 {1}），失败 {2}，NG {3}，共 {4} ms，输出 {5}{6}",
+                processedCount, skippedCount, failedCount, ngCount, swAll.ElapsedMilliseconds, outRoot,
                 cancel.IsCancellationRequested ? "（已中止，剩余未处理）" : "");
             if (failedCount == 0)
                 AppLog.Info(summary);
-            else if (failedCount == rows.Count)
+            else if (processedCount > 0 && failedCount == processedCount)
                 // 全军覆没基本是环境/配置错（图读不出来、模型没加载），按 ERROR 记，别再当"个别坏图"
                 AppLog.Error(summary + "；失败示例：" + firstFails);
             else
                 AppLog.Warn(summary + "；失败示例：" + firstFails);
             return rows;
+        }
+
+        /// <summary>
+        /// 结果图是否算"这一张已经处理完成"。只认存在且非空：断电/崩溃会留下 0 字节的 png，
+        /// 续跑时把它当成完成品，等于把一张坏图交给现场，比重跑贵得多。
+        /// </summary>
+        public static bool IsFinishedResult(string resultPath)
+        {
+            try
+            {
+                var fi = new FileInfo(resultPath);
+                return fi.Exists && fi.Length > 0;
+            }
+            catch { return false; }
         }
 
         /// <summary>单文件加载：普通图片 / 裸 .raw / 相机 RAW</summary>
@@ -298,16 +341,29 @@ namespace VisionToolDemo.Vision
             if (!string.IsNullOrEmpty(xlsxPath)) sb.AppendLine("结果表(XLSX)：" + xlsxPath);
             if (!string.IsNullOrEmpty(csvPath)) sb.AppendLine("结果表(CSV)：" + csvPath);
             sb.AppendLine("算子链：" + string.Join(" → ", chain.Select(s => s.OpName)));
+            int skipped = rows.Count(r => r.Skipped);
+            int processed = rows.Count - skipped;
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
-                "共 {0} 个文件：判定 OK {1}，NG {2}，无判定 {3}；运行成败 成功 {4} / 失败 {5}；总耗时 {6}ms",
-                rows.Count,
-                rows.Count(r => r.Verdict == "OK"),
-                rows.Count(r => r.Verdict == "NG"),
-                rows.Count(r => r.Verdict == "—"),
-                rows.Count(r => r.Ok), rows.Count(r => !r.Ok), totalMs));
+                "共 {0} 个文件：本轮处理 {1}，续跑跳过 {2}（结果图已存在）；处理部分判定 OK {3}，NG {4}，无判定 {5}；运行成败 成功 {6} / 失败 {7}；总耗时 {8}ms",
+                rows.Count, processed, skipped,
+                rows.Count(r => !r.Skipped && r.Verdict == "OK"),
+                rows.Count(r => !r.Skipped && r.Verdict == "NG"),
+                rows.Count(r => !r.Skipped && r.Verdict == "—"),
+                rows.Count(r => !r.Skipped && r.Ok),
+                rows.Count(r => !r.Skipped && !r.Ok), totalMs));
+            if (skipped > 0)
+                sb.AppendLine("说明：续跑模式下「跳过」的文件本轮没有重新计算，判定栏记为 —（沿用上一轮产物），不参与上面的 OK/NG 统计。");
             sb.AppendLine(new string('=', 72));
             foreach (var r in rows)
             {
+                if (r.Skipped)
+                {
+                    // 跳过行只报一件事：这张本轮没动、结果图在哪。不写摘要/判定，避免被误读成本轮结论
+                    sb.AppendLine("[跳过] " + r.File + "  续跑：结果图已存在，本轮未重算");
+                    if (!string.IsNullOrWhiteSpace(r.OutPath)) sb.AppendLine("      结果：" + r.OutPath);
+                    continue;
+                }
+
                 // 一行给结论：判定在前（现场第一眼看这个），运行成败在后（区分"跑完但判定 NG"与"根本没跑成"）
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "[{0}] {1}  {2}ms  运行{3}  OK {4} / NG {5}",
                     r.Verdict, r.File, r.Ms, r.Ok ? "成功" : "失败", r.OkCount, r.NgCount));
@@ -370,7 +426,7 @@ namespace VisionToolDemo.Vision
                 }
                 if (!any)
                     detail.Add(r.File, r.Verdict, r.Ms.ToString(CultureInfo.InvariantCulture),
-                        "", "", "（无结果项）", r.Summary ?? "", "", "", "", "", r.Error ?? "");
+                        "", "", r.Skipped ? "（续跑跳过）" : "（无结果项）", r.Summary ?? "", "", "", "", "", r.Error ?? "");
             }
 
             var summary = new XlsxWriter.Sheet("判定汇总");
@@ -388,15 +444,19 @@ namespace VisionToolDemo.Vision
                     r.OutPath ?? "", r.Error ?? "");
             }
 
-            // 合计行放在最后：现场要的是"这批良率/节拍"，不该让他自己拉公式（也不该另开一张表）
-            int okFiles = list.Count(r => r.Verdict == "OK");
-            int ngFiles = list.Count(r => r.Verdict == "NG");
-            long totalMs = list.Sum(r => r.Ms);
-            summary.Add("合计（" + list.Count.ToString(CultureInfo.InvariantCulture) + " 个文件）",
+            // 合计行放在最后：现场要的是"这批良率/节拍"，不该让他自己拉公式（也不该另开一张表）。
+            // 续跑跳过的张数单列：良率分母只能是"本轮真算过"的件数，把跳过的算进去等于虚报产量。
+            int skipped = list.Count(r => r.Skipped);
+            var counted = list.Where(r => !r.Skipped).ToList();
+            int okFiles = counted.Count(r => r.Verdict == "OK");
+            int ngFiles = counted.Count(r => r.Verdict == "NG");
+            long totalMs = counted.Sum(r => r.Ms);
+            summary.Add("合计（处理 " + counted.Count.ToString(CultureInfo.InvariantCulture)
+                    + " 个，续跑跳过 " + skipped.ToString(CultureInfo.InvariantCulture) + " 个）",
                 string.Format(CultureInfo.InvariantCulture, "OK {0} / NG {1} / 无判定 {2}",
-                    okFiles, ngFiles, list.Count - okFiles - ngFiles),
-                "", list.Sum(r => r.OkCount).ToString(CultureInfo.InvariantCulture),
-                list.Sum(r => r.NgCount).ToString(CultureInfo.InvariantCulture),
+                    okFiles, ngFiles, counted.Count - okFiles - ngFiles),
+                "", counted.Sum(r => r.OkCount).ToString(CultureInfo.InvariantCulture),
+                counted.Sum(r => r.NgCount).ToString(CultureInfo.InvariantCulture),
                 totalMs.ToString(CultureInfo.InvariantCulture), "", "");
 
             return new[] { detail, summary };
@@ -467,7 +527,7 @@ namespace VisionToolDemo.Vision
                     sb.Append(string.Join(",", new[]
                     {
                         Csv(r.File), Csv(r.Verdict), r.Ms.ToString(CultureInfo.InvariantCulture),
-                        "", "", "（无结果项）", Csv(r.Summary), "", "", "", "", Csv(r.Error),
+                        "", "", r.Skipped ? "（续跑跳过）" : "（无结果项）", Csv(r.Summary), "", "", "", "", Csv(r.Error),
                     })).Append("\r\n");
                 }
             }

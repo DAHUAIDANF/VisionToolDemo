@@ -141,6 +141,10 @@ namespace VisionToolDemo.Tests
                 case AutoNodeKind.WaitCondition:
                     g.SetNodeString(id, 0, "var1");
                     g.SetNodeString(id, 1, "1");
+                    // 条件是"变量比较"、等不到就 1 秒超时并跳过：默认参数是"模板命中 + 等 30 秒"，
+                    // 这条用例本身没导入模板，必然等满 30 秒 —— 一条用例白占全量测试近一半时间，
+                    // 排障时还会被误认成"挂死"（它只是在等）。这里显式给短超时，覆盖不变。
+                    node.Params = new[] { 0, 2, 1, 100, 1, 80, 0 };
                     break;
                 case AutoNodeKind.Window:
                     g.SetNodeString(id, 0, "不存在的窗口_测试");

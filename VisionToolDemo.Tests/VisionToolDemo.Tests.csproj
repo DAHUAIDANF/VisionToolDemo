@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <!-- 测试资源：人脸检测测试图 + Haar 级联模型（拷贝到测试输出，供 FaceDetector 测试使用） -->
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Resources\lena.jpg" Link="lena.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Resources\wider_few.jpg" Link="wider_few.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Resources\wider_many.jpg" Link="wider_many.jpg" CopyToOutputDirectory="PreserveNewest" />

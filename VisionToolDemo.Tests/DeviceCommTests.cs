@@ -379,7 +379,9 @@ namespace VisionToolDemo.Tests
                 Assert.Null(e);
                 Assert.True(sw.ElapsedMilliseconds < 60,
                     "相机取帧期间 PLC 写被阻塞了 " + sw.ElapsedMilliseconds + "ms（全局锁内做阻塞 IO）");
-                await grabTask;
+                // 取帧任务必须带超时等待：没有超时的话，线程池一旦饥饿就会让整轮测试静默挂死
+                // （进程一直 running、CPU 不再增长、没有任何失败信息 —— 现场最难查的一种"测试假死"）
+                await grabTask.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.NotNull(grabbed);
                 grabbed.Dispose();
             }

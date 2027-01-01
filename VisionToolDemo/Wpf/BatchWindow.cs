@@ -22,8 +22,10 @@ namespace VisionToolDemo.Wpf
         private readonly TextBox _inDir, _outDir;
         private readonly ComboBox _chainSource;
         private readonly TextBox _chainFile;
+        private readonly CheckBox _resume;
         private readonly ProgressBar _bar;
         private readonly TextBlock _status, _summary;
+        private TextBlock _resumeHint;
         private readonly ListBox _list;
         private readonly List<ChainStepData> _currentChain;
         private readonly RawImageParams _rawParams;
@@ -49,6 +51,12 @@ namespace VisionToolDemo.Wpf
             _chainSource = Ui.Combo(new[] { "用视觉页当前的算子链", "用算子链文件…" }, 0);
             _chainFile = Ui.Input("");
             _chainFile.IsReadOnly = true;
+            _resume = Ui.Check("断点续跑（跳过输出目录里已有结果图的图片）", false);
+            _resume.ToolTip = "勾上后，输出目录里已经有「同名_结果.png」的图片不再重算，只跑剩下没处理过的。\n"
+                + "夜班几千张跑到一半断电/被停，重新打开批量处理勾这个就能接着跑；\n"
+                + "已经出过结果图的图片，重新跑一遍会覆盖上一轮产物，结果一般一样，白费节拍。";
+            _resume.Checked += (_, _) => UpdateResumeHint();
+            _resume.Unchecked += (_, _) => UpdateResumeHint();
             _bar = new ProgressBar { Height = 18, Minimum = 0, Maximum = 1, Value = 0, Margin = new Thickness(0, 6, 0, 6) };
             _status = Ui.Dim("选择输入文件夹后点「开始批量处理」。");
             _summary = Ui.Dim("");
@@ -62,7 +70,10 @@ namespace VisionToolDemo.Wpf
             top.Children.Add(Ui.Row("输出文件夹", MakeBrowseRow(_outDir, BrowseOut)));
             top.Children.Add(Ui.Row("算子链", _chainSource));
             top.Children.Add(Ui.Row("里程文件", MakeBrowseRow(_chainFile, BrowseChain, "选择…")));
-            top.Children.Add(Ui.Dim("输出留空 = <输入文件夹>\\处理结果；报告写在输入文件夹下的「批量处理报告.txt」。"));
+            top.Children.Add(_resume);
+            _resumeHint = Ui.Dim("");
+            top.Children.Add(_resumeHint);
+            top.Children.Add(Ui.Dim("输出留空 = <输入文件夹>\\处理结果；结果图、批量处理报告.txt、批量结果.csv/.xlsx 都写在这个目录里（不写输入目录）。"));
             _chainSource.SelectionChanged += (_, _) => UpdateChainHint();
             UpdateChainHint();
             DockPanel.SetDock(top, Dock.Top);
@@ -92,6 +103,7 @@ namespace VisionToolDemo.Wpf
             mid.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list });
             panel.Children.Add(mid);
 
+            UpdateResumeHint();
             Content = panel;
         }
 
@@ -118,16 +130,55 @@ namespace VisionToolDemo.Wpf
                 : string.Format("将使用视觉页当前的算子链（{0} 步）。", _currentChain.Count);
         }
 
+        /// <summary>
+        /// 续跑提示：直接告诉操作员"这一轮会跳过多少张"，别让他自己去数输出目录。
+        /// 只认非空的结果图（断电留下的 0 字节文件不算已处理）。
+        /// </summary>
+        private void UpdateResumeHint()
+        {
+            if (_resumeHint == null) return;
+            if (_resume.IsChecked != true)
+            {
+                _resumeHint.Text = "没勾选 = 全部重跑：上一轮的结果图会被覆盖。";
+                return;
+            }
+
+            string inDir = _inDir.Text.Trim();
+            if (inDir.Length == 0)
+            {
+                _resumeHint.Text = "先选输入文件夹，再统计哪些已经处理过。";
+                return;
+            }
+
+            string outDir = BatchProcessor.ResolveReportDir(inDir, _outDir.Text.Trim());
+            int done;
+            try
+            {
+                done = Directory.Exists(outDir)
+                    ? Directory.GetFiles(outDir, "*_结果.png").Count(BatchProcessor.IsFinishedResult)
+                    : 0;
+            }
+            catch (Exception ex)
+            {
+                _resumeHint.Text = "统计已处理图片失败：" + ex.Message;
+                return;
+            }
+
+            _resumeHint.Text = done > 0
+                ? string.Format(CultureInfo.InvariantCulture, "输出目录里已有 {0} 张结果图，本轮跳过它们，只跑剩下的。", done)
+                : "输出目录里还没有结果图：本轮按全量跑。";
+        }
+
         private void BrowseIn()
         {
             var dlg = new OpenFolderDialog { Title = "选择要批量处理的图片文件夹" };
-            if (dlg.ShowDialog(this) == true) _inDir.Text = dlg.FolderName;
+            if (dlg.ShowDialog(this) == true) { _inDir.Text = dlg.FolderName; UpdateResumeHint(); }
         }
 
         private void BrowseOut()
         {
             var dlg = new OpenFolderDialog { Title = "选择结果输出文件夹（可留空）" };
-            if (dlg.ShowDialog(this) == true) _outDir.Text = dlg.FolderName;
+            if (dlg.ShowDialog(this) == true) { _outDir.Text = dlg.FolderName; UpdateResumeHint(); }
         }
 
         private void BrowseChain()
@@ -188,11 +239,12 @@ namespace VisionToolDemo.Wpf
 
                 List<BatchRow> rows = null;
                 string report = "", reportPath = "";
+                bool resume = _resume.IsChecked == true;
                 await System.Threading.Tasks.Task.Run(() =>
                 {
                     rows = BatchProcessor.Run(inDir, outDir, chain, _rawParams,
                         (done, total, current) => progressSink.Report((done, total, current)),
-                        out report, out reportPath, cancel);
+                        out report, out reportPath, cancel, resume);
                 });
 
                 _reportPath = reportPath;
@@ -200,22 +252,29 @@ namespace VisionToolDemo.Wpf
                 // 报表目录 = 结果图目录（自选输出目录，或输入目录下的「处理结果」），不是输入目录本身。
                 _xlsxPath = Path.Combine(BatchProcessor.ResolveReportDir(inDir, outDir), BatchProcessor.XlsxFileName);
                 _bar.Value = _bar.Maximum;
+                int skipped = rows.Count(r => r.Skipped);
+                var counted = rows.Where(r => !r.Skipped).ToList();
                 _status.Text = cancel.IsCancellationRequested
-                    ? string.Format(CultureInfo.InvariantCulture, "已取消：已处理 {0} 个，已处理部分仍导出报表", rows.Count)
-                    : string.Format("完成：共 {0} 个，判定 OK {1} / NG {2}{3}",
-                        rows.Count,
-                        rows.Count(r => r.Verdict == "OK"),
-                        rows.Count(r => r.Verdict == "NG"),
+                    ? string.Format(CultureInfo.InvariantCulture,
+                        "已取消：本轮处理 {0} 个（续跑跳过 {1}），已处理部分仍导出报表", counted.Count, skipped)
+                    : string.Format("完成：本轮处理 {0} 个（续跑跳过 {1}），判定 OK {2} / NG {3}{4}",
+                        counted.Count,
+                        skipped,
+                        counted.Count(r => r.Verdict == "OK"),
+                        counted.Count(r => r.Verdict == "NG"),
                         reportPath.Length > 0 ? "   报告：" + reportPath : "   （报告写入失败）");
                 _summary.Text = report.Length > 4000 ? report.Substring(0, 4000) + "…" : report;
+                UpdateResumeHint();
 
                 // 列表也走判定口径：判定是结论，运行成败只是"跑没跑成"，两件事不能混成同一个 OK
                 foreach (var r in rows)
-                    _list.Items.Add(string.Format(CultureInfo.InvariantCulture,
-                        "[{0}] {1}  {2}ms  OK {3} / NG {4}{5}{6}",
-                        r.Verdict, r.File, r.Ms, r.OkCount, r.NgCount,
-                        r.Ok ? "" : "  ⚠ 运行失败",
-                        r.Error.Length > 0 ? "  ⚠ " + r.Error : ""));
+                    _list.Items.Add(r.Skipped
+                        ? string.Format(CultureInfo.InvariantCulture, "[跳过] {0}  续跑：结果图已存在", r.File)
+                        : string.Format(CultureInfo.InvariantCulture,
+                            "[{0}] {1}  {2}ms  OK {3} / NG {4}{5}{6}",
+                            r.Verdict, r.File, r.Ms, r.OkCount, r.NgCount,
+                            r.Ok ? "" : "  ⚠ 运行失败",
+                            r.Error.Length > 0 ? "  ⚠ " + r.Error : ""));
 
                 if (rows.Count == 0 && report.Length > 0 && !cancel.IsCancellationRequested) Ui.Warn(report);
             }

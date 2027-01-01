@@ -103,9 +103,16 @@ namespace VisionToolDemo.Vision.External
         /// <summary>当前帧缓冲（按实际帧长自动扩容，长驻复用）</summary>
         private byte[] _buf = new byte[1024 * 1024];
 
-        private int _failStreak;
-        private long _lastReopenTick;
         private const int ReopenMinIntervalMs = 3000;
+
+        /// <summary>掉线自愈策略（连续失败阈值 + 重开限速 + 失败后持续重试）</summary>
+        private readonly CameraRecovery _recovery = new(CameraRecovery.DefaultFailThreshold, ReopenMinIntervalMs);
+
+        /// <summary>
+        /// 人工断开标志：操作员在采集页点"断开"后，Grab 不许偷偷再把相机打开
+        /// （否则现场以为已经断开了，相机还在被抢，谁去调光都调不动）。
+        /// </summary>
+        private bool _userClosed;
 
         public string Name => "海康MVS";
         public string Status { get; private set; } = "未连接";
@@ -124,6 +131,8 @@ namespace VisionToolDemo.Vision.External
                 try
                 {
                     Close();
+                    // 这是"尝试打开"，不是人工断开：清掉标志，失败时 Grab 才能继续按间隔自愈
+                    _userClosed = false;
                     // 枚举 GIGE + USB 设备
                     var list = new MV_CC_DEVICE_INFO_LIST { pDeviceInfo = new IntPtr[256] };
                     uint r = MV_CC_EnumDevices(MV_GIGE_DEVICE | MV_USB_DEVICE, ref list);
@@ -175,7 +184,8 @@ namespace VisionToolDemo.Vision.External
                         return Status;
                     }
                     _grabbing = true;
-                    _failStreak = 0;
+                    _userClosed = false;
+                    _recovery.ReportSuccess();
                     Status = "海康相机已连接（第 " + (_deviceIndex + 1) + " 台 / 共 " + list.nDeviceNum + " 台）";
                     CommLog.Write("CAM", Status);
                     return null;
@@ -199,7 +209,17 @@ namespace VisionToolDemo.Vision.External
         {
             lock (_lock)
             {
-                if (!IsOpen) { Status = "海康相机未打开"; return null; }
+                if (!IsOpen)
+                {
+                    if (_userClosed) { Status = "海康相机未打开（已手动断开）"; return null; }
+                    // 掉线自愈：设备没打开也按间隔持续尝试重开 —— 原来这里是直接 return，
+                    // 一次重开失败（拔线/相机重启）就永久死态，必须人工去采集页点"连接"
+                    if (!TryReopenDevice(bypassThreshold: true))
+                    {
+                        Status = "海康相机未打开，将每 " + (ReopenMinIntervalMs / 1000) + " 秒自动重试连接";
+                        return null;
+                    }
+                }
                 try
                 {
                     for (int attempt = 0; attempt < 2; attempt++)
@@ -235,8 +255,8 @@ namespace VisionToolDemo.Vision.External
                             CommLog.Write("CAM", Status);
                             return null;
                         }
-                        if (_failStreak > 0) CommLog.Write("CAM", "海康取帧恢复");
-                        _failStreak = 0;
+                        if (_recovery.FailStreak > 0) CommLog.Write("CAM", "海康取帧恢复");
+                        _recovery.ReportSuccess();
                         Status = string.Format("海康取帧 {0}x{1}", info.nWidth, info.nHeight);
                         return mat;
                     }
@@ -270,27 +290,36 @@ namespace VisionToolDemo.Vision.External
             return true;
         }
 
-        /// <summary>记一次失败；连续 3 次则重开设备（限速 3s）</summary>
+        /// <summary>记一次失败；连续 3 次则重开设备（限速 3s，失败后按间隔继续重试）</summary>
         private void MarkFail()
         {
-            _failStreak++;
-            CommLog.Write("CAM", "海康取帧失败（连续 " + _failStreak + " 次）：" + Status);
-            if (_failStreak < 3) return;
-            long now = Environment.TickCount64;
-            if (now - _lastReopenTick < ReopenMinIntervalMs) return;
-            _lastReopenTick = now;
+            int streak = _recovery.ReportFailure();
+            CommLog.Write("CAM", "海康取帧失败（连续 " + streak + " 次）：" + Status);
+            if (streak < _recovery.FailThreshold) return;
+            if (!TryReopenDevice())
+                Status = "相机掉线，自动重开失败：" + _recovery.LastReopenError
+                         + "（每 " + (ReopenMinIntervalMs / 1000) + " 秒自动重试）";
+        }
+
+        /// <summary>
+        /// 重开设备。返回 true = 这次确实重开且成功。
+        /// 限速由 CameraRecovery 统一管：调用方不需要自己看时间戳。
+        /// </summary>
+        private bool TryReopenDevice(bool bypassThreshold = false)
+        {
+            if (!_recovery.TryBeginReopen(Environment.TickCount64, bypassThreshold)) return false;
             CommLog.Write("CAM", "海康相机连续失败，尝试重新打开设备");
             string e = Open();
+            _recovery.RecordReopen(e == null, e);
             if (e == null)
             {
-                _failStreak = 0;
                 CommLog.Write("CAM", "海康相机已重开：" + Status);
+                return true;
             }
-            else
-            {
-                Status = "相机掉线，自动重开失败：" + e;
-                CommLog.Write("CAM", Status);
-            }
+            CommLog.Write("CAM", "海康相机重开失败：" + e + "（后续按 "
+                                 + (ReopenMinIntervalMs / 1000) + " 秒间隔继续重试）");
+            Status = "相机掉线，自动重开失败：" + e;
+            return false;
         }
 
         /// <summary>按像素格式把原始帧数据转成 8U BGR Mat</summary>
@@ -350,6 +379,9 @@ namespace VisionToolDemo.Vision.External
                 catch { }
                 _handle = IntPtr.Zero;
                 _grabbing = false;
+                // 人工断开：置标志，之后 Grab 不再自动重开（掉线自愈只对"意外掉线"生效）
+                _userClosed = true;
+                _recovery.Reset();
                 Status = "已关闭";
             }
         }
