@@ -33,8 +33,26 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "前景:{0}"
+            },
+            // 良品分数线：追加在参数表末尾，绝不插在中间——已保存的链按 Values 下标取参，
+            // 中间插一个会让所有旧链的阈值/极性整体错位。默认 0=不判，旧链行为完全不变。
+            new TaskParamDesc
+            {
+                ParamName = "圆度下限% 0=不判",
+                Min = 0,
+                Max = 100,
+                DefaultValue = 0,
+                DisplayFormat = "圆度≥:{0}%",
+                Tip = "圆度 = 短轴/长轴（100%=正圆）。0=不判良品；填 90 表示圆度低于 90% 判 NG。" +
+                      "缺陷检测/圆孔真圆度管控时需要它，否则只要拟合出椭圆就永远是 OK。"
             }
         };
+
+        /// <summary>圆度（短轴/长轴，0~1）。手动点拟合时无长短轴，为 NaN（不显示假值）</summary>
+        public double FitRoundness { get; private set; } = double.NaN;
+
+        /// <summary>本次执行的圆度下限（%）。0=不判</summary>
+        private int _minRoundness100;
 
         /// <summary>是否已由用户在图上手动点过点（≥3）；true 时 Execute 直接用手动点拟合圆</summary>
         public bool HasManualPoints { get; private set; }
@@ -65,6 +83,14 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.At("圆心X", FitCx, FitCx, FitCy, "px", 2, st));
                 list.Add(R.At("圆心Y", FitCy, FitCx, FitCy, "px", 2, st));
                 list.Add(R.Num("半径", FitR, "px", 2, st));
+
+                // 圆度 = 短轴/长轴。有了「圆度下限」这才是一条真判定：
+                // 以前只要拟合出椭圆就是 OK，一个压扁的椭圆也报良品。
+                ResultState roundState = ResultState.Info;
+                if (!double.IsNaN(FitRoundness) && _minRoundness100 > 0)
+                    roundState = FitRoundness * 100.0 >= _minRoundness100 ? ResultState.Ok : ResultState.Ng;
+                list.Add(R.Num("圆度", FitRoundness * 100.0, "%", 1, roundState));
+
                 list.Add(R.Int("点数", FitPts, "个"));
                 return list;
             }
@@ -73,7 +99,9 @@ namespace VisionToolDemo.Vision.Tasks
         public Mat Execute(Mat srcMat, int[] paramValues)
         {
             LastSummary = "";
-            FitOk = false; FitCx = 0; FitCy = 0; FitR = 0; FitPts = 0;
+            FitOk = false; FitCx = 0; FitCy = 0; FitR = 0; FitPts = 0; FitRoundness = double.NaN;
+            // 旧链保存的 Values 可能只有 2 个（加圆度下限之前存的），越界取参会抛异常，必须按长度兜底
+            _minRoundness100 = paramValues != null && paramValues.Length > 2 ? Math.Max(0, paramValues[2]) : 0;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
 
@@ -136,9 +164,29 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Line(dst, cx, cy - 6, cx, cy + 6, Scalar.Red, 1, LineTypes.AntiAlias);
 
                 FitOk = true; FitCx = ell.Center.X; FitCy = ell.Center.Y; FitR = Math.Max(ell.Size.Width, ell.Size.Height) / 2.0; FitPts = best.Length;
+
+                double major = Math.Max(ell.Size.Width, ell.Size.Height);
+                double minor = Math.Min(ell.Size.Width, ell.Size.Height);
+                FitRoundness = major > 0 ? minor / major : double.NaN;   // 短轴/长轴，1=正圆
+
                 LastSummary = string.Format(
                     "圆拟合: 圆心({0:F1},{1:F1}) 长轴{2:F1} 短轴{3:F1} 倾角{4:F1}°",
                     ell.Center.X, ell.Center.Y, ell.Size.Width, ell.Size.Height, ell.Angle);
+
+                // 有分数线才下判定结论；没设分数线就只报数（不制造假 OK）
+                if (_minRoundness100 > 0 && !double.IsNaN(FitRoundness))
+                {
+                    double rp = FitRoundness * 100.0;
+                    bool pass = rp >= _minRoundness100;
+                    LastSummary += string.Format(" 圆度{0:F1}% {1} 下限{2}%", rp, pass ? "≥" : "<", _minRoundness100);
+                    if (!pass)
+                    {
+                        // 图上直接写结论，避免现场只看摘要里的数字自己算
+                        Cv2.PutText(dst, string.Format("NG: 圆度 {0:F1}% < {1}%", rp, _minRoundness100),
+                            new Point(6, Math.Max(18, dst.Rows - 10)), HersheyFonts.HersheySimplex, 0.6,
+                            Scalar.Red, 1, LineTypes.AntiAlias);
+                    }
+                }
                 return dst;
             }
         }
