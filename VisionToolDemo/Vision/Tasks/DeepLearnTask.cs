@@ -590,6 +590,9 @@ namespace VisionToolDemo.Vision.Tasks
             // 用「列数 vs N 谁小」判别格式，不写死通道上限：
             // COCO 80 类模型 85/84 列、自定义多类模型列数更大，按列数 ≤40 判断会把合法模型误拒。
             List<float[]> boxes = new();
+            // 布局判别：v5 行里有 objectness（第 5 列），v8 没有（第 5 列起直接是类别分数）。
+            // 两者得分算法不同，必须把"是哪一种"带出解析块，否则 v8 多类模型会把 class0 当 objectness 乘掉。
+            bool v8 = false;
             if (dims.Length == 3 && dims[0] == 1)
             {
                 int small = Math.Min(dims[1], dims[2]);
@@ -610,6 +613,7 @@ namespace VisionToolDemo.Vision.Tasks
                     else
                     {
                         // YOLOv8：输出 [1,4+C,N]（4+C 在 dim1、N 锚框数在 dim2），转置成行
+                        v8 = true;
                         int cols = dims[1], n = dims[2];
                         for (int i = 0; i < n; i++)
                         {
@@ -642,22 +646,35 @@ namespace VisionToolDemo.Vision.Tasks
             }
 
             int nCols = boxes.Count == 0 ? 0 : boxes[0].Length;
-            int nClasses = Math.Max(0, nCols - 5);
+            // v5：[cx,cy,w,h,obj,c0..] → 类别从第 6 列起；v8：[cx,cy,w,h,c0..] → 类别从第 5 列起
+            int clsStart = v8 ? 4 : 5;
+            int nClasses = Math.Max(0, nCols - clsStart);
+
+            if (nClasses < 1)
+            {
+                // 有框列但没有任何类别列：不能当"未命中"静默返回（用户会以为模型没检测到）
+                _loadError = "输出 " + string.Join("x", dims) + " 没有类别分数列（" +
+                             (v8 ? "YOLOv8 需 ≥5 列：4 框 + 至少 1 类" : "YOLOv5 需 ≥6 列：4 框 + objectness + 至少 1 类") + "）";
+                LastSummary = "深度学习推理: 失败（" + _loadError + "）";
+                return;
+            }
 
             // 逐框：取类别置信度，过滤低分
             var cands = new List<(float[] row, float score, int cls)>();
             for (int i = 0; i < boxes.Count; i++)
             {
                 float[] row = boxes[i];
-                float objScore = row[4];
-                // 类别置信度 = 目标分数 × 最高类分数（YOLOv5 语义）或直接取行内最高类分数
+                if (row.Length < clsStart + 1) continue;   // 列数不够（例如 [1,N,5] 这种没有类别列的形状）
+                float objScore = v8 ? 1f : row[4];         // v8 没有 objectness
                 float bestCls = 0;
                 int bestIdx = -1;
-                for (int c = 5; c < nCols; c++)
+                for (int c = clsStart; c < nCols; c++)
                 {
-                    if (row[c] > bestCls) { bestCls = row[c]; bestIdx = c - 5; }
+                    if (row[c] > bestCls) { bestCls = row[c]; bestIdx = c - clsStart; }
                 }
-                float score = nClasses > 1 ? objScore * bestCls : Math.Max(objScore, bestCls);
+                // v5：得分 = objectness × 最高类分数（单类模型直接取两者较大值，兼容非标准导出）；
+                // v8：得分 = 最高类分数本身（v8 训练时已经做了 objectness 与分类的耦合）
+                float score = v8 ? bestCls : (nClasses > 1 ? objScore * bestCls : Math.Max(objScore, bestCls));
                 if (score < conf || bestIdx < 0) continue;
                 cands.Add((row, score, bestIdx));
             }
@@ -723,6 +740,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             // 1) 解析检测头：与 RunDetection 相同的 YOLOv5/v8 格式判别与转置
             List<float[]> rows = new();
+            bool segV8 = false;      // v8 行里没有 objectness：得分直接取最高类分数
             if (detDims.Length == 3 && detDims[0] == 1)
             {
                 int small = Math.Min(detDims[1], detDims[2]);
@@ -743,6 +761,7 @@ namespace VisionToolDemo.Vision.Tasks
                     else
                     {
                         // YOLOv8：[1,4+C,N] 转置为行
+                        segV8 = true;
                         int cols = detDims[1], n = detDims[2];
                         for (int i = 0; i < n; i++)
                         {
@@ -754,27 +773,29 @@ namespace VisionToolDemo.Vision.Tasks
                     }
                 }
             }
-            if (rows.Count == 0 || rows[0].Length < 5 + 32)
+            int segClsStart = segV8 ? 4 : 5;
+            if (rows.Count == 0 || rows[0].Length < segClsStart + 32 + 1)
             {
-                LastSummary = "深度学习推理(实例分割): 检测头形状异常（期望 YOLOv8-seg [1,4+C,N]，含 32 个原型系数）";
+                LastSummary = "深度学习推理(实例分割): 检测头形状异常（期望 YOLOv8-seg [1,4+C+32,N]，含 32 个原型系数）";
                 return;
             }
             int nCols = rows[0].Length;
-            int nClasses = Math.Max(0, nCols - 5 - 32);
+            int nClasses = Math.Max(0, nCols - segClsStart - 32);
 
             // 2) 置信度过滤 + NMS（同类互相抑制）
             var cands = new List<(float[] row, float score, int cls)>();
             for (int i = 0; i < rows.Count; i++)
             {
                 float[] row = rows[i];
-                float objScore = row[4];
+                float objScore = segV8 ? 1f : row[4];
                 float bestCls = 0;
                 int bestIdx = -1;
-                for (int c = 5; c < 5 + nClasses; c++)
+                for (int c = segClsStart; c < segClsStart + nClasses; c++)
                 {
-                    if (row[c] > bestCls) { bestCls = row[c]; bestIdx = c - 5; }
+                    if (row[c] > bestCls) { bestCls = row[c]; bestIdx = c - segClsStart; }
                 }
-                float score = nClasses > 1 ? objScore * bestCls : Math.Max(objScore, bestCls);
+                // 与检测同一口径：v8 得分就是类别分数，不再乘"第一类分数"
+                float score = segV8 ? bestCls : (nClasses > 1 ? objScore * bestCls : Math.Max(objScore, bestCls));
                 if (score < conf || bestIdx < 0) continue;
                 cands.Add((row, score, bestIdx));
             }
@@ -821,7 +842,7 @@ namespace VisionToolDemo.Vision.Tasks
                 mi++;
                 // 4.1 原型系数 × 原型 → 求和 → sigmoid
                 var raw = new float[maskSize];
-                int coeffStart = 5 + nClasses;
+                int coeffStart = segClsStart + nClasses;
                 for (int c = 0; c < 32; c++)
                 {
                     float coef = row[coeffStart + c];

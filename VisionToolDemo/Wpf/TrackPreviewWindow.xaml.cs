@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -18,19 +19,29 @@ namespace VisionToolDemo.Wpf
     ///
     /// 追踪器与「目标跟踪」算子同源（OpenCV KCF/CSRT/MIL）。
     /// 想让跟踪结果进算子链/批量/记录，用视觉页「目标跟踪」算子的「框选目标」。
+    ///
+    /// 线程模型（**本轮优化**）：
+    ///  · 取帧线程：读帧 → 镜像 → 初始化/重置追踪器 → tracker.Update → 把"帧 + 目标框"放进 1 槽信箱；
+    ///  · UI 定时器：只做"位图贴图 + 画框 + 状态文本"，即把字节拷进 WriteableBitmap（约 1~3ms）；
+    ///  · OpenCV 的 Tracker 全程**只在一个线程**（取帧线程）里创建/Init/Update/Dispose，不做跨线程调用；
+    ///  · 信箱只有 1 槽：UI 取不过来就丢新帧，绝不积压（旧实现把 Read + Update 放在 UI 线程，
+    ///    1080p@30fps 时每帧 20~60ms 直接卡住整个窗口）。
     /// </summary>
     public partial class TrackPreviewWindow : System.Windows.Window
     {
-        /// <summary>视频/摄像头捕获器（null=未打开）</summary>
-        private VideoCapture _cap;
+        /// <summary>取帧线程（null=没有打开的源）；捕获器由该线程独占并负责释放</summary>
+        private Thread _grabThread;
 
-        /// <summary>当前追踪器（null=未框选）</summary>
-        private Tracker _tracker;
+        /// <summary>停止取帧（置 true 后循环退出）</summary>
+        private volatile bool _stop;
 
-        /// <summary>目标框（图像像素坐标）</summary>
+        /// <summary>暂停（UI 置位，取帧线程检查）</summary>
+        private volatile bool _paused;
+
+        /// <summary>目标框（图像像素坐标；写只在取帧线程）</summary>
         private OpenCvSharp.Rect _target;
 
-        /// <summary>帧定时器：约 33ms（~30fps 视觉节奏，慢视频自动跟帧）</summary>
+        /// <summary>UI 侧贴图定时器（约 33ms：只贴图不读帧）</summary>
         private readonly DispatcherTimer _timer;
 
         /// <summary>显示位图（复用缓冲）</summary>
@@ -44,19 +55,35 @@ namespace VisionToolDemo.Wpf
         private System.Windows.Shapes.Rectangle _dragRect;
         private bool _dragging;
 
-        /// <summary>当前正在显示的帧（克隆保存；框选初始化追踪器用同一帧，避免视频播放中
-        /// 重读帧导致"框选画面"与"绿框画面"不一致——摄像头静止看不出，视频一放就错位）</summary>
-        private Mat _lastFrame;
-
-        /// <summary>帧统计</summary>
+        /// <summary>帧统计（取帧线程内累计）</summary>
         private int _frameCount;
         private DateTime _t0 = DateTime.MinValue;
 
-        /// <summary>是否暂停</summary>
-        private bool _paused;
+        /// <summary>是否暂停（只读镜像用，见 _vm）</summary>
+        private bool _mirrorCached;
 
         /// <summary>当前源说明（状态栏）</summary>
         private string _sourceLabel = "";
+
+        // ---------------- 线程交界：1 槽信箱（取帧线程放，UI 定时器取） ----------------
+        private readonly object _frameLock = new object();
+        private Mat _readyFrame;                       // 待显示帧（BGR，所有权暂时交给 UI）
+        private Mat _recycle;                          // UI 贴完还回来的空壳，线程复用它装下一帧
+        private OpenCvSharp.Rect _readyRect;
+        private bool _readyHasTrack, _readyOk;
+        private string _readyStatus;
+        private bool _readyNew;
+
+        /// <summary>框选初始化请求（UI 置位 → 取帧线程执行 Init，保证 Tracker 不跨线程）</summary>
+        private volatile bool _initRequested;
+        private OpenCvSharp.Rect _initRect;
+        private int _initType;
+
+        /// <summary>重置追踪器请求（镜像切换/用户点重置）</summary>
+        private volatile bool _resetRequested;
+
+        /// <summary>是否已有追踪器（UI 只读，取帧线程写）</summary>
+        private volatile bool _hasTracker;
 
         /// <summary>ViewModel：状态与命令（帧循环/框选等视图交互留在本类）</summary>
         private readonly ViewModels.TrackPreviewViewModel _vm = new();
@@ -71,12 +98,13 @@ namespace VisionToolDemo.Wpf
             _vm.ResetRequested += BtnReset_Click;
             _vm.PropertyChanged += (_, e) =>
             {
-                // 镜像开关变化：立即按新状态取一帧刷新，保持"显示帧 = _lastFrame"，框选不错位
-                if (e.PropertyName == nameof(ViewModels.TrackPreviewViewModel.IsMirrored)) RefreshNow();
+                // 镜像开关变化：坐标系翻转，旧目标框失效 → 请求取帧线程重置追踪器；
+                // 画面本身下一帧就按新状态翻转，无需再同步读一帧（旧实现会在 UI 线程读帧，正是卡顿源）
+                if (e.PropertyName == nameof(ViewModels.TrackPreviewViewModel.IsMirrored)) OnMirrorChanged();
             };
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
-            _timer.Tick += (_, _) => GrabTick();
-            Closed += (_, _) => { _timer.Stop(); _cap?.Dispose(); _tracker?.Dispose(); _lastFrame?.Dispose(); };
+            _timer.Tick += (_, _) => PumpFrame();
+            Closed += (_, _) => Shutdown();
             ThemeManager.RegisterPage(this);
         }
 
@@ -123,81 +151,248 @@ namespace VisionToolDemo.Wpf
             OpenSource(cap, "摄像头 " + dlg.DeviceIndex);
         }
 
-        /// <summary>镜像开关变化后立即按新状态取一帧刷新画面，保持"显示帧 = _lastFrame"，框选不错位</summary>
-        private void RefreshNow()
+        /// <summary>镜像开关变化：旧目标框的坐标系作废，请求线程重置追踪器</summary>
+        private void OnMirrorChanged()
         {
-            if (_cap == null) return;
-            using var frame = new Mat();
-            if (!ReadFrame(frame) || frame.Empty()) return;
-            ShowFrame(frame);
-            _lastFrame?.Dispose();
-            _lastFrame = frame.Clone();
-            if (_tracker != null) ResetTracking();
+            _mirrorCached = _vm.IsMirrored;      // 快照给取帧线程读（别在线程里反复读 VM 属性）
+            if (_hasTracker)
+            {
+                _resetRequested = true;
+                _hasTracker = false;
+                OverlayCanvas.Children.Clear();
+                _vm.StatusText = "已切镜像：目标框已失效，请重新拖框框住目标";
+            }
         }
 
-        /// <summary>切换视频/摄像头源：释放旧的，重置跟踪与画面</summary>
+        /// <summary>切换视频/摄像头源：先彻底停掉旧线程（旧源由旧线程自己释放），再起新线程</summary>
         private void OpenSource(VideoCapture cap, string label)
         {
-            _cap?.Dispose();
-            _lastFrame?.Dispose();
-            _lastFrame = null;
-            _cap = cap;
-            _sourceLabel = label;
+            Shutdown();
+
+            _stop = false;
+            _sourceLabel = label ?? "";
             // 摄像头画面多为镜像输出：摄像头源默认开镜像，视频文件默认关，可随时切换
-            _vm.IsMirrored = label.StartsWith("摄像头");
+            _vm.IsMirrored = _sourceLabel.StartsWith("摄像头");
+            _mirrorCached = _vm.IsMirrored;
             _frameCount = 0;
             _t0 = DateTime.MinValue;
             _paused = false;
             _vm.PlayPauseText = "暂停";
             _vm.IsSourceOpen = true;
-            _vm.StatusText = "已打开 " + label + "：按住左键拖框框住目标";
+            _vm.StatusText = "已打开 " + _sourceLabel + "：按住左键拖框框住目标";
+            _hasTracker = false;
+            _initRequested = false;
+            _resetRequested = false;
+            OverlayCanvas.Children.Clear();
+
+            var th = new Thread(() => GrabLoop(cap))
+            {
+                IsBackground = true,
+                Name = "跟踪取帧",
+            };
+            _grabThread = th;
+            th.Start();
             _timer.Start();
         }
 
-        // ============================== 帧循环 ==============================
-
-        /// <summary>每帧：读帧 → 显示 → 跟踪（有目标框时）→ 画框</summary>
-        private void GrabTick()
+        /// <summary>停掉取帧线程与界面定时器（幂等；可重复调用）</summary>
+        private void Shutdown()
         {
-            if (_cap == null || _paused) return;
-            using var frame = new Mat();
-            if (!ReadFrame(frame)) { _vm.StatusText = "读取结束（或摄像头断开）"; _timer.Stop(); return; }
-
-            // 显示帧，并克隆保存"当前正在显示的画面"（框选初始化必须用它，保证所见即所得）
-            ShowFrame(frame);
-            _lastFrame?.Dispose();
-            _lastFrame = frame.Clone();
-
-            // 跟踪
-            if (_tracker != null)
+            _stop = true;
+            try { _timer.Stop(); } catch { }
+            var t = _grabThread;
+            _grabThread = null;
+            if (t != null)
             {
-                var r = _target;
-                bool ok = _tracker.Update(frame, ref r);
-                if (ok) _target = r;
-                DrawOverlay(r, ok);
-                if (!ok) _vm.StatusText = "目标丢失！已保留上一位置（红框）";
-                else
+                try { t.Join(1200); } catch { }     // 读一帧阻塞一般 <1s；等不到就让它自己退出（线程会自行释放 cap）
+            }
+            lock (_frameLock)
+            {
+                _readyFrame?.Dispose(); _readyFrame = null;
+                _recycle?.Dispose(); _recycle = null;
+                _readyNew = false;
+            }
+            _hasTracker = false;
+            _initRequested = false;
+            _resetRequested = false;
+        }
+
+        // ============================== 取帧线程 ==============================
+
+        /// <summary>
+        /// 取帧线程主体：读帧 → 镜像 → （按请求）重置/初始化追踪器 → Update → 投递到信箱。
+        /// 捕获器与 Tracker 都在本线程内创建/使用/释放，UI 线程完全不碰。
+        /// </summary>
+        private void GrabLoop(VideoCapture cap)
+        {
+            using var frame = new Mat();
+            Tracker tracker = null;
+            string stopNote = null;
+            try
+            {
+                while (!_stop)
                 {
-                    _frameCount++;
-                    double fps = 0;
-                    if (_t0 == DateTime.MinValue) _t0 = DateTime.Now;
-                    else fps = _frameCount / (DateTime.Now - _t0).TotalSeconds;
-                    _vm.StatusText = string.Format("{0} 帧 {1} | 目标 ({2},{3}) {4}x{5} | {6:F0}fps",
-                        _sourceLabel, _frameCount, r.X, r.Y, r.Width, r.Height, fps);
+                    if (_paused) { Thread.Sleep(15); continue; }
+
+                    if (_resetRequested)
+                    {
+                        _resetRequested = false;
+                        tracker?.Dispose();
+                        tracker = null;
+                        _hasTracker = false;
+                        _frameCount = 0;
+                        _t0 = DateTime.MinValue;
+                    }
+
+                    if (!cap.Read(frame) || frame.Empty())
+                    {
+                        stopNote = "读取结束（或摄像头断开）";
+                        break;
+                    }
+                    if (_mirrorCached)
+                        Cv2.Flip(frame, frame, FlipMode.Y);   // FlipMode.Y = 绕Y轴 = 左右镜像
+
+                    // 框选初始化：用当前这一帧（与用户框选的画面最多差 1 帧 ~33ms，
+                    // 旧实现是松开鼠标时"重新读一帧"，视频播放时会差几十帧，绿框明显错位）
+                    if (_initRequested)
+                    {
+                        _initRequested = false;
+                        tracker?.Dispose();
+                        tracker = null;
+                        try
+                        {
+                            tracker = CreateTracker(_initType);
+                            _target = _initRect;
+                            tracker.Init(frame, _initRect);
+                            _hasTracker = true;
+                            _frameCount = 0;
+                            _t0 = DateTime.MinValue;
+                        }
+                        catch (Exception ex)
+                        {
+                            tracker?.Dispose();
+                            tracker = null;
+                            _hasTracker = false;
+                            Publish(frame, _initRect, false, false, "初始化失败：" + ex.Message);
+                            continue;
+                        }
+                    }
+
+                    // 跟踪（同一帧上 Update：画出来的框必然落在这帧的目标上）
+                    var r = _target;
+                    bool hasTrack = tracker != null;
+                    bool ok = false;
+                    string status = null;
+                    if (tracker != null)
+                    {
+                        ok = tracker.Update(frame, ref r);
+                        if (ok) _target = r;
+                        if (!ok)
+                        {
+                            status = "目标丢失！已保留上一位置（红框）";
+                        }
+                        else
+                        {
+                            _frameCount++;
+                            if (_t0 == DateTime.MinValue) _t0 = DateTime.Now;
+                            double fps = _frameCount / Math.Max(0.001, (DateTime.Now - _t0).TotalSeconds);
+                            status = string.Format("{0} 帧 {1} | 目标 ({2},{3}) {4}x{5} | {6:F0}fps",
+                                _sourceLabel, _frameCount, r.X, r.Y, r.Width, r.Height, fps);
+                        }
+                    }
+                    Publish(frame, r, hasTrack, ok, status);
+                }
+            }
+            catch (Exception ex) { stopNote = "取帧线程异常：" + ex.Message; }
+            finally
+            {
+                tracker?.Dispose();
+                try { cap.Release(); cap.Dispose(); } catch { }
+                // 停掉后把信箱里没被取走的帧也清掉，别让 UI 贴一张过期画面
+                lock (_frameLock)
+                {
+                    _readyFrame?.Dispose();
+                    _readyFrame = null;
+                    _readyNew = false;
+                }
+                _hasTracker = false;
+                if (stopNote != null)
+                {
+                    try { Dispatcher.BeginInvoke(new Action(() => { _vm.StatusText = stopNote; _timer.Stop(); })); }
+                    catch { }
                 }
             }
         }
 
-        /// <summary>
-        /// 读一帧：读成功返回 true；按「镜像画面」开关对帧做水平翻转（Cv2.Flip in-place）。
-        /// 显示与框选/跟踪共用同一翻转结果，避免坐标系错位。
-        /// </summary>
-        private bool ReadFrame(Mat frame)
+        /// <summary>把"帧 + 目标框 + 状态"放进 1 槽信箱（UI 没取走就丢掉新帧，绝不积压）</summary>
+        private void Publish(Mat frame, OpenCvSharp.Rect rect, bool hasTrack, bool ok, string status)
         {
-            if (!_cap.Read(frame) || frame.Empty()) return false;
-            if (_vm.IsMirrored)
-                Cv2.Flip(frame, frame, FlipMode.Y);   // FlipMode.Y = 绕Y轴 = 左右镜像（修正：之前用X成了上下镜像）
-            return true;
+            Mat buf;
+            lock (_frameLock)
+            {
+                buf = _recycle;                 // 复用 UI 贴完还回来的缓冲
+                _recycle = null;
+                if (buf == null) buf = new Mat();
+            }
+            try
+            {
+                frame.CopyTo(buf);              // 复制一份：frame 下一轮会被 Read 覆盖
+            }
+            catch
+            {
+                buf.Dispose();
+                return;
+            }
+            lock (_frameLock)
+            {
+                if (_readyNew) { buf.Dispose(); return; }   // UI 还没取走上一帧：这帧直接丢
+                _readyFrame = buf;
+                _readyRect = rect;
+                _readyHasTrack = hasTrack;
+                _readyOk = ok;
+                _readyStatus = status;
+                _readyNew = true;
+            }
+        }
+
+        // ============================== UI 贴图 ==============================
+
+        /// <summary>UI 定时器：只把信箱里最新一帧贴到位图并画框（不做读帧/跟踪）</summary>
+        private void PumpFrame()
+        {
+            Mat frame;
+            OpenCvSharp.Rect r;
+            bool hasTrack, ok;
+            string status;
+            lock (_frameLock)
+            {
+                if (!_readyNew || _readyFrame == null) return;
+                frame = _readyFrame;
+                _readyFrame = null;
+                _readyNew = false;
+                r = _readyRect;
+                hasTrack = _readyHasTrack;
+                ok = _readyOk;
+                status = _readyStatus;
+            }
+            try
+            {
+                ShowFrame(frame);
+                if (hasTrack) DrawOverlay(r, ok);
+                if (status != null) _vm.StatusText = status;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("贴图失败：" + ex.Message);
+            }
+            finally
+            {
+                lock (_frameLock)
+                {
+                    _recycle?.Dispose();
+                    _recycle = frame;        // 空壳还回去，线程下一帧直接复用，避免每帧 new Mat
+                }
+            }
         }
 
         /// <summary>把 Mat(BGR) 转成 BGRA 显示到 FrameImage（复用 WriteableBitmap）</summary>
@@ -229,7 +424,7 @@ namespace VisionToolDemo.Wpf
         /// <summary>按下：记录起点，开始拖框</summary>
         private void Frame_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            if (_cap == null) return;
+            if (_grabThread == null) return;
             _dragStart = e.GetPosition(FrameImage);
             _dragging = true;
             _dragRect = new System.Windows.Shapes.Rectangle
@@ -255,14 +450,14 @@ namespace VisionToolDemo.Wpf
             _dragRect.Height = Math.Abs(p.Y - _dragStart.Y);
         }
 
-        /// <summary>松开：定框 → 转成图像坐标 → 初始化追踪器</summary>
+        /// <summary>松开：定框 → 转成图像坐标 → 请求取帧线程初始化追踪器</summary>
         private void Frame_MouseUp(object sender, MouseButtonEventArgs e)
         {
             if (!_dragging) return;
             _dragging = false;
             OverlayCanvas.Children.Remove(_dragRect);
             _dragRect = null;
-            if (_cap == null || _tracker != null) return;   // 已有目标需先重置再重框
+            if (_grabThread == null || _hasTracker) return;   // 已有目标需先重置再重框
 
             // 视图坐标 → 图像坐标（Stretch=Uniform 等比缩放 + 居中，扣留白）
             var p = e.GetPosition(FrameImage);
@@ -274,30 +469,19 @@ namespace VisionToolDemo.Wpf
             if (x + w > _viewW) w = Math.Max(2, _viewW - x);
             if (y + h > _viewH) h = Math.Max(2, _viewH - y);
 
-            // 用"当前正在显示的帧"初始化追踪器（同一帧 = 同一坐标系 = 同一画面，
-            // 绿框必然落在鼠标框选处；不再重读帧，避免视频播放中画面跳走造成错位）
-            if (_lastFrame == null || _lastFrame.Empty())
+            if (_viewW < 2 || _viewH < 2)
             {
                 _vm.StatusText = "还没有画面，请先打开视频/摄像头";
                 return;
             }
-            int type = TrackerTypeBox.SelectedIndex;
-            try
-            {
-                _tracker = CreateTracker(type);
-                _target = new OpenCvSharp.Rect(x, y, w, h);
-                _tracker.Init(_lastFrame, _target);
-                _frameCount = 0;
-                _t0 = DateTime.MinValue;
-                _vm.StatusText = string.Format("已框选目标 ({0},{1}) {2}x{3}，开始跟踪（绿框）", x, y, w, h);
-                DrawOverlay(_target, true);
-                if (_paused) { _paused = false; _vm.PlayPauseText = "暂停"; }
-            }
-            catch (Exception ex)
-            {
-                _tracker?.Dispose(); _tracker = null;
-                _vm.StatusText = "初始化失败：" + ex.Message;
-            }
+
+            // 只把"框"交给取帧线程：Tracker 的创建/Init/Update 全在同一个线程里，绝不跨线程用
+            _initType = TrackerTypeBox.SelectedIndex;
+            _initRect = new OpenCvSharp.Rect(x, y, w, h);
+            _hasTracker = true;          // 乐观置位：初始化失败时线程会改回 false 并报错
+            _initRequested = true;
+            _vm.StatusText = string.Format("已框选目标 ({0},{1}) {2}x{3}，正在初始化跟踪…", x, y, w, h);
+            if (_paused) { _paused = false; _vm.PlayPauseText = "暂停"; _timer.Start(); }
         }
 
         // ============================== 控制 ==============================
@@ -306,7 +490,7 @@ namespace VisionToolDemo.Wpf
         {
             _paused = !_paused;
             _vm.PlayPauseText = _paused ? "继续" : "暂停";
-            if (!_paused) _timer.Start(); else _timer.Stop();
+            if (_paused) _timer.Stop(); else _timer.Start();
         }
 
         private void BtnReset_Click()
@@ -315,11 +499,11 @@ namespace VisionToolDemo.Wpf
             _vm.StatusText = "已重置，重新拖框框住目标";
         }
 
-        /// <summary>重置追踪器与目标框（保留视频源）</summary>
+        /// <summary>重置追踪器与目标框（保留视频源；Tracker 的 Dispose 交给取帧线程做）</summary>
         private void ResetTracking()
         {
-            _tracker?.Dispose();
-            _tracker = null;
+            _resetRequested = true;
+            _hasTracker = false;
             OverlayCanvas.Children.Clear();
             _frameCount = 0;
             _t0 = DateTime.MinValue;

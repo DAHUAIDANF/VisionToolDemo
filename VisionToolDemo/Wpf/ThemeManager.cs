@@ -186,9 +186,16 @@ namespace VisionToolDemo.Wpf
             return changed;
         }
 
+        /// <summary>theme.log 上限（字节）：超了就只留尾部——它只用于排查"切主题后颜色不对"，
+        /// 不是审计记录。不设上限的话，长期边用边切主题会把它涨到几 MB 甚至几十 MB。</summary>
+        private const long LogMaxBytes = 128 * 1024;
+        /// <summary>截断后保留的尾部长度（字节，约 64KB，够查最近几百次切换）</summary>
+        private const long LogKeepBytes = 64 * 1024;
+
         /// <summary>
         /// 诊断日志：主题切换详情写 %APPDATA%\VisionToolDemo\theme.log。
         /// 调用点已收敛到"每次切换一行"（逐键明细只在 Verbose 打开时才有，且同样一次落盘）。
+        /// 文件超过 <see cref="LogMaxBytes"/> 时先裁到尾部 <see cref="LogKeepBytes"/>，按行对齐，不留半行。
         /// </summary>
         private static void Log(string line)
         {
@@ -197,7 +204,27 @@ namespace VisionToolDemo.Wpf
                 string path = ConfigPath().Replace("theme.json", "theme.log");
                 // 首次启动时 %APPDATA%\VisionToolDemo 目录可能尚不存在，先创建避免日志静默丢失
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var fi = new System.IO.FileInfo(path);
+                if (fi.Exists && fi.Length > LogMaxBytes) TrimLog(path);
                 File.AppendAllText(path, DateTime.Now.ToString("HH:mm:ss") + " 主题[" + Themes[Current].Name + "] " + line + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        /// <summary>把 theme.log 裁到尾部 LogKeepBytes（从行首开始保留）；任何失败都静默，日志不能影响主题切换</summary>
+        private static void TrimLog(string path)
+        {
+            try
+            {
+                byte[] all = File.ReadAllBytes(path);
+                int keep = (int)Math.Min(LogKeepBytes, all.Length);
+                int start = all.Length - keep;
+                // 往后找第一个换行，从下一行开始留：避免首行是被切断的半行（也避免切坏 UTF-8 多字节字符）
+                int nl = Array.IndexOf(all, (byte)'\n', start);
+                int from = nl >= 0 && nl + 1 < all.Length ? nl + 1 : start;
+                var tail = new byte[all.Length - from];
+                Array.Copy(all, from, tail, 0, tail.Length);
+                File.WriteAllBytes(path, tail);
             }
             catch { }
         }

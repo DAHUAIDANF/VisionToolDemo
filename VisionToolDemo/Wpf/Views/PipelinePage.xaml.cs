@@ -288,6 +288,8 @@ namespace VisionToolDemo.Wpf.Views
             });
             Btn("批量处理…", () => OpenBatchWindow());
             Btn("运行整条链", () => RunChain_Click(null, null));
+            _btnAbort = Btn("中止", AbortChain);
+            _btnAbort.IsEnabled = false;
             Btn("导出算子链…", () => ExportChain());
             Btn("导入算子链…", () => ImportChain());
             shell.SetToolbar(items);
@@ -299,6 +301,7 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>选文件 → 读图 → 设为当前输入（RAW/视频请暂用旧界面 --经典界面）</summary>
         public void OpenImageInteractive()
         {
+            if (BlockedWhileRunning("换图片")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "打开图片 / 裸 RAW / 相机 RAW",
@@ -315,6 +318,7 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>真正加载：所有入口（按钮/拖放/后续加 RAW、视频）都走这里</summary>
         public void OpenImageFile(string path)
         {
+            if (BlockedWhileRunning("换图片（拖放入口）")) return;
             if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
             {
                 Warn("文件不存在：" + path);
@@ -343,6 +347,12 @@ namespace VisionToolDemo.Wpf.Views
 
         /// <summary>把一张图设为当前输入（统一释放旧图、清空上轮结果）</summary>
         private int _ngStep = -1;
+        /// <summary>整条链是否正在后台运行（防重入；运行期间禁止换图/清链，避免把正在用的 Mat 释放掉）</summary>
+        private bool _chainRunning;
+        /// <summary>中止请求：后台线程每步开头检查一次（正在执行的算子不能打断）</summary>
+        private volatile bool _chainAbort;
+        /// <summary>工具条上的「中止」按钮（OnShown 时创建，运行中才可用）</summary>
+        private Button _btnAbort;
         private readonly List<long> _recentTotals = new List<long>();
 
         /// <summary>
@@ -600,8 +610,17 @@ namespace VisionToolDemo.Wpf.Views
             SetStatus(string.Format("已加入算子链：{0}（共 {1} 步）{2}", step.OpName, _chain.Count, prefilled));
         }
 
+        /// <summary>运行中禁止改链/换图：后台线程正在用这些 Mat 与步骤对象，动它们就是堆损坏</summary>
+        private bool BlockedWhileRunning(string what)
+        {
+            if (!_chainRunning) return false;
+            Warn("整条链正在后台运行：先点「中止」再" + what);
+            return true;
+        }
+
         private void ClearChain_Click(object sender, RoutedEventArgs e)
         {
+            if (BlockedWhileRunning("清空算子链")) return;
             foreach (var s in _chain) { s.Output?.Dispose(); s.Template?.Dispose(); s.Input = null; }
             _chain.Clear();
             _editing = null;
@@ -617,6 +636,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void MoveStep(int delta)
         {
+            if (BlockedWhileRunning("调整步骤顺序")) return;
             if (_editing == null) { SetStatus("先在链里选中一步"); return; }
             int i = _chain.IndexOf(_editing);
             int j = i + delta;
@@ -628,6 +648,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void RemoveStep_Click(object sender, RoutedEventArgs e)
         {
+            if (BlockedWhileRunning("移除步骤")) return;
             if (_editing == null) { SetStatus("先在链里选中一步"); return; }
             _editing.Output?.Dispose();
             _editing.Template?.Dispose();
@@ -1268,8 +1289,31 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnOpenImage_Click(object sender, RoutedEventArgs e) => OpenImageInteractive();
 
-        private void RunChain_Click(object sender, RoutedEventArgs e)
+        private void RunChain_Click(object sender, RoutedEventArgs e) => RunChainAsync();
+
+        /// <summary>整条链后台运行中的一次性结果：后台线程只填这个对象，控件一律回 UI 线程再碰。</summary>
+        private sealed class ChainRunOutcome
         {
+            /// <summary>用户点了「中止」（已完成步骤的结果保留）</summary>
+            public bool Aborted;
+            /// <summary>失败步下标（-1 = 没有失败步）</summary>
+            public int NgStep = -1;
+            /// <summary>失败步的算子名</summary>
+            public string ErrorStep = "";
+            /// <summary>失败原因（原样给用户看）</summary>
+            public string ErrorMessage;
+        }
+
+        /// <summary>
+        /// 运行整条链：**算子执行在后台线程**，UI 只负责进度、中止与结果。
+        ///
+        /// 以前整条链在 UI 线程同步 foreach 执行：链一长（或 4K 图 + 模板匹配/深度学习算子），
+        /// 整窗冻结、看不到进度、也没法停，Windows 直接标"未响应"。
+        /// 现在每一步完成都会回 UI 刷新链列表，并可按步中止（正在执行的算子本身不能打断）。
+        /// </summary>
+        private async void RunChainAsync()
+        {
+            if (_chainRunning) { Warn("整条链正在运行：先点「中止」再重新运行"); return; }
             if (!MatAlive(_srcMat)) { Warn("先打开一张图片"); return; }
             if (_chain.Count == 0) { Warn("算子链是空的：先在左侧双击算子加入链"); return; }
 
@@ -1292,6 +1336,8 @@ namespace VisionToolDemo.Wpf.Views
                 useChainRoi = true;
                 SetStatus(string.Format("ROI（按原图）：只在选区 {0}x{1} @ ({2},{3}) 内作业，框外保持原样", r.Width, r.Height, r.X, r.Y));
             }
+
+            // 上一轮的输出统一在这里释放（后台线程也要用这些 Mat，所以必须在启动前做）
             foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = ""; }
 
             _ngStep = -1;
@@ -1300,18 +1346,134 @@ namespace VisionToolDemo.Wpf.Views
             ResultGrid.ItemsSource = null;
             _cueItem = null;
             RedrawCue();
+            RefreshChain();
             ResultStats.Text = "运行中…";
+            if (TryFindResource("CardSubFg") is System.Windows.Media.Brush runningBrush) ResultStats.Foreground = runningBrush;
+
+            _chainAbort = false;
+            _chainRunning = true;
+            SetChainRunningUi(true);
             var totalWatch = System.Diagnostics.Stopwatch.StartNew();
+            ChainRunOutcome outcome;
+            try
+            {
+                outcome = await System.Threading.Tasks.Task.Run(() => RunChainCore(current, chainRoi, useChainRoi));
+            }
+            catch (Exception ex)
+            {
+                outcome = new ChainRunOutcome { ErrorMessage = ex.Message };
+            }
+            finally
+            {
+                totalWatch.Stop();
+                _chainRunning = false;
+                SetChainRunningUi(false);
+            }
+
+            if (outcome.ErrorMessage != null && outcome.NgStep < 0)
+            {
+                // 后台线程整体崩了（不是某一步的业务失败）
+                RefreshChain();
+                RenderView();
+                ResultStats.Text = "NG · 运行异常";
+                SetStatus("运行异常：" + outcome.ErrorMessage);
+                Warn("运行异常：" + outcome.ErrorMessage);
+                return;
+            }
+
+            if (outcome.NgStep >= 0)
+            {
+                _ngStep = outcome.NgStep;
+                // 失败必须落到结果面板：否则界面永久停在“运行中…”，看不出这一轮已 NG
+                ResultStats.Text = string.Format("NG · 第 {0} 步失败（{1}）", outcome.NgStep + 1, outcome.ErrorStep);
+                if (TryFindResource("Warn") is System.Windows.Media.Brush warnBrush) ResultStats.Foreground = warnBrush;
+                RefreshChain();
+                RenderView();
+                Warn(string.Format("第 {0} 步（{1}）执行失败：\n{2}", outcome.NgStep + 1, outcome.ErrorStep, outcome.ErrorMessage));
+                return;
+            }
+
+            ShowResultPanel(totalWatch.ElapsedMilliseconds);
+            _showSource = false;
+            TabResult.IsChecked = true;
+            RenderView();
+
+            if (outcome.Aborted)
+            {
+                int done = 0;
+                foreach (var s in _chain) if (s.Output != null) done++;
+                ResultStats.Text = string.Format("已中止 · 完成 {0}/{1} 步", done, _chain.Count);
+                if (TryFindResource("Warn") is System.Windows.Media.Brush abortBrush) ResultStats.Foreground = abortBrush;
+                SetStatus(string.Format("已中止：已完成 {0}/{1} 步，结果图保留在界面上（重跑点「运行整条链」）", done, _chain.Count));
+                return;
+            }
+
+            var last = _chain.LastOrDefault();
+            ImageViewInfo.Text = string.Format("整条链 {0} 步完成，共 {1}ms", _chain.Count, totalWatch.ElapsedMilliseconds);
+            SetStatus(string.Format("算子链执行完成：{0} 步 / {1}ms{2}", _chain.Count, totalWatch.ElapsedMilliseconds,
+                last != null && last.Summary.Length > 0 ? "  最后一步：" + Cut(last.Summary, 60) : ""));
+        }
+
+        /// <summary>运行状态下的界面联锁：中止按钮可用、链列表暂时锁住（别在跑的时候删/挪步骤）</summary>
+        private void SetChainRunningUi(bool running)
+        {
+            try
+            {
+                if (_btnAbort != null) _btnAbort.IsEnabled = running;
+                ChainList.IsEnabled = !running;
+                if (running) SetStatus("整条链在后台运行…（可点「中止」，跑完当前这一步就停）");
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("运行状态联锁失败：" + ex.Message); }
+        }
+
+        /// <summary>「中止」按钮：置位给后台线程，每步开头检查（正在执行的算子不能打断）</summary>
+        private void AbortChain()
+        {
+            if (!_chainRunning) { SetStatus("当前没有在运行"); return; }
+            _chainAbort = true;
+            SetStatus("已请求中止：当前这一步跑完就停（正在执行的算子不能打断）");
+        }
+
+        /// <summary>后台线程 → UI 线程的进度投递：刷新链列表并选中刚完成的步</summary>
+        private void PublishStep(int index)
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_chainRunning) return;
+                    RefreshChain();
+                    if (index >= 0 && index < _chain.Count) ChainList.SelectedItem = _chain[index];
+                    SetStatus(string.Format("运行中…第 {0}/{1} 步完成", index + 1, _chain.Count));
+                }));
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("进度投递失败：" + ex.Message); }
+        }
+
+        /// <summary>
+        /// 整条链的实际执行（**后台线程**调用）：只碰 Mat 与算子，绝不碰控件。
+        /// 进度经 PublishStep 投递回 UI；每步开头检查 _chainAbort 以便中止。
+        /// </summary>
+        private ChainRunOutcome RunChainCore(Mat current, OpenCvSharp.Rect chainRoi, bool useChainRoi)
+        {
+            var outcome = new ChainRunOutcome();
+
             for (int i = 0; i < _chain.Count; i++)
             {
+                if (_chainAbort)
+                {
+                    outcome.Aborted = true;
+                    return outcome;
+                }
                 var step = _chain[i];
                 var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);   // 缓存实例：掩膜/卡尺状态跨次执行保留
                 if (task == null)
                 {
-                    _ngStep = i;
                     step.Summary = "找不到算子：" + step.OpName;
-                    Warn(string.Format("第 {0} 步的算子取不到：{1}", i + 1, step.OpName));
-                    break;
+                    outcome.NgStep = i;
+                    outcome.ErrorStep = step.OpName;
+                    outcome.ErrorMessage = "算子取不到（可能来自更高版本的链文件）";
+                    return outcome;
                 }
                 try
                 {
@@ -1426,28 +1588,14 @@ namespace VisionToolDemo.Wpf.Views
                 catch (Exception ex)
                 {
                     step.Summary = "失败：" + ex.Message;
-                    // 失败必须落到结果面板：否则界面永久停在“运行中…”，看不出这一轮已 NG
-                    _ngStep = i;
-                    ResultStats.Text = string.Format("NG · 第 {0} 步失败（{1}）", i + 1, step.OpName);
-                    if (TryFindResource("Warn") is System.Windows.Media.Brush warnBrush) ResultStats.Foreground = warnBrush;
-                    RefreshChain();
-                    Warn(string.Format("第 {0} 步（{1}）执行失败：\n{2}", i + 1, step.OpName, ex.Message));
-                    RenderView();
-                    return;
+                    outcome.NgStep = i;
+                    outcome.ErrorStep = step.OpName;
+                    outcome.ErrorMessage = ex.Message;
+                    return outcome;
                 }
-                RefreshChain();
-                ChainList.SelectedItem = step;
+                PublishStep(i);        // 后台 → UI 的进度（不在这里碰控件）
             }
-            totalWatch.Stop();
-            ShowResultPanel(totalWatch.ElapsedMilliseconds);
-
-            _showSource = false;
-            TabResult.IsChecked = true;
-            RenderView();
-            var last = _chain.LastOrDefault();
-            ImageViewInfo.Text = string.Format("整条链 {0} 步完成，共 {1}ms", _chain.Count, totalWatch.ElapsedMilliseconds);
-            SetStatus(string.Format("算子链执行完成：{0} 步 / {1}ms{2}", _chain.Count, totalWatch.ElapsedMilliseconds,
-                last != null && last.Summary.Length > 0 ? "  最后一步：" + Cut(last.Summary, 60) : ""));
+            return outcome;
         }
 
         private void ViewTab_Click(object sender, RoutedEventArgs e)
@@ -3000,6 +3148,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void ImportChain()
         {
+            if (BlockedWhileRunning("导入算子链")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "导入算子链",

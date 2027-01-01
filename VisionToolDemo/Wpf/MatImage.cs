@@ -25,7 +25,13 @@ namespace VisionToolDemo.Wpf
         /// <summary>预览默认的像素上限（约 240 万像素，1600x1500 左右）；传 0 表示不缩</summary>
         public const int DefaultMaxPixels = 2_400_000;
 
-        private static Mat _cacheKey;
+        /// <summary>
+        /// 缓存键用**弱引用**：命中靠 ReferenceEquals 精确识别"同一张 Mat"，
+        /// 但不把这张 Mat（可能是一张 4K 图的几十 MB 像素缓冲）钉在内存里。
+        /// 强引用的坏处：页面把图换掉/清掉后，只要缓存还在，旧 Mat 就释放不掉；
+        /// 弱引用下 Mat 被回收后 TryGetTarget 失败 → 自然退化成"缓存未命中"，重新转换即可。
+        /// </summary>
+        private static WeakReference<Mat> _cacheKey;
         private static BitmapSource _cacheBmp;
         private static int _cacheMaxPixels;
         private static double _cacheScale = 1.0;   // 显示位图 → 原图 的倍率（降采样后 > 1）
@@ -49,10 +55,12 @@ namespace VisionToolDemo.Wpf
         public static BitmapSource ToBitmapSource(Mat mat, out double toOriginalScale, int maxPixels = DefaultMaxPixels)
         {
             toOriginalScale = 1.0;
-            if (mat == null || mat.Empty()) { ResetCache(); return null; }
+            // 先判释放状态：Mat.Empty() 对已 Dispose 的对象会抛 ObjectDisposedException（不能当判空用）
+            if (mat == null || mat.IsDisposed || mat.Empty()) { ResetCache(); return null; }
 
             // 同一个 Mat 反复显示（选中切换/切页签/重复刷新）直接用上次的结果
-            if (_cacheBmp != null && ReferenceEquals(_cacheKey, mat) && _cacheMaxPixels == maxPixels)
+            if (_cacheBmp != null && _cacheKey != null && _cacheKey.TryGetTarget(out Mat cached)
+                && ReferenceEquals(cached, mat) && _cacheMaxPixels == maxPixels)
             {
                 toOriginalScale = _cacheScale;
                 return _cacheBmp;
@@ -64,7 +72,7 @@ namespace VisionToolDemo.Wpf
             catch (ObjectDisposedException) { return null; }   // 已释放的图：显示空白总比崩好
 
             toOriginalScale = displayScale > 0 ? 1.0 / displayScale : 1.0;
-            _cacheKey = mat;
+            _cacheKey = new WeakReference<Mat>(mat);
             _cacheBmp = bmp;
             _cacheMaxPixels = maxPixels;
             _cacheScale = toOriginalScale;
