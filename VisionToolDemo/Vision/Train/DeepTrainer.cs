@@ -214,9 +214,11 @@ namespace VisionToolDemo.Vision.Train
             SampleClasses = [];
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
                 throw new InvalidOperationException("训练目录不存在：" + folder);
-            string annPath = Path.Combine(folder, "标注.json");
+            string annPath = Path.Combine(folder, TrainMode.AnnotFile);
             if (!File.Exists(annPath))
-                throw new InvalidOperationException("目录里没有 标注.json（先在训练页「标注」区框选目标并保存标注）");
+                throw new InvalidOperationException("这个目录里没有 标注.json：" + folder
+                    + "（要按标注框训练，先在训练页「2 标注」区框选目标并点「保存标注」；"
+                    + "若这个目录是按子文件夹分的类，点「扫描统计」切回「子文件夹=类别」模式）");
 
             Newtonsoft.Json.Linq.JArray items;
             try

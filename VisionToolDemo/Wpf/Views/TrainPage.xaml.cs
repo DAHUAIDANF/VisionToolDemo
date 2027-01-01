@@ -165,6 +165,9 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>训练集加载方式：true=从 标注.json 加载（标注框+标签）；false=目录分类</summary>
         private bool _useAnnotated;
 
+        /// <summary>当前这份"加载方式"是给哪个目录选的（换目录就作废，避免旧模式套到新数据上）</summary>
+        private string _modeDir = "";
+
         /// <summary>ViewModel：命令与状态（标注画布/曲线绘制/训练线程等视图与服务交互留在本类）</summary>
         internal readonly ViewModels.TrainViewModel Vm = new();
 
@@ -209,6 +212,16 @@ namespace VisionToolDemo.Wpf.Views
 
             ApplyTrainConfig(Vision.Train.TrainConfig.Load());   // 恢复上次的训练参数
             LoadCheckpointHint();                                // 有未完成训练就在状态栏提示
+            // 用户改了训练集目录（手输/浏览）→ 上一份目录选的加载方式作废，退回"子文件夹=类别"。
+            // 不这样，改完目录还带着上次的标注模式，点开始训练就报"没有 标注.json"。
+            TrainDirBox.TextChanged += (_, _) =>
+            {
+                string now = TrainDirBox.Text.Trim();
+                if (string.Equals(now, _modeDir, StringComparison.OrdinalIgnoreCase)) return;
+                _modeDir = now;
+                _useAnnotated = false;
+                RefreshModeInfo();
+            };
             // 页面是导航宿主里的 UserControl：切走会 Unloaded、切回来会再次 Loaded。
             // 日志定时器必须在 Loaded 时重新起来（只在构造里 Start 的话，切一次页面日志就不刷了）。
             Loaded += (_, _) => _logTimer?.Start();
@@ -235,11 +248,20 @@ namespace VisionToolDemo.Wpf.Views
             AutoResumeCheck.IsChecked = cfg.AutoResume;
             _autoResume = cfg.AutoResume;
             if (!string.IsNullOrWhiteSpace(cfg.Dir) && Directory.Exists(cfg.Dir)) TrainDirBox.Text = cfg.Dir;
-            // 上次是标注模式也只在"标注.json 真在"时才恢复：
-            // 否则下次点「开始训练」会直接报"没有 标注.json"，而用户根本不知道是配置带来的。
+            // TextChanged 会把模式退回"子文件夹=类别"，所以恢复标注模式要在它之后赋值，
+            // 并且只在"标注.json 真在"时才恢复：否则下次点「开始训练」会直接报"没有 标注.json"。
+            _modeDir = TrainDirBox.Text.Trim();
             _useAnnotated = cfg.UseAnnotated
-                && !string.IsNullOrWhiteSpace(TrainDirBox.Text.Trim())
-                && File.Exists(Path.Combine(TrainDirBox.Text.Trim(), "标注.json"));
+                && !string.IsNullOrWhiteSpace(_modeDir)
+                && Vision.Train.TrainMode.HasAnnotations(_modeDir);
+            RefreshModeInfo();
+        }
+
+        /// <summary>刷新"当前模式"提示：模式不能是隐藏字段，用户得一眼看出这次会按哪种方式加载</summary>
+        private void RefreshModeInfo()
+        {
+            if (ModeInfo == null) return;
+            ModeInfo.Text = Vision.Train.TrainMode.Describe(_useAnnotated);
         }
 
         /// <summary>把控件上的参数记成配置（空目录也照记，用户下次回来还能看到自己填的路径）</summary>
@@ -371,6 +393,8 @@ namespace VisionToolDemo.Wpf.Views
                 // 扫描子文件夹 = 明确切换到「子文件夹=类别」模式，退出标注模式（_useAnnotated=false）。
                 // 之前点过「从标注训练集加载」的话，不重置这里会一直按标注模式训练（这就是"取消不了"的根因）。
                 _useAnnotated = false;
+                _modeDir = dir;
+                RefreshModeInfo();
                 if (stats.Count == 0)
                 {
                     ScanInfo.Text = "该目录下没有子文件夹（子文件夹=类别，支持 png/jpg/jpeg/bmp/webp/tif/tiff）";
@@ -454,6 +478,17 @@ namespace VisionToolDemo.Wpf.Views
 
             string dir = TrainDirBox.Text.Trim();
             bool annotated = _useAnnotated;
+            // 标注模式但目录里没有 标注.json：直接拦在这里说清楚怎么办，
+            // 而不是让后台加载抛异常、状态栏只留一句"数据加载失败"。
+            if (annotated && !Vision.Train.TrainMode.HasAnnotations(dir))
+            {
+                const string msg = "当前是「标注训练集」模式，但这个目录里没有 标注.json";
+                TrainStatus.Text = msg + "：先在「2 标注」区框选并点「保存标注」，或点「扫描统计」切回子文件夹=类别";
+                AppendLog("[错误] " + msg + "：" + dir);
+                AppendLog("       处理办法：① 在「2 标注」区框选目标 → 填标签 → 保存标注，再点开始训练；"
+                    + "② 或用子文件夹分好类 → 点「扫描统计」切回「子文件夹=类别」模式。");
+                return;
+            }
             SaveTrainConfig();      // 参数校验通过了就记下来，下次打开还是这套
             _autoResume = AutoResumeCheck.IsChecked == true;
             _trainer = trainer;
@@ -800,6 +835,8 @@ namespace VisionToolDemo.Wpf.Views
                     File.Copy(dlg.FileName, dest);
                 }
                 _useAnnotated = true;   // 正在做标注：后续训练按标注模式走
+                _modeDir = dir;
+                RefreshModeInfo();
                 // 刷新列表并选中该图
                 BtnRefreshAnnotList_Click(sender, e);
                 var files = AnnotImgList.ItemsSource as System.Collections.IEnumerable;
@@ -1601,6 +1638,8 @@ namespace VisionToolDemo.Wpf.Views
             File.WriteAllText(annPath, j.ToString(Newtonsoft.Json.Formatting.Indented));
             // 保存标注后即进入标注模式（后续「开始训练」按 标注.json 加载），避免用户标完却按文件夹模式训练
             _useAnnotated = true;
+            _modeDir = dir;
+            RefreshModeInfo();
             if (!quiet) ScanInfo.Text = $"已保存 {_annotItems.Count} 条标注到 标注.json，已切换到标注模式（直接点「开始训练」即可）";
         }
 
@@ -1624,6 +1663,8 @@ namespace VisionToolDemo.Wpf.Views
             {
                 var stats = await Task.Run(() => trainer.LoadAnnotated(dir));
                 _useAnnotated = true;
+                _modeDir = dir;
+                RefreshModeInfo();
                 ScanInfo.Text = "标注训练集：标签 " + stats.Count + " 个，样本 " + stats.Values.Sum() + " 个："
                     + string.Join("，", stats.Select(kv => kv.Key + "×" + kv.Value))
                     + "\n识别时：视觉页「深度学习推理」任务类型选 2=滑窗多人/多目标识别";

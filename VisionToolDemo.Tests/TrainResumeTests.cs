@@ -242,6 +242,57 @@ namespace VisionToolDemo.Tests
             finally { Cleanup(root); }
         }
 
+        // ================================================================ 训练模式判定
+
+        [Fact]
+        public void TrainMode_HasAnnotations_DependsOnFileNotOnSubfolders()
+        {
+            string root = NewTempDir();
+            try
+            {
+                Assert.False(TrainMode.HasAnnotations(root));
+                Assert.False(TrainMode.HasAnnotations(""));
+                Assert.False(TrainMode.HasAnnotations(null));
+
+                // 有子文件夹但没有 标注.json：仍然是"子文件夹=类别"
+                Directory.CreateDirectory(Path.Combine(root, "良品"));
+                Assert.False(TrainMode.HasAnnotations(root));
+
+                File.WriteAllText(Path.Combine(root, TrainMode.AnnotFile), "{}");
+                Assert.True(TrainMode.HasAnnotations(root));
+            }
+            finally { Cleanup(root); }
+        }
+
+        [Fact]
+        public void TrainMode_Describe_NamesTheMode()
+        {
+            Assert.Contains("标注", TrainMode.Describe(true));
+            Assert.Contains("子文件夹", TrainMode.Describe(false));
+            Assert.Equal(TrainMode.Describe(true), TrainMode.Describe(true));   // 稳定文案，界面不会跳
+        }
+
+        /// <summary>
+        /// 标注模式但目录里没有 标注.json：异常文案必须带上目录，并说清两条出路
+        /// （以前只有"目录里没有 标注.json"，用户不知道是哪个目录、也不知道能切回文件夹模式）。
+        /// </summary>
+        [Fact]
+        public void LoadAnnotated_MissingFile_MessageNamesDirAndBothWays()
+        {
+            string root = NewTempDir();
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "良品"));
+                var t = new DeepTrainer();
+                var ex = Assert.Throws<InvalidOperationException>(() => t.LoadAnnotated(root));
+
+                Assert.Contains(root, ex.Message);
+                Assert.Contains("保存标注", ex.Message);
+                Assert.Contains("扫描统计", ex.Message);
+            }
+            finally { Cleanup(root); }
+        }
+
         // ================================================================ 工具
 
         /// <summary>造一个 2 类 × 4 张 64×64 的两色数据集（够训练器的最低要求）</summary>
