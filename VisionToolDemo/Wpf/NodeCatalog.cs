@@ -115,6 +115,10 @@ namespace VisionToolDemo.Wpf
             string n = (opName ?? "").ToLowerInvariant();
             bool Has(params string[] keys) => keys.Any(k => n.Contains(k));
 
+            // 工业通信协议（OPC UA / MQTT）必须先判，归「采集」：
+            // 否则「MQTT读取」会被下面的「读取」抢到输入源、「OPC写入」会被「写」抢到记录输出。
+            if (Has("mqtt", "opc")) return "采集";
+
             if (Has("读取", "打开", "导入", "拍摄", "采集", "视频", "raw")) return "输入源";
             if (Has("标定", "比例", "棋盘", "畸变")) return "标定计量";
             if (Has("缩放", "裁剪", "旋转", "翻转", "仿射", "透视", "对齐", "拼", "环形", "配准", "极坐标", "光流", "边框")) return "几何变换";

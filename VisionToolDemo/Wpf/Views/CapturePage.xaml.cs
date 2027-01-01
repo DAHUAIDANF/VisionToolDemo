@@ -75,15 +75,20 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>把 CommHub 里的真实连接状态刷到界面（相机掉线/PLC 自动重连都能立刻看见）</summary>
         private void RefreshLiveStatus()
         {
-            if (!BtnCamConnect.IsEnabled || !BtnPlcConnect.IsEnabled) return;   // 正在连接/断开，别覆盖过程提示
+            if (!BtnCamConnect.IsEnabled || !BtnPlcConnect.IsEnabled
+                || !BtnMqttConnect.IsEnabled || !BtnOpcConnect.IsEnabled) return;   // 正在连接/断开，别覆盖过程提示
             ICameraSource cam;
             IPlcClient plc;
             object any;
+            MqttCommClient mqtt;
+            OpcUaCommClient opc;
             lock (CommHub.Sync)
             {
                 cam = CommHub.Camera;
                 plc = CommHub.Plc;
                 any = CommHub.PlcAny;
+                mqtt = CommHub.Mqtt;
+                opc = CommHub.Opc;
             }
             CamStatus.Text = cam == null
                 ? (_camError ?? "相机未连接")
@@ -94,10 +99,21 @@ namespace VisionToolDemo.Wpf.Views
                 PlcStatus.Text = "已连接：" + StatusOf(any);
             else
                 PlcStatus.Text = _plcError ?? "PLC 未连接";
+
+            MqttStatus.Text = mqtt == null
+                ? (_mqttError ?? "MQTT 未连接")
+                : (mqtt.IsConnected
+                    ? "已连接：" + mqtt.Status + "，累计收到 " + mqtt.ReceivedCount + " 条"
+                    : "已断开（等待自动重连）：" + mqtt.Status);
+            OpcStatus.Text = opc == null
+                ? (_opcError ?? "OPC UA 未连接")
+                : (opc.IsConnected ? "已连接：" + opc.Status : "已断开（等待自动重连）：" + opc.Status);
         }
 
         private string _camError;
         private string _plcError;
+        private string _mqttError;
+        private string _opcError;
 
         /// <summary>顶栏主题色点点击：应用主题并刷新本页色点（全软件风格统一）</summary>
         private void ThemeDot_Click(object sender, MouseButtonEventArgs e)
@@ -147,6 +163,20 @@ namespace VisionToolDemo.Wpf.Views
 
             TimeoutBox.Text = cfg.TimeoutMs.ToString();
             RetryBox.Text = cfg.RetryCount.ToString();
+
+            MqttHostBox.Text = cfg.MqttHost;
+            MqttPortBox.Text = cfg.MqttPort.ToString();
+            MqttClientIdBox.Text = cfg.MqttClientId;
+            MqttUserBox.Text = cfg.MqttUser;
+            MqttPwdBox.Password = cfg.MqttPassword ?? "";
+            MqttTopicBox.Text = cfg.MqttTopic;
+            MqttQosBox.SelectedIndex = Math.Clamp(cfg.MqttQos, 0, 1);
+            MqttTlsBox.IsChecked = cfg.MqttTls;
+
+            OpcUrlBox.Text = cfg.OpcUrl;
+            OpcUserBox.Text = cfg.OpcUser;
+            OpcPwdBox.Password = cfg.OpcPassword ?? "";
+            OpcNodeBox.Text = cfg.OpcNode;
         }
 
         /// <summary>从界面控件收集当前配置（连接前调用）</summary>
@@ -189,6 +219,20 @@ namespace VisionToolDemo.Wpf.Views
 
             cfg.TimeoutMs = I(TimeoutBox.Text, 1500);
             cfg.RetryCount = I(RetryBox.Text, 1);
+
+            cfg.MqttHost = MqttHostBox.Text.Trim();
+            cfg.MqttPort = I(MqttPortBox.Text, 1883);
+            cfg.MqttClientId = MqttClientIdBox.Text.Trim();
+            cfg.MqttUser = MqttUserBox.Text.Trim();
+            cfg.MqttPassword = MqttPwdBox.Password ?? "";
+            cfg.MqttTopic = MqttTopicBox.Text.Trim();
+            cfg.MqttQos = Math.Clamp(MqttQosBox.SelectedIndex, 0, 1);
+            cfg.MqttTls = MqttTlsBox.IsChecked == true;
+
+            cfg.OpcUrl = OpcUrlBox.Text.Trim();
+            cfg.OpcUser = OpcUserBox.Text.Trim();
+            cfg.OpcPassword = OpcPwdBox.Password ?? "";
+            cfg.OpcNode = OpcNodeBox.Text.Trim();
             return cfg;
         }
 
@@ -744,6 +788,187 @@ namespace VisionToolDemo.Wpf.Views
             if (printable) sb.Append("\n文本: ").Append(ascii);
             GenRecvBox.Text = sb.ToString();
             GenRecvHint.Text = data.Length + " 字节";
+        }
+
+        // ==================== MQTT ====================
+
+        private void BtnMqttConnect_Click(object sender, RoutedEventArgs e)
+        {
+            var cfg = Collect();
+            cfg.ApplyToHub();
+            MqttStatus.Text = "正在连接 MQTT…";
+            BtnMqttConnect.IsEnabled = false;
+            Task.Run(() =>
+            {
+                try
+                {
+                    lock (CommHub.Sync)
+                    {
+                        CommHub.Mqtt?.Dispose();
+                        CommHub.Mqtt = null;
+                    }
+                    var client = cfg.CreateMqtt();
+                    string err = client.Connect();
+                    if (err != null)
+                    {
+                        client.Dispose();
+                        _mqttError = err;
+                        Dispatcher.Invoke(() => { MqttStatus.Text = err; BtnMqttConnect.IsEnabled = true; });
+                        return;
+                    }
+                    lock (CommHub.Sync) CommHub.Mqtt = client;
+                    _mqttError = null;
+                    string st = "已连接：" + client.Status;
+                    Dispatcher.Invoke(() => { MqttStatus.Text = st; BtnMqttConnect.IsEnabled = true; });
+                }
+                catch (Exception ex)
+                {
+                    _mqttError = "连接异常：" + ex.Message;
+                    Dispatcher.Invoke(() => { MqttStatus.Text = _mqttError; BtnMqttConnect.IsEnabled = true; });
+                }
+            });
+        }
+
+        private void BtnMqttDisconnect_Click(object sender, RoutedEventArgs e)
+        {
+            MqttStatus.Text = "正在断开…";
+            BtnMqttConnect.IsEnabled = false;
+            Task.Run(() =>
+            {
+                lock (CommHub.Sync)
+                {
+                    CommHub.Mqtt?.Dispose();
+                    CommHub.Mqtt = null;
+                }
+                _mqttError = null;
+                Dispatcher.Invoke(() =>
+                {
+                    BtnMqttConnect.IsEnabled = true;
+                    MqttStatus.Text = "MQTT 未连接";
+                    MqttTestResult.Text = "（未测试）";
+                });
+            });
+        }
+
+        private void BtnMqttPublish_Click(object sender, RoutedEventArgs e)
+        {
+            string topic = MqttPubTopicBox.Text.Trim();
+            string payload = MqttPubPayloadBox.Text ?? "";
+            int qos = Math.Clamp(MqttQosBox.SelectedIndex, 0, 1);
+            MqttTestResult.Text = "正在发布…";
+            Task.Run(() =>
+            {
+                string err = CommHub.PublishMqtt(topic, payload, qos, false);
+                Dispatcher.Invoke(() => MqttTestResult.Text = err == null
+                    ? "发布成功：" + topic + " = " + payload + "（QoS" + qos + "）"
+                    : "发布失败：" + err);
+            });
+        }
+
+        private void BtnMqttRead_Click(object sender, RoutedEventArgs e)
+        {
+            string topic = MqttTopicBox.Text.Trim();
+            MqttTestResult.Text = "正在读取…";
+            Task.Run(() =>
+            {
+                string err = CommHub.ReadMqtt(topic, out string payload, out DateTime t);
+                Dispatcher.Invoke(() => MqttTestResult.Text = err == null
+                    ? "收到：" + topic + " = " + payload + "（" + t.ToLocalTime().ToString("HH:mm:ss.fff") + "）"
+                    : "读取失败：" + err);
+            });
+        }
+
+        // ==================== OPC UA ====================
+
+        private void BtnOpcConnect_Click(object sender, RoutedEventArgs e)
+        {
+            var cfg = Collect();
+            cfg.ApplyToHub();
+            OpcStatus.Text = "正在连接 OPC UA…";
+            BtnOpcConnect.IsEnabled = false;
+            Task.Run(() =>
+            {
+                try
+                {
+                    lock (CommHub.Sync)
+                    {
+                        CommHub.Opc?.Dispose();
+                        CommHub.Opc = null;
+                    }
+                    var client = cfg.CreateOpc();
+                    string err = client.Connect();
+                    if (err != null)
+                    {
+                        client.Dispose();
+                        _opcError = err;
+                        Dispatcher.Invoke(() => { OpcStatus.Text = err; BtnOpcConnect.IsEnabled = true; });
+                        return;
+                    }
+                    lock (CommHub.Sync) CommHub.Opc = client;
+                    _opcError = null;
+                    string st = "已连接：" + client.Status;
+                    Dispatcher.Invoke(() => { OpcStatus.Text = st; BtnOpcConnect.IsEnabled = true; });
+                }
+                catch (Exception ex)
+                {
+                    _opcError = "连接异常：" + ex.Message;
+                    Dispatcher.Invoke(() => { OpcStatus.Text = _opcError; BtnOpcConnect.IsEnabled = true; });
+                }
+            });
+        }
+
+        private void BtnOpcDisconnect_Click(object sender, RoutedEventArgs e)
+        {
+            OpcStatus.Text = "正在断开…";
+            BtnOpcConnect.IsEnabled = false;
+            Task.Run(() =>
+            {
+                lock (CommHub.Sync)
+                {
+                    CommHub.Opc?.Dispose();
+                    CommHub.Opc = null;
+                }
+                _opcError = null;
+                Dispatcher.Invoke(() =>
+                {
+                    BtnOpcConnect.IsEnabled = true;
+                    OpcStatus.Text = "OPC UA 未连接";
+                    OpcTestResult.Text = "（未测试）";
+                });
+            });
+        }
+
+        private void BtnOpcRead_Click(object sender, RoutedEventArgs e)
+        {
+            string node = OpcNodeBox.Text.Trim();
+            OpcTestResult.Text = "正在读取…";
+            Task.Run(() =>
+            {
+                string err = CommHub.ReadOpc(node, out string value, out string typeName);
+                Dispatcher.Invoke(() => OpcTestResult.Text = err == null
+                    ? "读到：" + node + " = " + value + "（类型 " + typeName + "）"
+                    : "读取失败：" + err);
+            });
+        }
+
+        private void BtnOpcWrite_Click(object sender, RoutedEventArgs e)
+        {
+            string node = OpcNodeBox.Text.Trim();
+            string val = OpcWriteValBox.Text ?? "";
+            OpcTestResult.Text = "正在写入…";
+            Task.Run(() =>
+            {
+                string err = CommHub.WriteOpc(node, val);
+                if (err != null)
+                {
+                    Dispatcher.Invoke(() => OpcTestResult.Text = "写入失败：" + err);
+                    return;
+                }
+                string revErr = CommHub.ReadOpc(node, out string back, out string typeName);
+                Dispatcher.Invoke(() => OpcTestResult.Text = revErr == null
+                    ? "写入成功并读回：" + node + " = " + back + "（类型 " + typeName + "）"
+                    : "写入返回成功，但读回失败：" + revErr);
+            });
         }
 
         // ==================== 通信参数 ====================

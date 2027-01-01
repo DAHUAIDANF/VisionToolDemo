@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -17,6 +17,7 @@ using Cv2 = OpenCvSharp.Cv2;
 using ImreadModes = OpenCvSharp.ImreadModes;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
+using VisionToolDemo.Vision.External;
 
 namespace VisionToolDemo.Wpf.Views
 {
@@ -151,9 +152,11 @@ namespace VisionToolDemo.Wpf.Views
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
             };
-            dry.Checked += (_, _) => AutomationContext.DryRun = true;
-            dry.Unchecked += (_, _) => AutomationContext.DryRun = false;
+            dry.Checked += (_, _) => { AutomationContext.DryRun = true; CommHub.CommDryRun = true; };
+            dry.Unchecked += (_, _) => { AutomationContext.DryRun = false; CommHub.CommDryRun = false; };
             AutomationContext.DryRun = true;
+            CommHub.CommDryRun = true;   // 自动化页默认干跑：通信也不真发/真写
+            
             items.Add(dry);
 
             _shell.SetToolbar(items);
@@ -1405,6 +1408,7 @@ namespace VisionToolDemo.Wpf.Views
             {
                 LogBox.Clear();
                 AutomationContext.DryRun = dry;
+                CommHub.CommDryRun = dry;   // 通信跟干跑一致：干跑期间不发报文、不写 PLC/OPC
                 AutomationContext.BeginRound();
                 RunRecorder.Begin();
 
@@ -1864,3 +1868,6 @@ namespace VisionToolDemo.Wpf.Views
 
     }
 }
+
+
+

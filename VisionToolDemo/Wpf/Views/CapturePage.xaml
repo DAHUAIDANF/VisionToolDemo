@@ -364,6 +364,135 @@
                 </StackPanel>
             </Border>
 
+            <!-- ==================== MQTT ==================== -->
+            <TextBlock Text="MQTT 连接（产线上报 / 联动）" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="服务器" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="MqttHostBox" Grid.Column="1" Width="130" Text="127.0.0.1" VerticalContentAlignment="Center" />
+                        <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
+                        <TextBox x:Name="MqttPortBox" Grid.Column="3" Width="66" Text="1883" VerticalContentAlignment="Center" />
+                        <TextBlock Text="客户端ID" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="10,0,4,0" />
+                        <TextBox x:Name="MqttClientIdBox" Grid.Column="5" Width="170" Text="" VerticalContentAlignment="Center"
+                                 ToolTip="留空则自动生成（机器名+进程号）；同一 broker 下多个客户端不能重名" />
+                        <TextBlock Text="用户名" Style="{StaticResource DimText}" Grid.Column="6" VerticalAlignment="Center" Margin="10,0,4,0" />
+                        <StackPanel Grid.Column="7" Orientation="Horizontal">
+                            <TextBox x:Name="MqttUserBox" Width="100" VerticalContentAlignment="Center" />
+                            <PasswordBox x:Name="MqttPwdBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center"
+                                         ToolTip="密码。明文保存在 capture.json，产线机请限制目录权限" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="订阅主题" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="MqttTopicBox" Grid.Column="1" Width="240" Text="vision/line1/data" VerticalContentAlignment="Center"
+                                 ToolTip="订阅主题过滤器，可含 + / # 通配，如 车间/+/温度" />
+                        <TextBlock Text="QoS" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
+                        <ComboBox x:Name="MqttQosBox" Grid.Column="3" Width="130">
+                            <ComboBoxItem Content="0 最多一次" />
+                            <ComboBoxItem Content="1 至少一次" />
+                        </ComboBox>
+                        <CheckBox x:Name="MqttTlsBox" Grid.Column="4" Content="TLS 加密" VerticalAlignment="Center" Margin="12,0,0,0"
+                                  ToolTip="服务端开启 TLS（8883 端口）时勾选；内网明文 1883 不要勾" />
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Margin="12,0,0,0">
+                            <Button x:Name="BtnMqttConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnMqttConnect_Click" />
+                            <Button x:Name="BtnMqttDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnMqttDisconnect_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="发布主题" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="MqttPubTopicBox" Grid.Column="1" Width="200" Text="vision/line1/result" VerticalContentAlignment="Center" />
+                        <TextBlock Text="内容" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
+                        <TextBox x:Name="MqttPubPayloadBox" Grid.Column="3" Width="180" Text="OK" VerticalContentAlignment="Center" />
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
+                            <Button x:Name="BtnMqttPublish" Content="发布测试" Style="{StaticResource FlatButton}" Height="30" Click="BtnMqttPublish_Click" />
+                            <Button x:Name="BtnMqttRead" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnMqttRead_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock x:Name="MqttTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="（未测试）" TextWrapping="Wrap" />
+                    <TextBlock x:Name="MqttStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="MQTT 未连接" />
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== OPC UA ==================== -->
+            <TextBlock Text="OPC UA 连接（设备/上位机数据交换）" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="端点" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="OpcUrlBox" Grid.Column="1" Width="250" Text="opc.tcp://127.0.0.1:4840" VerticalContentAlignment="Center"
+                                 ToolTip="必须以 opc.tcp:// 开头，端口默认 4840" />
+                        <TextBlock Text="用户名" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                            <TextBox x:Name="OpcUserBox" Width="100" VerticalContentAlignment="Center" ToolTip="留空=匿名登录" />
+                            <PasswordBox x:Name="OpcPwdBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="12,0,0,0">
+                            <Button x:Name="BtnOpcConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnOpcConnect_Click" />
+                            <Button x:Name="BtnOpcDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnOpcDisconnect_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="节点标识" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="OpcNodeBox" Grid.Column="1" Width="230" Text="ns=2;s=通道1.温度" VerticalContentAlignment="Center"
+                                 ToolTip="如 ns=2;s=通道1.温度 / ns=2;i=1001 / i=85" />
+                        <TextBlock Text="写入值" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
+                        <TextBox x:Name="OpcWriteValBox" Grid.Column="3" Width="120" Text="0" VerticalContentAlignment="Center"
+                                 ToolTip="按节点真实数据类型自动转换（Int32/Float/布尔/字符串…）" />
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
+                            <Button x:Name="BtnOpcRead" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Click="BtnOpcRead_Click" />
+                            <Button x:Name="BtnOpcWrite" Content="写入测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnOpcWrite_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock x:Name="OpcTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="（未测试）" TextWrapping="Wrap" />
+                    <TextBlock x:Name="OpcStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="OPC UA 未连接" />
+                </StackPanel>
+            </Border>
+
             <!-- ==================== 通信参数 ==================== -->
             <TextBlock Text="通信参数" Style="{StaticResource SectionHeader}" />
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">

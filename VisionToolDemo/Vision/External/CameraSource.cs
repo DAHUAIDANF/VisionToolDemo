@@ -43,6 +43,16 @@ namespace VisionToolDemo.Vision.External
     /// </summary>
     public static class CommHub
     {
+        /// <summary>
+        /// 通信干跑开关（**默认 false = 真发 / 真写**）。
+        ///
+        /// 与 <c>AutomationContext.DryRun</c>（默认 true，管的是鼠标键盘模拟）刻意分开：
+        /// 视觉页跑整链时没人会去关自动化的干跑开关，若通信算子跟着它走，就会出现
+        /// "链显示 OK、报文一条没发、PLC/OPC 一个值没写"——产线上最难查的一类假成功。
+        /// 自动化页勾选"干跑"时会把它一并打开（那里本来就不该真动现场设备）。
+        /// </summary>
+        public static bool CommDryRun { get; set; }
+
         /// <summary>当前相机源（null = 未连接）。访问前先拿 Sync 锁。</summary>
         public static ICameraSource Camera;
 
@@ -61,6 +71,12 @@ namespace VisionToolDemo.Vision.External
         /// <summary>通用串口（裸收发，非 Modbus）。访问前先拿 Sync 锁。</summary>
         public static SerialPortNative SerialClient;
 
+        /// <summary>MQTT 连接（null = 未连接）。访问前先拿 Sync 锁。</summary>
+        public static MqttCommClient Mqtt;
+
+        /// <summary>OPC UA 连接（null = 未连接）。访问前先拿 Sync 锁。</summary>
+        public static OpcUaCommClient Opc;
+
         /// <summary>断开所有外部连接（窗口关闭时调用，避免残留句柄）</summary>
         public static void DisconnectAll()
         {
@@ -78,6 +94,10 @@ namespace VisionToolDemo.Vision.External
                 UdpClient = null;
                 try { SerialClient?.Dispose(); } catch { }
                 SerialClient = null;
+                try { Mqtt?.Dispose(); } catch { }
+                Mqtt = null;
+                try { Opc?.Dispose(); } catch { }
+                Opc = null;
             }
             CommLog.Write("SYS", "已断开全部外部连接");
         }
@@ -180,12 +200,105 @@ namespace VisionToolDemo.Vision.External
             return e;
         }
 
+        /// <summary>当前 MQTT 连接（线程安全取引用）</summary>
+        public static MqttCommClient CurrentMqtt()
+        {
+            lock (Sync) return Mqtt;
+        }
+
+        /// <summary>当前 OPC UA 连接（线程安全取引用）</summary>
+        public static OpcUaCommClient CurrentOpc()
+        {
+            lock (Sync) return Opc;
+        }
+
+        /// <summary>发布 MQTT 报文；未连接返回错误文本，成功返回 null。</summary>
+        public static string PublishMqtt(string topic, string payload, int qos, bool retain)
+        {
+            var mqtt = CurrentMqtt();
+            if (mqtt == null) return "MQTT 未连接（先在“采集”页连接 MQTT）";
+            string e = null;
+            for (int i = 0; i <= RetryCount; i++)
+            {
+                string re = EnsureConnected(mqtt);
+                if (re != null) return re;
+                e = mqtt.Publish(topic, payload, qos, retain);
+                if (e == null) return null;
+                if (i < RetryCount) System.Threading.Thread.Sleep(30);
+            }
+            return e;
+        }
+
+        /// <summary>取 MQTT 主题最近一条报文；未连接/未收到返回错误文本，成功返回 null。</summary>
+        public static string ReadMqtt(string topic, out string payload, out DateTime timeUtc)
+        {
+            payload = null;
+            timeUtc = default;
+            var mqtt = CurrentMqtt();
+            if (mqtt == null) return "MQTT 未连接（先在“采集”页连接 MQTT）";
+            string re = EnsureConnected(mqtt);
+            if (re != null) return re;
+            return mqtt.TryGetLast(topic, out payload, out timeUtc);
+        }
+
+        /// <summary>读 OPC UA 节点；未连接返回错误文本，成功返回 null。</summary>
+        public static string ReadOpc(string nodeIdText, out string valueText, out string typeName)
+        {
+            valueText = null;
+            typeName = null;
+            var opc = CurrentOpc();
+            if (opc == null) return "OPC UA 未连接（先在“采集”页连接 OPC UA）";
+            string e = null;
+            for (int i = 0; i <= RetryCount; i++)
+            {
+                string re = EnsureConnected(opc);
+                if (re != null) return re;
+                e = opc.ReadNode(nodeIdText, out valueText, out typeName);
+                if (e == null) return null;
+                if (i < RetryCount) System.Threading.Thread.Sleep(30);
+            }
+            return e;
+        }
+
+        /// <summary>写 OPC UA 节点；未连接返回错误文本，成功返回 null。</summary>
+        public static string WriteOpc(string nodeIdText, string valueText)
+        {
+            var opc = CurrentOpc();
+            if (opc == null) return "OPC UA 未连接（先在“采集”页连接 OPC UA）";
+            string e = null;
+            for (int i = 0; i <= RetryCount; i++)
+            {
+                string re = EnsureConnected(opc);
+                if (re != null) return re;
+                e = opc.WriteNode(nodeIdText, valueText);
+                if (e == null) return null;
+                if (i < RetryCount) System.Threading.Thread.Sleep(30);
+            }
+            return e;
+        }
+
         /// <summary>确保 PLC 已连接；断开且实现 IAutoReconnect 时触发一次重连。返回 null=可用。</summary>
         private static string EnsureConnected(IPlcClient plc)
         {
             if (plc.IsConnected) return null;
             if (plc is IAutoReconnect ar) return ar.TryReconnect();
             return "PLC 未连接（" + plc.Status + "）";
+        }
+
+        /// <summary>确保 MQTT 已连接（断线自动重连一次）。返回 null=可用。</summary>
+        private static string EnsureConnected(MqttCommClient mqtt)
+        {
+            if (mqtt.IsConnected) return null;
+            if (mqtt is IAutoReconnect ar) return ar.TryReconnect();
+            return "MQTT 未连接（" + mqtt.Status + "）";
+        }
+
+        /// <summary>确保 OPC UA 已连接（断线自动重连一次）。返回 null=可用。</summary>
+        private static string EnsureConnected(OpcUaCommClient opc)
+        {
+            if (opc.IsConnected) return null;
+            if (opc is IAutoReconnect ar) return ar.TryReconnect();
+            return "OPC UA 未连接（" + opc.Status + "）";
         }
     }
 
@@ -333,3 +446,4 @@ namespace VisionToolDemo.Vision.External
         }
     }
 }
+

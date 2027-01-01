@@ -14,6 +14,11 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- 进程内真 OPC UA 服务端：OpcUaCommTests 用它做真实会话/读写往返验证，
+         不依赖现场 PLC/设备（版本必须与主工程引用的 Client/Configuration 一致） -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.4.372.107" />
+    <!-- 进程内 MQTT broker：MqttCommTests 用它做真实发布/订阅往返（主工程已引用，这里显式声明方便测试直接使用） -->
+    <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
 
   <ItemGroup>

@@ -44,6 +44,9 @@ namespace VisionToolDemo.Tests
                 "Camera", "Grab", "PLC", "Tcp", "Serial", "Socket", "Command", "Process",
                 "Browser", "WebView", "Http", "Cloud", "Upload", "Download", "Email",
                 "Csv", "Excel", "Save", "Export", "Write", "Record", "Speech", "Audio",
+                // 联网/写现场设备的通信算子：无设备可连时"执行必抛异常"是正确语义，
+                // 不能在审计里当成缺陷（否则等于要求算子遇到断链继续假装成功）
+                "Mqtt", "Opc",
             };
             return words.Any(w => type.Name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
         }
@@ -427,3 +430,4 @@ namespace VisionToolDemo.Tests
         }
     }
 }
+

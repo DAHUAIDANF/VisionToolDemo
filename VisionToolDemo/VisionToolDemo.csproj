@@ -40,6 +40,16 @@
          CPU 版内置 win-x64 与 linux-x64 原生库，跨平台；不绑定模型家族，
          模型文件由用户自备（请选用 Apache-2.0 等可商用许可的开源模型） -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.22.1" />
+    <!-- MQTT 客户端/服务端（MIT 许可，开源免费可商用）：采集页 MQTT 连接与
+         「MQTT发布 / MQTT读取」算子用；v4 主包里同时含 Client 与 Server（测试用内存 broker） -->
+    <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
+    <!-- OPC UA 官方 .NET Standard 栈（RCL 许可，开源可商用）：采集页 OPC UA 连接与
+         「OPC读取 / OPC写入」算子用。锁定 1.4.372 LTS：1.5.x 的新传输绑定层需要额外
+         的 ITransportBindings 装配，实测 Session.Create 直接报 BadUnexpectedError；
+         1.4.372.107 已实测可连通、可读写（进程内真服务端端到端验证过）。
+         Client 依赖 Core/Types；Configuration 提供 ApplicationConfiguration 与证书存储 -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.4.372.107" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.4.372.107" />
   </ItemGroup>
 
   <!-- net48 时代的 ClickOnce/Settings/Resources 已不再使用（Settings.Designer.cs 依赖 System.Configuration），

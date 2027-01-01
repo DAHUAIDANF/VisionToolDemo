@@ -55,6 +55,22 @@ namespace VisionToolDemo.Vision.External
         public int TimeoutMs { get; set; } = 1500;
         public int RetryCount { get; set; } = 1;
 
+        // ---- MQTT ----
+        public string MqttHost { get; set; } = "127.0.0.1";
+        public int MqttPort { get; set; } = 1883;
+        public string MqttClientId { get; set; } = "";       // 空 = 自动（机器名+进程号）
+        public string MqttUser { get; set; } = "";
+        public string MqttPassword { get; set; } = "";
+        public string MqttTopic { get; set; } = "vision/line1/data";   // 订阅主题过滤器（可含 + / #）
+        public int MqttQos { get; set; } = 0;                // 0/1（QoS2 在采集场景无收益，不做）
+        public bool MqttTls { get; set; } = false;
+
+        // ---- OPC UA ----
+        public string OpcUrl { get; set; } = "opc.tcp://127.0.0.1:4840";
+        public string OpcUser { get; set; } = "";
+        public string OpcPassword { get; set; } = "";
+        public string OpcNode { get; set; } = "ns=2;s=通道1.温度";   // 读写测试用节点
+
         // ==================== 持久化 ====================
 
         public static string ConfigPath()
@@ -144,5 +160,14 @@ namespace VisionToolDemo.Vision.External
 
         /// <summary>创建通用串口（不打开）。</summary>
         public SerialPortNative CreateSerial() => new(SerialCom, SerialBaud, SerialDataBits, SerialParity, SerialStopBits);
+
+        /// <summary>按配置创建 MQTT 客户端（不连接）。</summary>
+        public MqttCommClient CreateMqtt()
+            => new(MqttHost, MqttPort, MqttClientId, MqttUser, MqttPassword, MqttTopic, MqttQos, MqttTls,
+                TimeoutMs > 0 ? TimeoutMs : 3000);
+
+        /// <summary>按配置创建 OPC UA 客户端（不连接）。</summary>
+        public OpcUaCommClient CreateOpc()
+            => new(OpcUrl, OpcUser, OpcPassword, TimeoutMs > 0 ? TimeoutMs : 5000);
     }
 }
