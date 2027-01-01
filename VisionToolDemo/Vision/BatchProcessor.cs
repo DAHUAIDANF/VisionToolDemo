@@ -18,6 +18,19 @@ namespace VisionToolDemo.Vision
         public string Summary = "";
         public string OutPath = "";
         public string Error = "";
+
+        /// <summary>本次运行的逐步骤结果（含结构化结果项）。导出报表要用</summary>
+        public List<ChainStepResult> Steps = new();
+
+        /// <summary>
+        /// 判定（OK/NG/—）。口径与结果面板**同一个** ResultReport：任何一步失败或任何一项 NG 即 NG；
+        /// 一个判定项都没有时是"—"（不下结论），不是"OK"。
+        /// 现场最忌讳两张表对同一张图给出不同结论，所以这里不另写一套判断。
+        /// </summary>
+        public string Verdict = "—";
+
+        public int OkCount;
+        public int NgCount;
     }
 
     /// <summary>
@@ -104,6 +117,13 @@ namespace VisionToolDemo.Vision
                         if (!string.IsNullOrEmpty(runErr)) row.Error = runErr;
                         else row.Ok = result != null;
 
+                        // 判定走界面同一套口径（任何一步失败/任何一项 NG 即 NG；无判定项为 —）
+                        row.Steps = steps ?? new List<ChainStepResult>();
+                        var rep = ResultReport.Build(row.Steps, double.NaN, row.Ms);
+                        row.Verdict = rep.VerdictText;
+                        row.OkCount = rep.OkCount;
+                        row.NgCount = rep.NgCount;
+
                         if (result != null && !result.Empty())
                         {
                             row.OutPath = Path.Combine(outRoot,
@@ -131,7 +151,8 @@ namespace VisionToolDemo.Vision
             swAll.Stop();
             progress?.Invoke(files.Count, files.Count, "");
 
-            report = BuildReport(inputDir, outRoot, chain, rows, swAll.ElapsedMilliseconds);
+            report = BuildReport(inputDir, outRoot, chain, rows, swAll.ElapsedMilliseconds,
+                WriteCsv(rows, inputDir));
             try
             {
                 reportPath = Path.Combine(inputDir, ReportFileName);
@@ -205,26 +226,117 @@ namespace VisionToolDemo.Vision
         }
 
         private static string BuildReport(string inputDir, string outputDir,
-            IList<ChainStepData> chain, List<BatchRow> rows, long totalMs)
+            IList<ChainStepData> chain, List<BatchRow> rows, long totalMs, string csvPath)
         {
             var sb = new StringBuilder();
             sb.AppendLine("批量处理报告  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("输入目录：" + inputDir);
             sb.AppendLine("输出目录：" + outputDir);
+            if (!string.IsNullOrEmpty(csvPath)) sb.AppendLine("结果表：" + csvPath);
             sb.AppendLine("算子链：" + string.Join(" → ", chain.Select(s => s.OpName)));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
-                "共 {0} 个文件：成功 {1}，失败 {2}，总耗时 {3}ms",
-                rows.Count, rows.Count(r => r.Ok), rows.Count(r => !r.Ok), totalMs));
+                "共 {0} 个文件：判定 OK {1}，NG {2}，无判定 {3}；运行成败 成功 {4} / 失败 {5}；总耗时 {6}ms",
+                rows.Count,
+                rows.Count(r => r.Verdict == "OK"),
+                rows.Count(r => r.Verdict == "NG"),
+                rows.Count(r => r.Verdict == "—"),
+                rows.Count(r => r.Ok), rows.Count(r => !r.Ok), totalMs));
             sb.AppendLine(new string('=', 72));
             foreach (var r in rows)
             {
-                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "[{0}] {1}  {2}ms",
-                    r.Ok ? "OK" : "NG", r.File, r.Ms));
+                // 一行给结论：判定在前（现场第一眼看这个），运行成败在后（区分"跑完但判定 NG"与"根本没跑成"）
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "[{0}] {1}  {2}ms  运行{3}  OK {4} / NG {5}",
+                    r.Verdict, r.File, r.Ms, r.Ok ? "成功" : "失败", r.OkCount, r.NgCount));
+
+                foreach (var st in r.Steps)
+                {
+                    foreach (var it in st.Results ?? new List<ResultItem>())
+                    {
+                        if (it == null) continue;
+                        sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "      {0} = {1}{2}  [{3}]",
+                            it.Name, it.Value, it.Unit, it.StateText));
+                    }
+                }
+
                 if (!string.IsNullOrWhiteSpace(r.Summary)) sb.AppendLine("      摘要：" + r.Summary);
                 if (!string.IsNullOrWhiteSpace(r.OutPath)) sb.AppendLine("      结果：" + r.OutPath);
                 if (!string.IsNullOrWhiteSpace(r.Error)) sb.AppendLine("      原因：" + r.Error);
             }
             return sb.ToString();
+        }
+
+        public const string CsvFileName = "批量结果.csv";
+
+        /// <summary>
+        /// 把结构化结果导出成 CSV（长表：一行一个结果项）。
+        ///
+        /// 为什么是长表而不是"一行一图、列是项目名"：算子链是可变的，不同链的项目名完全不同，
+        /// 宽表每次都要改表头，下游的透视/脚本全得跟着改；长表结构永远不变，透视一下就成任意宽表。
+        ///
+        /// 编码必须是 UTF-8 **带 BOM**：不带 BOM 的 CSV 用 Excel 打开中文全是乱码，
+        /// 而现场十有八九是双击用 Excel 看这张表。
+        /// </summary>
+        public static string BuildCsv(IList<BatchRow> rows)
+        {
+            var sb = new StringBuilder();
+            sb.Append("文件,判定,节拍ms,步骤,算子,项目,值,单位,状态,原因\r\n");
+
+            foreach (var r in rows ?? Array.Empty<BatchRow>())
+            {
+                if (r == null) continue;
+
+                bool any = false;
+                var steps = r.Steps ?? new List<ChainStepResult>();
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    if (st == null) continue;
+                    foreach (var it in st.Results ?? new List<ResultItem>())
+                    {
+                        if (it == null) continue;
+                        any = true;
+                        sb.Append(string.Join(",", new[]
+                        {
+                            Csv(r.File), Csv(r.Verdict), r.Ms.ToString(CultureInfo.InvariantCulture),
+                            (si + 1).ToString(CultureInfo.InvariantCulture), Csv(st.OpName),
+                            Csv(it.Name), Csv(it.Value), Csv(it.Unit),
+                            Csv(it.StateText), Csv(r.Error),
+                        })).Append("\r\n");
+                    }
+                }
+
+                // 没有结果项的也要留一行：否则这张表里"少了某个文件"，看不出是没跑还是没结果
+                if (!any)
+                {
+                    sb.Append(string.Join(",", new[]
+                    {
+                        Csv(r.File), Csv(r.Verdict), r.Ms.ToString(CultureInfo.InvariantCulture),
+                        "", "", "（无结果项）", Csv(r.Summary), "", "", Csv(r.Error),
+                    })).Append("\r\n");
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>写 CSV 文件，返回路径；失败返回空串（不能因为报表写不出去把整批判失败）</summary>
+        public static string WriteCsv(IList<BatchRow> rows, string dir)
+        {
+            try
+            {
+                string path = Path.Combine(dir, CsvFileName);
+                File.WriteAllText(path, BuildCsv(rows), new UTF8Encoding(true));
+                return path;
+            }
+            catch { return ""; }
+        }
+
+        /// <summary>CSV 字段转义：含逗号/引号/换行的必须整体加引号，引号自身要成对</summary>
+        private static string Csv(string s)
+        {
+            s ??= "";
+            if (s.IndexOf(',') < 0 && s.IndexOf('"') < 0 && s.IndexOf('\n') < 0 && s.IndexOf('\r') < 0)
+                return s;
+            return "\"" + s.Replace("\"", "\"\"") + "\"";
         }
     }
 }

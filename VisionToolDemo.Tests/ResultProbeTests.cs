@@ -90,6 +90,18 @@ namespace VisionToolDemo.Tests
         }
 
         [Fact]
+        public void 带序号的字段名_词翻序号留()
+        {
+            // 几何算子的典型命名：Line1P1X = 第1条线第1个点的 X
+            Assert.Equal("线1点1X", ResultProbe.Label("Line1P1X"));
+            Assert.Equal("线2点2Y", ResultProbe.Label("Line2P2Y"));
+            Assert.Equal("测量点X", ResultProbe.Label("MeasurePointX"));
+
+            // 词不认识时仍然整条原样（序号规则不绕过这条底线）
+            Assert.Equal("Zork1Value", ResultProbe.Label("Zork1Value"));
+        }
+
+        [Fact]
         public void 成对的XY认成位置_图外的不认()
         {
             var inside = ResultProbe.Probe(new CoordsTask { FitCx = 32, FitCy = 16 }, 64, 64);

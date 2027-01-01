@@ -84,7 +84,7 @@ namespace VisionToolDemo.Vision
             { "Mm", "毫米" }, { "Per", "每" }, { "Pixel", "像素" }, { "Px", "像素" },
             { "Outer", "外" }, { "Inner", "内" }, { "Gap", "间隙" },
             { "Point", "点" }, { "Exit", "退出" }, { "Frames", "帧" },
-            { "Success", "成功" }, { "Succeeded", "成功" }, { "Passed", "通过" },
+            { "Success", "成功" }, { "Succeeded", "成功" }, { "Passed", "通过" }, { "P", "点" },
             { "Bright", "亮度" }, { "Dark", "暗" }, { "Darkest", "最暗" }, { "Brightest", "最亮" },
         };
 
@@ -367,10 +367,33 @@ namespace VisionToolDemo.Vision
             var sb = new StringBuilder();
             foreach (var t in tokens)
             {
-                if (!TokenMap.TryGetValue(t, out string cn)) return name;
-                sb.Append(cn);
+                if (TokenMap.TryGetValue(t, out string cn)) { sb.Append(cn); continue; }
+
+                // 带序号的词（Line1 / P2 / Blob03）：词本身认识就翻，序号原样保留。
+                // 几何类算子几乎都这么命名（Line1P1X、Line2P2Y），不处理会整条退化成英文。
+                if (TrySplitIndexed(t, out string word, out string digits)
+                    && TokenMap.TryGetValue(word, out string cnWord))
+                {
+                    sb.Append(cnWord).Append(digits);
+                    continue;
+                }
+
+                return name;   // 有一个词不认识就整条不翻
             }
             return sb.Length > 0 ? sb.ToString() : name;
+        }
+
+        /// <summary>把 "Line1" 拆成 ("Line", "1")；不是"词+数字"就返回 false</summary>
+        private static bool TrySplitIndexed(string token, out string word, out string digits)
+        {
+            word = token; digits = "";
+            int i = token.Length;
+            while (i > 0 && char.IsDigit(token[i - 1])) i--;
+            if (i == 0 || i == token.Length) return false;   // 全数字或全字母都不算
+
+            word = token.Substring(0, i);
+            digits = token.Substring(i);
+            return true;
         }
 
         /// <summary>驼峰/下划线切词：FitCx → [Fit, Cx]，NCCScore → [NCC, Score]，a_b → [a, b]</summary>
