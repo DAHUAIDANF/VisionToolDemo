@@ -4,8 +4,43 @@ using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
 {
-    public class TemplateMatchTask : IVisionTask, IResultReporter, IStatefulTask
+    public class TemplateMatchTask : IVisionTask, IResultReporter, IStatefulTask, IStructuredResult
     {
+
+
+        /// <summary>
+        /// 结构化结果：分数/命中数/倍率/中心。
+        ///
+        /// 未命中时**也**给出最高分与倍率——现场排查最需要这两个数：
+        /// "分数 55% 差一点"和"分数 5% 完全是别的东西"是两种完全不同的问题，
+        /// 只显示一句"未命中"没法往下查。
+        ///
+        /// 用计算属性从算子现有字段现算，不另外维护列表：刷图时忘记 Clear 会残留上一张的结果。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(7);
+                if (double.IsNaN(BestScore))
+                {
+                    list.Add(R.Text("匹配分数", "—"));
+                    list.Add(R.Text("说明", LastSummary));
+                    return list;
+                }
+
+                var st = Found ? ResultState.Ok : ResultState.Ng;
+                list.Add(R.Num("匹配分数", BestScore * 100.0, "%", 1, st));
+                list.Add(R.Int("命中个数", DistinctCount, "个"));
+                if (BestScale > 0) list.Add(R.Int("模板倍率", BestScale, "%"));
+                list.Add(R.Num("中心X", BestCenter.X, "px", 1));
+                list.Add(R.Num("中心Y", BestCenter.Y, "px", 1));
+                if (BestBox.Width > 0) list.Add(R.Text("框尺寸", BestBox.Width + "x" + BestBox.Height));
+                list.Add(R.Int("搜索档数", ScalesTried, "档"));
+                return list;
+            }
+        }
+
         public string TaskName => "模板匹配";
 
         // UI层赋值：选择的模板图片
