@@ -32,8 +32,37 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Num("上升沿", EdgeRise, "px", 2, riseOk ? ResultState.Ok : ResultState.Ng));
                 list.Add(R.Num("下降沿", EdgeFall, "px", 2, fallOk ? ResultState.Ok : ResultState.Ng));
                 if (riseOk && fallOk)
-                    list.Add(R.Num("边缘距离", Math.Abs(EdgeFall - EdgeRise), "px", 2));
+                {
+                    // 尺寸判定：两条边缘的距离就是"实测尺寸"。原来这一项只报数不判定，
+                    // 所以尺寸超差的工件也永远绿 —— 上下限就是它的良品分数线。
+                    list.Add(R.Num("边缘距离", EdgeDistance, "px", 2, DimensionState));
+                    if (SizeMin > 0) list.Add(R.Int("尺寸下限", SizeMin, "px"));
+                    if (SizeMax > 0) list.Add(R.Int("尺寸上限", SizeMax, "px"));
+                }
                 return list;
+            }
+        }
+
+        /// <summary>两条边缘的实测距离（px）；任一未检出为 NaN</summary>
+        public double EdgeDistance =>
+            double.IsNaN(EdgeRise) || double.IsNaN(EdgeFall) ? double.NaN : Math.Abs(EdgeFall - EdgeRise);
+
+        /// <summary>本次采用的尺寸下限（px）；0=不判</summary>
+        public int SizeMin { get; private set; }
+
+        /// <summary>本次采用的尺寸上限（px）；0=不判</summary>
+        public int SizeMax { get; private set; }
+
+        /// <summary>尺寸判定：没设上下限时只报数（—），设了才判 OK/NG</summary>
+        private ResultState DimensionState
+        {
+            get
+            {
+                if (SizeMin <= 0 && SizeMax <= 0) return ResultState.Info;
+                double d = EdgeDistance;
+                if (double.IsNaN(d)) return ResultState.Ng;
+                bool ok = (SizeMin <= 0 || d >= SizeMin) && (SizeMax <= 0 || d <= SizeMax);
+                return ok ? ResultState.Ok : ResultState.Ng;
             }
         }
         public string TaskName => "直线卡尺";
@@ -110,15 +139,39 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 100,
                 DisplayFormat = "带宽:{0}",
                 ForceOdd = false
+            },
+            // —— 新增参数必须追加在**末尾**（参数按下标存进流水线 JSON，中间插入会错位）——
+            new TaskParamDesc
+            {
+                ParamName = "尺寸下限",
+                Min = 0,
+                Max = 5000,
+                DefaultValue = 0,
+                DisplayFormat = "≥{0}px",
+                Tip = "良品分数线：两条边缘的实测距离（px）小于该值判 NG。\n0 = 不判（只报数，保持旧流水线行为）。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "尺寸上限",
+                Min = 0,
+                Max = 5000,
+                DefaultValue = 0,
+                DisplayFormat = "≤{0}px",
+                Tip = "良品分数线：两条边缘的实测距离（px）大于该值判 NG。\n0 = 不判。"
             }
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)
         {
+            SizeMin = 0;
+            SizeMax = 0;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
             int edgeThresh = paramValues[0];
             int bandHalf = Math.Max(1, paramValues[1] / 2);
+            // 旧流水线只存了 2 个参数：越界读会抛，按"不判"兜底
+            SizeMin = paramValues != null && paramValues.Length > 2 ? Math.Max(0, paramValues[2]) : 0;
+            SizeMax = paramValues != null && paramValues.Length > 3 ? Math.Max(0, paramValues[3]) : 0;
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             LastSummary = "";
@@ -197,6 +250,16 @@ namespace VisionToolDemo.Vision.Tasks
                 string riseTxt = hasRise ? $"{bestRise - halfLength}px" : "—";
                 string fallTxt = hasFall ? $"{bestFall - halfLength}px" : "—";
                 LastSummary = $"直线卡尺: 上升沿 {riseTxt} 下降沿 {fallTxt}";
+                // 设了尺寸公差才在摘要里给结论（没设时保持旧摘要，避免现场对不上历史记录）
+                if (DimensionState != ResultState.Info)
+                {
+                    LastSummary += $" 尺寸 {EdgeDistance:F2}px"
+                        + (SizeMin > 0 ? $" ≥{SizeMin}" : "") + (SizeMax > 0 ? $" ≤{SizeMax}" : "")
+                        + (DimensionState == ResultState.Ok ? " OK" : " NG");
+                    if (DimensionState == ResultState.Ng)
+                        Cv2.PutText(dst, $"NG: 尺寸 {EdgeDistance:F2}px", new Point(8, Math.Max(18, dst.Rows - 12)),
+                            HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 255), 2);
+                }
             }
             else
             {

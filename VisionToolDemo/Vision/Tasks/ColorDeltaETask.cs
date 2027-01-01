@@ -21,17 +21,37 @@ namespace VisionToolDemo.Vision.Tasks
     public class ColorDeltaETask : IVisionTask, IResultReporter, IStructuredResult
     {
 
-        /// <summary>结构化结果：目标色匹配率（内部 0~1 换算为百分比）</summary>
+        /// <summary>
+        /// 结构化结果：目标色匹配率 + 下限判定。
+        ///
+        /// 注意 MatchFraction 本身就是**百分数**（Execute 里已经 ×100），这里不能再乘：
+        /// 早先多乘了一次，面板显示 5000%，与摘要里的 50.0% 对不上 —— 同一个数两个值，
+        /// 现场只会认为算法坏了。
+        /// </summary>
         public IReadOnlyList<ResultItem> LastResultItems
         {
             get
             {
-                var list = new List<ResultItem>(3);
-                list.Add(R.Num("匹配率", MatchFraction * 100.0, "%", 2, MatchFraction > 0 ? ResultState.Ok : ResultState.Ng));
+                var list = new List<ResultItem>(4);
+                list.Add(R.Num("匹配率", MatchFraction, "%", 2, MatchState));
+                if (MatchMinPct > 0) list.Add(R.Int("匹配率下限", MatchMinPct, "%"));
                 list.Add(R.Text("参考Lab", string.Format("({0},{1},{2})", LastReferenceLab.Item0, LastReferenceLab.Item1, LastReferenceLab.Item2)));
                 return list;
             }
         }
+
+        /// <summary>匹配率判定：设了下限按下限判，没设时沿用旧口径（>0 即 OK、0 即 NG）</summary>
+        private ResultState MatchState
+        {
+            get
+            {
+                bool ok = MatchMinPct > 0 ? MatchFraction >= MatchMinPct : MatchFraction > 0;
+                return ok ? ResultState.Ok : ResultState.Ng;
+            }
+        }
+
+        /// <summary>本次采用的匹配率下限（%）；0=不判</summary>
+        public int MatchMinPct { get; private set; }
 
         public string TaskName => "色差ΔE分割";
 
@@ -103,6 +123,20 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "denoise:{0}",
                 ForceOdd = true,
                 Group = "色差"
+            },
+            // —— 新增参数必须追加在**末尾**（参数按下标存进流水线 JSON，中间插入会错位）——
+            new TaskParamDesc
+            {
+                // 良品分数线：目标色在整幅图里的占比下限
+                ParamName = "匹配率下限%",
+                Min = 0,
+                Max = 100,
+                DefaultValue = 0,
+                DisplayFormat = "≥{0}%",
+                Group = "判定",
+                Tip = "良品分数线：参考色区域的像素占比低于该值判 NG（色偏/漏印/换料）。\n" +
+                      "0 = 不判（保持旧口径：占比 >0 即 OK）。\n" +
+                      "例：整图应有一块 15% 面积的目标色，填 10 表示少于 10% 就算不合格。"
             }
         };
 
@@ -110,6 +144,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             LastSummary = "";
             MatchFraction = 0;
+            MatchMinPct = 0;
             if (srcMat == null || srcMat.Empty())
             {
                 LastSummary = "色差分割: 输入为空";
@@ -122,6 +157,9 @@ namespace VisionToolDemo.Vision.Tasks
             double dEThresh = paramValues[3] / 10.0;
             int outMode = paramValues[4];
             int denoise = paramValues[5];
+            // 旧流水线只存了 6 个参数：越界读会抛，按"不判"兜底
+            if (paramValues != null && paramValues.Length > 6)
+                MatchMinPct = Math.Clamp(paramValues[6], 0, 100);
 
             // 统一转 3 通道 BGR（灰度图也能用：三通道相同，等于按亮度差分割）
             using Mat bgr = VisionHelper.ToBgrCopy(srcMat);
@@ -206,8 +244,13 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Rectangle(dst, refRect, Scalar.White, 2);
             }
 
-            LastSummary = string.Format("色差ΔE分割: 参考 Lab({0},{1},{2})  ΔE≤{3:F1}  匹配 {4:F1}%",
-                rl, ra, rb, dEThresh, MatchFraction);
+            LastSummary = MatchMinPct > 0
+                ? string.Format("色差ΔE分割: 参考 Lab({0},{1},{2})  ΔE≤{3:F1}  匹配 {4:F1}% {5}{6}% {7}",
+                    rl, ra, rb, dEThresh, MatchFraction,
+                    MatchFraction >= MatchMinPct ? "≥" : "<", MatchMinPct,
+                    MatchState == ResultState.Ok ? "OK" : "NG")
+                : string.Format("色差ΔE分割: 参考 Lab({0},{1},{2})  ΔE≤{3:F1}  匹配 {4:F1}%",
+                    rl, ra, rb, dEThresh, MatchFraction);
             return dst;
         }
 
