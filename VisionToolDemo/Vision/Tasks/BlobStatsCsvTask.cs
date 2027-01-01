@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -228,7 +228,7 @@ namespace VisionToolDemo.Vision.Tasks
                       .Append(fill.ToString("F4", CultureInfo.InvariantCulture))
                       .AppendLine();
                 }
-                File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+                SafeFile.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
                 LastCsvPath = path;
                 return path;
             }

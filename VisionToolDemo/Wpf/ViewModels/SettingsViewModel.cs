@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -53,6 +53,8 @@ namespace VisionToolDemo.Wpf.ViewModels
         public ICommand ClipboardCommand { get; }
 
         /// <summary>打开截图目录</summary>
+        public ICommand OpenLogDirCommand { get; }
+
         public ICommand OpenShotDirCommand { get; }
 
         /// <summary>打开运行记录目录</summary>
@@ -71,6 +73,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             InfoText = CoordinateSpace.Describe();
             DirInfoText = "截图目录：" + AutomationContext.SaveImageDir
                 + "\n运行记录目录：" + RunRecorder.RootDir
+                + "\n日志目录：" + Vision.AppLog.Dir
                 + "\n算子：" + VisionTaskRegistry.GetVisionToolNames().Count() + " 个视觉算子 + 自动化节点"
                 + "\n程序目录：" + AppContext.BaseDirectory;
             CurrentTheme = ThemeManager.Current;
@@ -106,6 +109,7 @@ namespace VisionToolDemo.Wpf.ViewModels
                 catch { /* 剪贴板被占用等异常忽略 */ }
             });
 
+            OpenLogDirCommand = new RelayCommand(() => Open(Vision.AppLog.Dir));
             OpenShotDirCommand = new RelayCommand(() => Open(AutomationContext.SaveImageDir));
             OpenRecDirCommand = new RelayCommand(() => Open(RunRecorder.RootDir));
         }

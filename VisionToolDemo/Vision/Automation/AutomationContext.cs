@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace VisionToolDemo.Vision.Automation
 {
@@ -210,8 +210,21 @@ namespace VisionToolDemo.Vision.Automation
         }
 
         /// <summary>一轮自动化开始前调用：清空检测结果、动作计数与日志</summary>
+        /// <summary>
+        /// 操作员请求停止（界面上点「停止」时置位）。
+        ///
+        /// 为什么需要：真实执行时会动鼠标键盘，节点图里的循环一旦写错就是"停不下来的手"。
+        /// 原来只能靠"把鼠标甩到屏幕角落"这种应急手段；这里给一个正规出口：
+        /// 执行器在每个节点之间检查该标记，当前节点做完就退出本轮。
+        /// </summary>
+        public static volatile bool StopRequested;
+
+        /// <summary>请求停止（幂等；下一轮 BeginRound 自动清除）</summary>
+        public static void RequestStop() => StopRequested = true;
+
         public static void BeginRound()
         {
+            StopRequested = false;
             DetectionStore.Clear();
             Input.Log.Clear();
             AutomationContext_ResetCount();

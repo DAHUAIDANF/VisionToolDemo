@@ -1370,6 +1370,8 @@ namespace VisionToolDemo.Wpf.Views
                 catch (Exception ex)
                 {
                     step.Summary = "失败：" + ex.Message;
+                    VisionToolDemo.Vision.AppLog.Warn(string.Format(
+                        "视觉链第 {0} 步（{1}）执行失败：{2}", i + 1, step.OpName, ex.Message), ex);
                     RefreshChain();
                     Warn(string.Format("第 {0} 步（{1}）执行失败：\n{2}", i + 1, step.OpName, ex.Message));
                     RenderView();
@@ -2867,7 +2869,7 @@ namespace VisionToolDemo.Wpf.Views
             if (dlg.ShowDialog() != true) return;
             try
             {
-                System.IO.File.WriteAllText(dlg.FileName, OperatorChain.ToJson(BuildChainData()));
+                VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName, OperatorChain.ToJson(BuildChainData()), new System.Text.UTF8Encoding(false));
                 SetStatus("算子链已导出：" + dlg.FileName +
                           "（可在「批量处理…」里选它，也可交给无人值守跑同名图）");
             }

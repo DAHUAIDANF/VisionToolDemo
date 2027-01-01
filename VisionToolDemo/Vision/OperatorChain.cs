@@ -83,6 +83,8 @@ namespace VisionToolDemo.Vision
         /// 依次执行整条链。input 的像素不会被修改（每步算子都会返回新图）。
         /// 返回**最后成功那一步**的输出（调用方负责释放）；全部失败或链为空时返回 null。
         /// error 非空表示中途出错（此时 results 里会带上出错那一步的信息）。
+        /// 注意：results 里**只有最后一步**保留输出图（Output），中间步骤的图在执行时已释放（Output = null），
+        /// 这样批量长跑不会把非托管内存堆到爆；需要中间图请用视觉页逐步查看。
         /// </summary>
         public static Mat Run(IList<ChainStepData> steps, Mat input,
             out List<ChainStepResult> results, out string error)
@@ -155,6 +157,19 @@ namespace VisionToolDemo.Vision
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = (task as IResultReporter)?.LastSummary ?? "";
                         row.Output = output;
+
+                        // 中间结果就地释放：批量跑几百上千张时，每一步都留一张全尺寸大图，
+                        // OpenCvSharp 的像素内存是非托管的，托管 GC 收不到，只能等终结器兜底；
+                        // 表现为“跑越多越慢、RAM 一路涨”，几千张 5MP 图能吃掉数十 GB。
+                        // 这里只保留最后一步（作为返回值），并清空上一步的 Output 字段，避免悬垂引用。
+                        // 注意：个别算子对"无操作"分支会把输入原样返回（视觉页里也有同样的防护）。
+                        // 这种情况下 output 与 current 是同一个对象，释放 current 就等于释放了结果，
+                        // 下一步会拿到已释放的 Mat——必须先判引用相等再决定释放谁。
+                        if (!ReferenceEquals(current, input) && !ReferenceEquals(output, current))
+                        {
+                            current.Dispose();
+                            if (results.Count >= 2) results[results.Count - 2].Output = null;
+                        }
                         current = output;
                         last = output;
                     }
@@ -173,6 +188,43 @@ namespace VisionToolDemo.Vision
                 // 模板只是"注入用"的临时对象，执行完就该释放（各算子不会接管它的所有权）
                 foreach (var t in temps) t?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// 执行前校验整条链（批量开跑前先查一遍）。
+        ///
+        /// 为什么要有：现场一条链跑几千张，若第 7 步缺模板或算子名拼错，
+        /// 原来的行为是"每张图都失败一次"，白跑几小时才知道；这里一次查完，
+        /// 直接把问题挡在开跑之前，错误信息也指向具体哪一步。
+        /// 返回 null 表示通过，否则为可读的错误文本。
+        /// </summary>
+        public static string Validate(IList<ChainStepData> steps)
+        {
+            if (steps == null || steps.Count == 0) return "算子链是空的";
+
+            for (int i = 0; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                if (step == null || string.IsNullOrWhiteSpace(step.OpName))
+                    return string.Format("第 {0} 步没有指定算子", i + 1);
+
+                var task = VisionTaskRegistry.GetTask(step.OpName);
+                if (task == null)
+                    return string.Format("第 {0} 步的算子不存在：{1}", i + 1, step.OpName);
+
+                if (Automation.AutomationSupport.NeedsTemplate(task)
+                    && Automation.AutomationSupport.TemplateRequired(task))
+                {
+                    if (string.IsNullOrWhiteSpace(step.TemplatePngBase64))
+                        return string.Format("第 {0} 步（{1}）需要模板图，但算子链里没有", i + 1, step.OpName);
+
+                    // 模板可能因为链文件被手工编辑/传输截断而损坏，解码一次即可确认
+                    using Mat tpl = DecodeTemplate(step.TemplatePngBase64);
+                    if (tpl == null || tpl.Empty())
+                        return string.Format("第 {0} 步（{1}）的模板图已损坏或为空，请重新设模板", i + 1, step.OpName);
+                }
+            }
+            return null;
         }
 
         /// <summary>按"图像文件的扩展名"判断能不能处理（批量与拖放共用一份清单）</summary>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows;
@@ -161,7 +161,7 @@ namespace VisionToolDemo.Wpf
             {
                 string path = ConfigPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, Themes[Current].Name);
+                VisionToolDemo.Vision.SafeFile.WriteAllText(path, Themes[Current].Name);
             }
             catch { }
         }

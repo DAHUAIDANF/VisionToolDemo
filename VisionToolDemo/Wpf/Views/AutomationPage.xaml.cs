@@ -131,7 +131,13 @@ namespace VisionToolDemo.Wpf.Views
 
             Btn("运行", () => RunGraph(false), true);
             Btn("干跑", () => RunGraph(true));
-            Btn("停止", () => SetStatus("停止：本版运行是同步的，真实执行中把鼠标甩到屏幕角落可立即中止"));
+            Btn("停止", () =>
+            {
+                // 运行是同步的，但真实执行里的等待/动作会泵消息，所以点得到这个按钮；
+                // 置位后执行器在下一个节点之间退出（当前动作不会做一半）
+                VisionToolDemo.Vision.Automation.AutomationContext.RequestStop();
+                SetStatus("已请求停止：当前节点做完即中止（真实执行中也可把鼠标甩到屏幕角落立即中止）");
+            });
             var sep = new Border { Width = 1, Margin = new Thickness(0, 4, 8, 4) };
             sep.SetResourceReference(Border.BackgroundProperty, "Line");
             items.Add(sep);
@@ -322,7 +328,7 @@ namespace VisionToolDemo.Wpf.Views
                 Directory.CreateDirectory(dir);
                 string file = System.IO.Path.Combine(dir,
                     "自动备份_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
-                File.WriteAllText(file, AutomationGraphIO.Export(_graph), new System.Text.UTF8Encoding(false));
+                VisionToolDemo.Vision.SafeFile.WriteAllText(file, AutomationGraphIO.Export(_graph), new System.Text.UTF8Encoding(false));
                 // 只保留最近 20 份，避免无限累积
                 var old = Directory.GetFiles(dir, "自动备份_*.json")
                     .OrderByDescending(f => f).Skip(20).ToArray();
@@ -1637,7 +1643,7 @@ namespace VisionToolDemo.Wpf.Views
                 FileName = "工作流.autograph.json",
             };
             if (dlg.ShowDialog() != true) return;
-            System.IO.File.WriteAllText(dlg.FileName, ExportJson());
+            VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName, ExportJson(), new System.Text.UTF8Encoding(false));
             SetStatus("已保存：" + dlg.FileName);
         }
 

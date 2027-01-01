@@ -782,6 +782,14 @@ namespace VisionToolDemo.Vision.Automation
             {
                 while (cur >= 0)
                 {
+                    // 操作员点「停止」：在节点之间退出，避免循环图停不下来
+                    if (AutomationContext.StopRequested)
+                    {
+                        result.Error = "操作员请求停止，已在本节点结束后中止";
+                        Emit("!! " + result.Error);
+                        break;
+                    }
+
                     if (++steps > maxSteps)
                     {
                         result.Error = string.Format(

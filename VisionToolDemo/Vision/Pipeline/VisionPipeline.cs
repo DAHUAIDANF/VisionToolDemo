@@ -262,7 +262,8 @@ namespace VisionToolDemo.Vision.Pipeline
                 });
             }
             string json = JsonConvert.SerializeObject(modelList, Formatting.Indented);
-            File.WriteAllText(filePath, json);
+            // 原子写：掉电不会留下半截文件（工序参数是现场调试的成果，损坏代价高）
+            SafeFile.WriteAllText(filePath, json);
         }
 
         /// <summary>

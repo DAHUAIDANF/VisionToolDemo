@@ -1,4 +1,4 @@
-<UserControl x:Class="VisionToolDemo.Wpf.Views.SettingsPage"
+﻿<UserControl x:Class="VisionToolDemo.Wpf.Views.SettingsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="{DynamicResource Bg}">
@@ -46,6 +46,8 @@
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="BtnShotDir" Content="打开截图目录" Style="{StaticResource FlatButton}" Command="{Binding OpenShotDirCommand}" />
                 <Button x:Name="BtnRecDir" Content="打开运行记录目录" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Command="{Binding OpenRecDirCommand}" />
+                <Button x:Name="BtnLogDir" Content="打开日志目录" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Command="{Binding OpenLogDirCommand}"
+                        ToolTip="程序运行日志（异常、批量失败、相机重连等）按天存放，现场排障先看这里" />
             </StackPanel>
             <TextBlock x:Name="DirInfo" Style="{StaticResource FaintText}" Margin="0,10,0,0" Text="{Binding DirInfoText}" />
         </StackPanel>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 using VideoCapture = OpenCvSharp.VideoCapture;
@@ -168,6 +168,10 @@ namespace VisionToolDemo.Vision.External
         private VideoCapture _cap;
         private readonly object _lock = new();
 
+        /// <summary>连续取帧失败计数：到阈值就自动重开（产线相机被拔插/进休眠后无人去点"连接"）</summary>
+        private int _failStreak;
+        private const int MaxFailBeforeReopen = 3;
+
         public string Name => "USB相机";
         public string Status { get; private set; } = "未连接";
         public bool IsOpen => _cap != null && !_cap.IsDisposed && _cap.IsOpened();
@@ -221,8 +225,22 @@ namespace VisionToolDemo.Vision.External
                     if (!_cap.Read(frame) || frame.Empty())
                     {
                         Status = "取帧失败（相机可能被拔出或休眠）";
+                        _failStreak++;
+
+                        // 自动重连：无人值守时相机休眠/接触不良会让整条线一直取不到图，
+                        // 现场又没人去点"连接"。连续失败 3 次就重开一次设备（Open 内部幂等）。
+                        if (_failStreak >= MaxFailBeforeReopen)
+                        {
+                            _failStreak = 0;
+                            string reopen = Open();
+                            Status = reopen == null
+                                ? "取帧连续失败，已自动重连相机"
+                                : "取帧连续失败，自动重连仍未成功：" + reopen;
+                            AppLog.Warn("USB 相机：" + Status);
+                        }
                         return null;
                     }
+                    _failStreak = 0;
                     Status = string.Format("取帧 {0}x{1}", frame.Cols, frame.Rows);
                     return frame.Clone();   // 独立拷贝：调用方负责释放
                 }

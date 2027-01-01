@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -71,7 +71,7 @@ namespace VisionToolDemo.Vision.Automation
                 string dir = CurrentDir ?? Begin();
 
                 // 本轮运行时的图快照：改坏了图也能从任一历史轮次找回
-                File.WriteAllText(Path.Combine(dir, "graph.json"),
+                SafeFile.WriteAllText(Path.Combine(dir, "graph.json"),
                     AutomationGraphIO.Export(graph), new UTF8Encoding(false));
 
                 var nodeRows = new List<object>();
@@ -108,7 +108,7 @@ namespace VisionToolDemo.Vision.Automation
                     nodes = nodeRows,
                     log = log == null ? Array.Empty<string>() : log.ToArray(),
                 };
-                File.WriteAllText(Path.Combine(dir, "trace.json"),
+                SafeFile.WriteAllText(Path.Combine(dir, "trace.json"),
                     JsonConvert.SerializeObject(trace, Formatting.Indented));
 
                 var ev = new
@@ -127,7 +127,7 @@ namespace VisionToolDemo.Vision.Automation
                     rules = AutomationContext.RuleResults
                         .Select(r => new { name = r.Name, ok = r.Ok, reason = r.Reason }).ToArray(),
                 };
-                File.WriteAllText(Path.Combine(dir, "event.json"),
+                SafeFile.WriteAllText(Path.Combine(dir, "event.json"),
                     JsonConvert.SerializeObject(ev, Formatting.Indented));
 
                 var final = result.FinalImage;
@@ -205,7 +205,7 @@ namespace VisionToolDemo.Vision.Automation
                     Csv(o?.Stdout ?? ""),
                     Csv(o?.BoolResult ?? "")));
             }
-            File.WriteAllText(Path.Combine(dir, "result.csv"), sb.ToString(), new UTF8Encoding(false));
+            SafeFile.WriteAllText(Path.Combine(dir, "result.csv"), sb.ToString(), new UTF8Encoding(false));
         }
 
         /// <summary>自包含可读报告（report.html）：浏览器直接打开，图片用相对路径引用本轮 captures\ 与 final.png</summary>
@@ -273,7 +273,7 @@ namespace VisionToolDemo.Vision.Automation
                     + "</td><td>" + saved + "</td><td>" + img + "</td></tr>");
             }
             sb.Append("</table></body></html>");
-            File.WriteAllText(Path.Combine(dir, "report.html"), sb.ToString(), new UTF8Encoding(false));
+            SafeFile.WriteAllText(Path.Combine(dir, "report.html"), sb.ToString(), new UTF8Encoding(false));
         }
 
         private static string SanitizeFile(string s)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -42,6 +42,16 @@ namespace VisionToolDemo
                 return;
             }
 
+            // 生产日志：现场排障的第一手证据（%LOCALAPPDATA%\VisionToolDemo\logs）
+            VisionToolDemo.Vision.AppLog.Initialize();
+            VisionToolDemo.Vision.AppLog.Info("界面启动：v" + typeof(Program).Assembly.GetName().Version
+                + "，进程 " + Environment.ProcessId);
+
+            // 存储自动回收（后台线程）：运行记录/截图只增不减会把产线机器的盘塞满
+            VisionToolDemo.Vision.StorageCleanup.CleanupAtStartup(
+                VisionToolDemo.Vision.Automation.RunRecorder.RootDir,
+                VisionToolDemo.Vision.Automation.AutomationContext.SaveImageDir);
+
             var app = new System.Windows.Application
             {
                 ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose,
@@ -62,6 +72,8 @@ namespace VisionToolDemo
             //    这里拦截后弹窗说明原因并保持程序继续运行，至少用户能看见是哪一步出的问题。
             app.DispatcherUnhandledException += (_, e) =>
             {
+                // 先落盘再弹窗：弹窗可能被操作员直接关掉，日志才是事后能查的东西
+                VisionToolDemo.Vision.AppLog.Error("界面线程未处理异常", e.Exception);
                 System.Windows.MessageBox.Show(
                     "程序遇到未处理异常（已阻止退出，可继续操作）：\n" + e.Exception.Message
                     + "\n\n--- 堆栈 ---\n" + e.Exception.StackTrace,
@@ -71,7 +83,17 @@ namespace VisionToolDemo
             };
             // 后台 Task 未观察异常在 .NET 里默认不终止进程，但也可能被 GC 时抛成
             // UnobservedTaskException；吞掉避免任何后台路径把进程带崩。
-            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                VisionToolDemo.Vision.AppLog.Error("后台任务未观察异常", e.Exception);
+                e.SetObserved();
+            };
+
+            // 非 UI 线程（相机线程、批量线程、自动化执行线程）抛出的未捕获异常在 .NET 里
+            // 会直接终止进程，WPF 的 DispatcherUnhandledException 拦不到——这里补上落盘，
+            // 否则现场只会看到"程序突然没了"，连是哪个线程崩的都查不到。
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                VisionToolDemo.Vision.AppLog.Error("进程级未处理异常（即将终止）", e.ExceptionObject as Exception);
 
             app.Run(new VisionToolDemo.Wpf.MainWindow());
         }
@@ -102,6 +124,10 @@ namespace VisionToolDemo
             Console.WriteLine("轮数：" + repeat);
             Console.WriteLine(CoordinateSpace.Describe());
             Console.WriteLine();
+
+            VisionToolDemo.Vision.AppLog.Initialize();
+            VisionToolDemo.Vision.AppLog.Info("无界面运行：" + graphPath + "，模式 " + (real ? "真实执行" : "干跑")
+                + "，轮数 " + repeat);
 
             AutomationContext.DryRun = !real;
 
@@ -142,7 +168,11 @@ namespace VisionToolDemo
                     verdict.Length == 0 ? "(未判定)" : verdict,
                     Path.GetFileName(dir)));
 
-                if (!string.IsNullOrEmpty(result.Error)) Console.WriteLine("  中止原因：" + result.Error);
+                if (!string.IsNullOrEmpty(result.Error))
+                {
+                    Console.WriteLine("  中止原因：" + result.Error);
+                    VisionToolDemo.Vision.AppLog.Warn(string.Format("无界面运行失败（第 {0} 轮）：{1}", round, result.Error));
+                }
                 foreach (var rr in AutomationContext.RuleResults)
                     if (!rr.Ok) Console.WriteLine("  NG 规则：" + rr.ToString());
 

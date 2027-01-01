@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
@@ -204,6 +204,7 @@ namespace VisionToolDemo.Wpf.Views
                     string err = cam.Open();
                     if (err != null)
                     {
+                        VisionToolDemo.Vision.AppLog.Warn("采集页：相机连接失败 —— " + err);
                         cam.Dispose();
                         Dispatcher.Invoke(() => { CamStatus.Text = err; BtnCamConnect.IsEnabled = true; });
                         return;

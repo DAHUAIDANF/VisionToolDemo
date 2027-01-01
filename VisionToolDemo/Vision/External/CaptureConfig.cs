@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Newtonsoft.Json;
 
@@ -85,12 +85,13 @@ namespace VisionToolDemo.Vision.External
             try
             {
                 string path = ConfigPath();
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+                // 原子写：工控机常直接断电，写一半的 JSON 会让下次启动整份通信配置读不出来
+                SafeFile.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
                 return null;
             }
             catch (Exception ex)
             {
+                AppLog.Error("保存采集配置失败", ex);
                 return "保存配置失败：" + ex.Message;
             }
         }
