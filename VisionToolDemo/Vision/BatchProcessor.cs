@@ -66,11 +66,13 @@ namespace VisionToolDemo.Vision
             if (!Directory.Exists(inputDir))
             {
                 report = "输入文件夹不存在：" + inputDir;
+                AppLog.Warn("批量处理未开始：" + report);
                 return rows;
             }
             if (chain == null || chain.Count == 0)
             {
                 report = "算子链是空的：先在视觉页搭好链并导出，或在这里选一个算子链文件";
+                AppLog.Warn("批量处理未开始：" + report);
                 return rows;
             }
 
@@ -81,6 +83,7 @@ namespace VisionToolDemo.Vision
             catch (Exception ex)
             {
                 report = "建不了输出目录：" + ex.Message;
+                AppLog.Warn("批量处理未开始：" + report, ex);
                 return rows;
             }
 
@@ -92,6 +95,7 @@ namespace VisionToolDemo.Vision
             if (files.Count == 0)
             {
                 report = "该文件夹里没有可处理的图片（支持 jpg/jpeg/png/bmp/tif/tiff/webp/raw 与相机 RAW）";
+                AppLog.Warn("批量处理未开始：" + report);
                 return rows;
             }
 
@@ -174,9 +178,39 @@ namespace VisionToolDemo.Vision
             try
             {
                 reportPath = Path.Combine(inputDir, ReportFileName);
-                File.WriteAllText(reportPath, report, Encoding.UTF8);
+                // 原子写：夜班跑几千张，报告写一半就断电等于整批白跑（失败清单也跟着废）
+                SafeFile.WriteAllText(reportPath, report, Encoding.UTF8);
             }
-            catch { reportPath = ""; }
+            catch (Exception ex)
+            {
+                reportPath = "";
+                AppLog.Warn("批量报告写盘失败（结果仍在界面上，可另行导出）", ex);
+            }
+
+            // 一次批量可能几千张：只落一条汇总，逐张明细在报告与失败清单里（逐张写会把日志刷爆）
+            int failedCount = 0, ngCount = 0;
+            string firstFails = "";
+            foreach (var r in rows)
+            {
+                if (!string.IsNullOrEmpty(r.Error))
+                {
+                    failedCount++;
+                    if (failedCount <= 3)
+                        firstFails += (firstFails.Length > 0 ? "；" : "") + r.File + " → " + r.Error;
+                }
+                if (r.Verdict == "NG") ngCount++;
+            }
+            string summary = string.Format(
+                "批量处理结束：{0} 张，失败 {1}，NG {2}，共 {3} ms，输出 {4}{5}",
+                rows.Count, failedCount, ngCount, swAll.ElapsedMilliseconds, outRoot,
+                cancel.IsCancellationRequested ? "（已中止，剩余未处理）" : "");
+            if (failedCount == 0)
+                AppLog.Info(summary);
+            else if (failedCount == rows.Count)
+                // 全军覆没基本是环境/配置错（图读不出来、模型没加载），按 ERROR 记，别再当"个别坏图"
+                AppLog.Error(summary + "；失败示例：" + firstFails);
+            else
+                AppLog.Warn(summary + "；失败示例：" + firstFails);
             return rows;
         }
 
@@ -363,10 +397,18 @@ namespace VisionToolDemo.Vision
             try
             {
                 string path = Path.Combine(dir, XlsxFileName);
-                XlsxWriter.Write(path, BuildWorkbook(rows));
+                // 先写临时文件再替换：第三方写入器直接写目标文件，断电会留一个打不开的 xlsx
+                string tmp = path + ".tmp";
+                XlsxWriter.Write(tmp, BuildWorkbook(rows));
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
                 return path;
             }
-            catch { return ""; }
+            catch (Exception ex)
+            {
+                AppLog.Warn("批量 xlsx 报表写盘失败（txt/csv 报告不受影响）", ex);
+                return "";
+            }
         }
 
         /// <summary>
@@ -463,10 +505,15 @@ namespace VisionToolDemo.Vision
             try
             {
                 string path = Path.Combine(dir, CsvFileName);
-                File.WriteAllText(path, BuildCsv(rows), new UTF8Encoding(true));
+                // BOM 必须保留（Excel 双击打开中文不乱码），原子写不影响编码
+                SafeFile.WriteAllText(path, BuildCsv(rows), new UTF8Encoding(true));
                 return path;
             }
-            catch { return ""; }
+            catch (Exception ex)
+            {
+                AppLog.Warn("批量 CSV 报表写盘失败（txt 报告不受影响）", ex);
+                return "";
+            }
         }
 
         /// <summary>CSV 字段转义：含逗号/引号/换行的必须整体加引号，引号自身要成对</summary>

@@ -255,7 +255,7 @@ namespace VisionToolDemo.Wpf
                 // 下次启动就"主题莫名其妙回到默认"。
                 VisionToolDemo.Vision.SafeFile.WriteAllText(path, Themes[Current].Name);
             }
-            catch { }
+            catch (Exception ex) { Log("保存主题失败: " + ex.Message); }
         }
 
         /// <summary>配置文件路径：%APPDATA%\VisionToolDemo\theme.json</summary>

@@ -83,6 +83,7 @@ namespace VisionToolDemo.Vision.Train
             }
             catch (Exception ex)
             {
+                AppLog.Warn("保存训练配置失败", ex);
                 return "保存训练配置失败：" + ex.Message;
             }
         }

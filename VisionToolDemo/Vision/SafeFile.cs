@@ -33,8 +33,15 @@ namespace VisionToolDemo.Vision
             // 注意：这里先编码成字节再写。若用 StreamWriter 包住同一个流，
             // 它的 Dispose 会把底层 FileStream 一起关掉，之后的 Flush(true) 必抛
             // ObjectDisposedException —— 那样每次保存配置都会失败（已由验证程序复现）。
-            byte[] data = encoding.GetBytes(content ?? "");
-            WriteAtomically(path, stream => stream.Write(data, 0, data.Length));
+            // BOM 要手动补：GetBytes() **不会**带前导 BOM，只有 GetPreamble() 才有。
+            // 批量 CSV 传的就是 UTF8Encoding(true)，漏了 BOM 用 Excel 双击打开中文全乱码。
+            byte[] preamble = encoding.GetPreamble();
+            byte[] body = encoding.GetBytes(content ?? "");
+            WriteAtomically(path, stream =>
+            {
+                if (preamble != null && preamble.Length > 0) stream.Write(preamble, 0, preamble.Length);
+                stream.Write(body, 0, body.Length);
+            });
         }
 
         public static void WriteAllBytes(string path, byte[] data)

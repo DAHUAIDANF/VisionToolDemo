@@ -1399,6 +1399,7 @@ namespace VisionToolDemo.Wpf.Views
             if (outcome.ErrorMessage != null && outcome.NgStep < 0)
             {
                 // 后台线程整体崩了（不是某一步的业务失败）
+                VisionToolDemo.Vision.AppLog.Error("整链运行异常：" + outcome.ErrorMessage);
                 RefreshChain();
                 RenderView();
                 ResultStats.Text = "NG · 运行异常";
@@ -1412,6 +1413,10 @@ namespace VisionToolDemo.Wpf.Views
                 _ngStep = outcome.NgStep;
                 // NG 也要计入班次：良率就是靠"每张图都记一条"算出来的
                 RecordShift(false, totalWatch.ElapsedMilliseconds);
+                // 整链某步失败必须落日志：现场问"这张图为什么 NG"时，日志里要有算子名与原因
+                VisionToolDemo.Vision.AppLog.Warn(string.Format(
+                    "整链第 {0}/{1} 步失败（{2}）：{3}",
+                    outcome.NgStep + 1, _chain.Count, outcome.ErrorStep, outcome.ErrorMessage));
                 // 失败必须落到结果面板：否则界面永久停在“运行中…”，看不出这一轮已 NG
                 ResultStats.Text = string.Format("NG · 第 {0} 步失败（{1}）", outcome.NgStep + 1, outcome.ErrorStep);
                 if (TryFindResource("Warn") is System.Windows.Media.Brush warnBrush) ResultStats.Foreground = warnBrush;
@@ -1434,6 +1439,7 @@ namespace VisionToolDemo.Wpf.Views
                 foreach (var s in _chain) if (s.Output != null) done++;
                 ResultStats.Text = string.Format("已中止 · 完成 {0}/{1} 步", done, _chain.Count);
                 if (TryFindResource("Warn") is System.Windows.Media.Brush abortBrush) ResultStats.Foreground = abortBrush;
+                VisionToolDemo.Vision.AppLog.Info(string.Format("整链被中止：完成 {0}/{1} 步", done, _chain.Count));
                 SetStatus(string.Format("已中止：已完成 {0}/{1} 步，结果图保留在界面上（重跑点「运行整条链」）", done, _chain.Count));
                 return;
             }
@@ -3241,6 +3247,8 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>批量处理：用当前链（或选一个算子链文件）跑整个文件夹</summary>
         private void OpenBatchWindow()
         {
+            // 批量是一次跑几千张、还往输入目录写报告的操作：归到工程师能力里
+            if (!NeedEngineer("批量处理")) return;
             var win = new BatchWindow(BuildChainData(), _rawParams) { Owner = Window.GetWindow(this) };
             win.ShowDialog();
         }

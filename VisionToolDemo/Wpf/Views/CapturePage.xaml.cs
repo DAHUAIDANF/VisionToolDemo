@@ -282,8 +282,24 @@ namespace VisionToolDemo.Wpf.Views
 
         private void CamTypeBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateRows();
 
+        /// <summary>
+        /// 能力闸门：连接/断开设备、写设备、改通信配置属工程师操作。
+        /// 操作员能看画面、取一帧、只读点位（这些不改产线状态），碰不到设备与配置。
+        /// </summary>
+        private bool NeedEngineer(string what, TextBlock statusBox = null)
+        {
+            if (VisionToolDemo.Vision.Production.AccessControl.IsEngineer) return true;
+            VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", what);
+            if (statusBox != null) statusBox.Text = "操作员角色不允许" + what;
+            MessageBox.Show(
+                "当前是「操作员」角色：" + what + " 需要工程师权限。\n到「设置」页 → 操作权限，输入口令切换成工程师。",
+                "权限不足", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
         private void BtnCamConnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("连接相机", CamStatus)) return;
             var cfg = Collect();
             cfg.ApplyToHub();
             CamStatus.Text = "正在连接相机…";
@@ -337,6 +353,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnCamDisconnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("断开相机", CamStatus)) return;
             CamStatus.Text = "正在断开…";
             BtnCamConnect.IsEnabled = false;
             Task.Run(() =>
@@ -387,6 +404,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnPlcConnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("连接 PLC/工控", PlcStatus)) return;
             var cfg = Collect();
             cfg.ApplyToHub();
             PlcStatus.Text = "正在连接 PLC…";
@@ -434,6 +452,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnPlcDisconnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("断开 PLC/工控", PlcStatus)) return;
             PlcStatus.Text = "正在断开…";
             BtnPlcConnect.IsEnabled = false;
             Task.Run(() =>
@@ -531,6 +550,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnPlcWrite_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("写 PLC 点位", PlcTestResult)) return;
             var cfg = Collect();
             cfg.ApplyToHub();
             var client = CurrentPlc();
@@ -624,6 +644,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnGenConnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("连接 TCP/UDP/串口", GenStatus)) return;
             var cfg = Collect();
             cfg.ApplyToHub();
             int gt = GenTypeBox.SelectedIndex;
@@ -675,6 +696,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnGenDisconnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("断开 TCP/UDP/串口", GenStatus)) return;
             GenStatus.Text = "正在断开…";
             BtnGenConnect.IsEnabled = false;
             Task.Run(() =>
@@ -696,6 +718,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnGenSend_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("向下位机发送指令", GenStatus)) return;
             byte[] payload = ParsePayload(GenSendBox.Text, GenHexBox.IsChecked == true);
             if (payload == null)
             {
@@ -794,6 +817,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnMqttConnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("连接 MQTT", MqttStatus)) return;
             var cfg = Collect();
             cfg.ApplyToHub();
             MqttStatus.Text = "正在连接 MQTT…";
@@ -831,6 +855,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnMqttDisconnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("断开 MQTT", MqttStatus)) return;
             MqttStatus.Text = "正在断开…";
             BtnMqttConnect.IsEnabled = false;
             Task.Run(() =>
@@ -852,6 +877,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnMqttPublish_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("MQTT 发布消息", MqttTestResult)) return;
             string topic = MqttPubTopicBox.Text.Trim();
             string payload = MqttPubPayloadBox.Text ?? "";
             int qos = Math.Clamp(MqttQosBox.SelectedIndex, 0, 1);
@@ -882,6 +908,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnOpcConnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("连接 OPC UA", OpcStatus)) return;
             var cfg = Collect();
             cfg.ApplyToHub();
             OpcStatus.Text = "正在连接 OPC UA…";
@@ -919,6 +946,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnOpcDisconnect_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("断开 OPC UA", OpcStatus)) return;
             OpcStatus.Text = "正在断开…";
             BtnOpcConnect.IsEnabled = false;
             Task.Run(() =>
@@ -953,6 +981,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnOpcWrite_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("写 OPC UA 节点", OpcTestResult)) return;
             string node = OpcNodeBox.Text.Trim();
             string val = OpcWriteValBox.Text ?? "";
             OpcTestResult.Text = "正在写入…";
@@ -975,6 +1004,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnSaveCfg_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("保存通信配置", CfgStatus)) return;
             var cfg = Collect();
             string err = cfg.Save();
             CfgStatus.Text = err ?? "已保存到 %APPDATA%\\VisionToolDemo\\capture.json";
@@ -983,6 +1013,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnLoadCfg_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("恢复默认通信配置", CfgStatus)) return;
             LoadConfig(new CaptureConfig());
             CfgStatus.Text = "已恢复默认（未保存，点「保存配置」生效）";
         }

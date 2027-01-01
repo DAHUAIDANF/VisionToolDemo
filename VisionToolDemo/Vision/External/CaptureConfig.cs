@@ -108,6 +108,7 @@ namespace VisionToolDemo.Vision.External
             }
             catch (Exception ex)
             {
+                VisionToolDemo.Vision.AppLog.Warn("保存采集/通信配置失败", ex);
                 return "保存配置失败：" + ex.Message;
             }
         }

@@ -473,13 +473,7 @@ namespace VisionToolDemo.Wpf.Views
         {
             if (_training) return;
             // 训练会覆盖断点/模型（现场跑着的链会立刻受影响），属于工程师操作
-            if (!VisionToolDemo.Vision.Production.AccessControl.IsEngineer)
-            {
-                VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", "开始训练");
-                TrainStatus.Text = "当前是「操作员」角色：训练模型需要工程师权限（到「设置」页切换角色）";
-                AppendLog("[错误] 操作员角色不允许开始训练");
-                return;
-            }
+            if (!NeedEngineer("开始训练")) return;
             DeepTrainer trainer;
             try { trainer = ReadTrainerSettings(); }
             catch (Exception ex) { TrainStatus.Text = "参数错误：" + ex.Message; AppendLog("[错误] " + ex.Message); return; }
@@ -535,6 +529,7 @@ namespace VisionToolDemo.Wpf.Views
                 _training = false;
                 Vm.IsTrainRunning = false;
                 TrainStatus.Text = "数据加载失败：" + ex.Message;
+                VisionToolDemo.Vision.AppLog.Error("训练数据加载失败：" + ex.Message, ex);
                 AppendLog("[错误] 数据加载失败：" + ex.Message);
                 return;
             }
@@ -633,7 +628,8 @@ namespace VisionToolDemo.Wpf.Views
                 }
                 catch (Exception ex)
                 {
-                    Ui(() => { TrainStatus.Text = "训练失败：" + ex.Message; AppendLog("[错误] " + ex.Message); });
+                    VisionToolDemo.Vision.AppLog.Error("训练失败：" + ex.Message, ex);
+                Ui(() => { TrainStatus.Text = "训练失败：" + ex.Message; AppendLog("[错误] " + ex.Message); });
                     return null;
                 }
             }).ContinueWith(prev =>
@@ -740,6 +736,19 @@ namespace VisionToolDemo.Wpf.Views
             }
         }
 
+        /// <summary>
+        /// 能力闸门：训练会覆盖断点/模型，导出会覆盖现场正在加载的 model.onnx，
+        /// 保存标注会改写训练集——三件事都归工程师，操作员只能看、只能标完不落盘。
+        /// </summary>
+        private bool NeedEngineer(string what)
+        {
+            if (VisionToolDemo.Vision.Production.AccessControl.IsEngineer) return true;
+            VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", what);
+            TrainStatus.Text = "当前是「操作员」角色：" + what + " 需要工程师权限（到「设置」页切换角色）";
+            AppendLog("[错误] 操作员角色不允许" + what);
+            return false;
+        }
+
         /// <summary>最大概率下标（预测类别）</summary>
         private static int ArgMax(float[] a)
         {
@@ -754,6 +763,7 @@ namespace VisionToolDemo.Wpf.Views
         private void BtnExport_Click(object sender, RoutedEventArgs e)
         {
             if (_model == null) return;
+            if (!NeedEngineer("导出模型")) return;
             var dlg = new OpenFolderDialog
             {
                 Title = "选择导出目录（将写入 model.onnx 与 labels.txt）",
@@ -775,6 +785,7 @@ namespace VisionToolDemo.Wpf.Views
             }
             catch (Exception ex)
             {
+                VisionToolDemo.Vision.AppLog.Error("导出模型失败：" + ex.Message, ex);
                 AppendLog("[错误] 导出失败：" + ex.Message);
                 TrainStatus.Text = "导出失败：" + ex.Message;
             }
@@ -1623,6 +1634,7 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>保存标注到 标注.json（训练目录内；覆盖旧文件前保留 .bak）</summary>
         private void BtnSaveAnnot_Click(object sender, RoutedEventArgs e)
         {
+            if (!NeedEngineer("保存标注（会改写训练集）")) return;
             var dir = TrainDirBox.Text.Trim();
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { ScanInfo.Text = "目录不存在：" + dir; return; }
             if (_annotItems.Count == 0) { ScanInfo.Text = "还没有标注条目，先添加再保存"; return; }
@@ -1714,6 +1726,7 @@ namespace VisionToolDemo.Wpf.Views
             }
             catch (Exception ex)
             {
+                VisionToolDemo.Vision.AppLog.Error("保存标注失败：" + ex.Message, ex);
                 AppendLog("[错误] 保存失败：" + ex.Message);
             }
         }

@@ -77,6 +77,20 @@ namespace VisionToolDemo.Tests
         }
 
         [Fact]
+        public void WriteAllText_EncodingWithBom_KeepsPreamble()
+        {
+            // 曾经的回归：GetBytes() 不带前导 BOM，批量 CSV 因此丢了 BOM，
+            // Excel 双击打开中文全乱码（现场最常见的"报表打不开"投诉）。
+            string path = Path.Combine(_dir, "report.csv");
+            SafeFile.WriteAllText(path, "文件名,判定\n", new UTF8Encoding(true));
+
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes.Take(3).ToArray());
+            // 去 BOM 后正文必须完全一致（不能把 BOM 也编码进正文变成两个）
+            Assert.Equal("文件名,判定\n", new UTF8Encoding(true).GetString(bytes, 3, bytes.Length - 3));
+        }
+
+        [Fact]
         public void WriteAllText_NullContent_WritesEmptyFile()
         {
             string path = Path.Combine(_dir, "empty.txt");
