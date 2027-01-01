@@ -67,6 +67,9 @@ namespace VisionToolDemo.Wpf
             DpiChanged += (_, _) => UpdateScreenInfo();
             StateChanged += OnWindowStateChanged;
 
+            // 程序退出时才断开相机/PLC 等外部连接（切页签不断开：它们是产线共享连接）。
+            Closed += (_, _) => Vision.External.CommHub.DisconnectAll();
+
             // 最大化时把窗口限制在工作区内（排除任务栏）。
             // WindowStyle=None + WindowChrome 的窗口默认最大化会扩展到整个屏幕矩形（含任务栏），
             // 底部被任务栏遮住——用 WM_GETMINMAXINFO 修正最大尺寸/位置。

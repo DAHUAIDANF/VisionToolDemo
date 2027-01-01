@@ -5,16 +5,25 @@ namespace VisionToolDemo.Vision.External
 {
     /// <summary>
     /// Modbus RTU 客户端（串口，Win32 P/Invoke 实现，零依赖）：
-    /// 功能码 01/03/05/06，CRC16 校验。地址=从站 ID。
+    /// 功能码 01/03/05/06，全程 CRC16 校验。地址=从站 ID。
     /// 仅 Windows 可用（串口）；Linux 上 Connect 返回明确错误。
+    ///
+    /// 生产要点（本文件负责）：
+    /// 1) 每笔事务前清收发缓冲、响应逐帧校验 CRC —— 串口噪声/半帧不能被当成有效数据；
+    /// 2) 超时/CRC 失败后清缓冲，避免"残帧错位"污染后续所有事务；
+    /// 3) 读数量严格等于请求数量；写校验回显；
+    /// 4) 掉线可自动重连（IAutoReconnect，失败限速）。
     /// </summary>
-    public sealed class ModbusRtuClient : IPlcClient
+    public sealed class ModbusRtuClient : IPlcClient, IAutoReconnect
     {
         private readonly string _port;
         private readonly int _baud, _dataBits, _parity, _stopBits;
         private readonly byte _slaveId;
         private SerialPortNative _serial;
         private readonly object _lock = new();
+
+        private long _lastReconnectFailTick;
+        private const int ReconnectMinIntervalMs = 500;
 
         public string Name => "ModbusRTU";
         public string Status { get; private set; } = "未连接";
@@ -43,15 +52,19 @@ namespace VisionToolDemo.Vision.External
                     {
                         Status = e;
                         sp.Dispose();
+                        CommLog.Write("SER", "Modbus RTU 打开串口失败 " + _port + " —— " + e);
                         return e;
                     }
                     _serial = sp;
-                    Status = "Modbus RTU 已连接 " + _port + "（从站 " + _slaveId + "，" + _baud + " 波特）";
+                    _lastReconnectFailTick = 0;
+                    Status = "Modbus RTU 已连接 " + _port + "（从站 " + _slaveId + "，" + _baud + " 波特，超时 " + CommHub.TimeoutMs + "ms）";
+                    CommLog.Write("SER", Status);
                     return null;
                 }
                 catch (Exception ex)
                 {
                     Status = "串口打开异常：" + ex.Message;
+                    CommLog.Write("SER", "Modbus RTU 打开串口异常 " + _port + " —— " + ex.Message);
                     return Status;
                 }
             }
@@ -67,65 +80,84 @@ namespace VisionToolDemo.Vision.External
             }
         }
 
+        /// <summary>串口掉线后重连（失败限速 500ms）</summary>
+        public string TryReconnect()
+        {
+            lock (_lock)
+            {
+                if (IsConnected) return null;
+                long now = Environment.TickCount64;
+                if (_lastReconnectFailTick != 0 && now - _lastReconnectFailTick < ReconnectMinIntervalMs)
+                    return Status;
+                CommLog.Write("SER", "Modbus RTU 串口已断，尝试自动重连 " + _port);
+                string e = Connect();
+                _lastReconnectFailTick = e == null ? 0 : now;
+                return e;
+            }
+        }
+
         // ---------------- 功能码 ----------------
 
         public string ReadRegisters(int start, int count, out ushort[] values)
         {
             values = null;
-            byte[] data = Transact(3, start, Math.Clamp(count, 1, 125));
-            if (data == null) return Status;
-            if (data.Length < 2 || data[1] != 3)
-                return "读寄存器响应异常";
-            int n = data[2] / 2;
+            int want = Math.Clamp(count, 1, 125);
+            byte[] resp = Transact(3, start, want);
+            if (resp == null) return Status;
+            int n = resp[2] / 2;
+            if (n != want)
+                return Bad(3, "返回数量不符（请求 " + want + " 个，从站返回 " + n + " 个）");
             values = new ushort[n];
             for (int i = 0; i < n; i++)
-                values[i] = (ushort)((data[3 + i * 2] << 8) | data[4 + i * 2]);
+                values[i] = (ushort)((resp[3 + i * 2] << 8) | resp[4 + i * 2]);
             return null;
         }
 
         public string ReadCoils(int start, int count, out bool[] values)
         {
             values = null;
-            byte[] data = Transact(1, start, Math.Clamp(count, 1, 2000));
-            if (data == null) return Status;
-            if (data.Length < 2 || data[1] != 1)
-                return "读线圈响应异常";
-            int n = data[2] * 8;
-            values = new bool[n];
-            for (int i = 0; i < n; i++)
-                values[i] = (data[3 + i / 8] & (1 << (i % 8))) != 0;
+            int want = Math.Clamp(count, 1, 2000);
+            int needBytes = (want + 7) / 8;
+            byte[] resp = Transact(1, start, want);
+            if (resp == null) return Status;
+            int bytes = resp[2];
+            if (bytes < needBytes || resp.Length < 3 + bytes)
+                return Bad(1, "响应长度不足（请求 " + want + " 位，从站返回 " + (bytes * 8) + " 位）");
+            values = new bool[want];   // 只交付请求的位数
+            for (int i = 0; i < want; i++)
+                values[i] = (resp[3 + i / 8] & (1 << (i % 8))) != 0;
             return null;
         }
 
         public string WriteRegister(int addr, ushort value)
         {
-            byte[] data = Transact(6, addr, value);
-            if (data == null) return Status;
-            if (data.Length < 2 || data[1] != 6)
-                return "写寄存器响应异常";
+            byte[] resp = Transact(6, addr, value);
+            if (resp == null) return Status;
             return null;
         }
 
         public string WriteCoil(int addr, bool value)
         {
-            byte[] data = Transact(5, addr, value ? 0xFF00 : 0x0000);
-            if (data == null) return Status;
-            if (data.Length < 2 || data[1] != 5)
-                return "写线圈响应异常";
+            byte[] resp = Transact(5, addr, value ? 0xFF00 : 0x0000);
+            if (resp == null) return Status;
             return null;
         }
 
         // ---------------- 报文 ----------------
 
-        /// <summary>组 RTU 帧（从站+功能码+数据+CRC16），发送并读响应</summary>
+        /// <summary>
+        /// 组 RTU 帧（从站+功能码+数据+CRC16），发送并读响应。
+        /// 成功返回 [从站, 功能码, 计数, 数据...]（读）或 [从站, 功能码, 地址2, 值2]（写回显，CRC 已剥离校验）；
+        /// 失败返回 null 且 Status 有原因。
+        /// </summary>
         private byte[] Transact(byte fc, int addr, int value)
         {
             lock (_lock)
             {
+                if (!IsConnected) { Status = "PLC 未连接"; return null; }
                 try
                 {
-                    if (!IsConnected) { Status = "PLC 未连接"; return null; }
-                    // 请求帧：从站 + 功能码 + 地址(2) + 值(2) + CRC(2)
+                    _serial.Flush();   // 清掉上一笔可能残留的字节，否则本笔必然错位
                     byte[] frame = new byte[8];
                     frame[0] = _slaveId;
                     frame[1] = fc;
@@ -138,68 +170,125 @@ namespace VisionToolDemo.Vision.External
                     frame[7] = (byte)(crc >> 8);
 
                     string e = _serial.Write(frame);
-                    if (e != null) { Status = e; return null; }
+                    if (e != null) { Drop(e); return null; }
 
-                    int deadline = Environment.TickCount + CommHub.TimeoutMs;
-                    // 读响应头：从站 + 功能码
+                    long deadline = Environment.TickCount64 + CommHub.TimeoutMs;
+
                     byte[] head = new byte[2];
-                    if (ReadExact(head, 2, deadline) != 2) { Status = "响应超时"; return null; }
-                    if (head[0] != _slaveId) { Status = "响应从站号不匹配"; return null; }
+                    if (ReadExact(head, 2, deadline) != 2) { Fail("响应超时（" + CommHub.TimeoutMs + "ms）"); return null; }
+                    if (head[0] != _slaveId) { Fail("响应从站号不匹配（期望 " + _slaveId + "，收到 " + head[0] + "）"); return null; }
+
                     if ((head[1] & 0x80) != 0)
                     {
-                        // 异常响应：异常码 + CRC
                         byte[] tail = new byte[3];
-                        ReadExact(tail, 3, deadline);
-                        Status = "Modbus 异常码 " + tail[0];
+                        if (ReadExact(tail, 3, deadline) != 3) { Fail("异常响应不完整"); return null; }
+                        byte[] ef = { head[0], head[1], tail[0], tail[1], tail[2] };
+                        if (!CrcOkFrame(ef, 3))
+                        {
+                            Fail("异常响应 CRC 校验失败（链路干扰）");
+                            return null;
+                        }
+                        Status = "Modbus 异常码 " + tail[0] + "：" + ModbusCodes.ExceptionText(tail[0]);
+                        CommLog.Write("SER", Status + "（从站 " + _slaveId + "，功能码 " + fc + "，地址 " + addr + "）");
                         return null;
                     }
+                    if (head[1] != fc) { Fail("响应功能码不匹配（期望 " + fc + "，收到 " + head[1] + "）"); return null; }
 
-                    // 按功能码确定剩余帧长（不含 2 字节 CRC，读取时多收 2 再校验）
-                    int bodyLen = (fc == 1 || fc == 3) ? 1 + ((fc == 3) ? head[1] : 0) : 4;
-                    // 03 读寄存器：1 字节计数 + 2N 数据；01 读线圈：1 字节计数 + N 数据
-                    // 先读 1 字节计数再定数据长更可靠，这里统一：05/06 回显 4 字节数据
-                    byte[] body = new byte[bodyLen + 4];   // 数据 + 冗余（CRC 在内）
                     if (fc == 1 || fc == 3)
                     {
-                        // 再读计数字节
                         byte[] cnt = new byte[1];
-                        if (ReadExact(cnt, 1, deadline) != 1) { Status = "响应超时"; return null; }
+                        if (ReadExact(cnt, 1, deadline) != 1) { Fail("响应超时（等待字节计数）"); return null; }
                         int n = cnt[0];
-                        byte[] data = new byte[n + 2];   // 数据 + CRC
-                        int dg = ReadExact(data, n + 2, deadline);
-                        if (dg < n) { Status = "响应不完整"; return null; }
-                        byte[] resp = new byte[2 + 1 + n];
-                        resp[0] = head[0]; resp[1] = head[1]; resp[2] = cnt[0];
-                        Buffer.BlockCopy(data, 0, resp, 3, n);
-                        // CRC 校验（忽略：读失败主因是超时/串口错位，CRC 失败极少见）
-                        return resp;
+                        byte[] data = new byte[n + 2];      // 数据 + CRC
+                        int got = ReadExact(data, n + 2, deadline);
+                        if (got < n + 2) { Fail("响应不完整（应 " + (n + 2) + " 字节，实收 " + got + " 字节）"); return null; }
+                        byte[] frameAll = new byte[3 + n + 2];
+                        frameAll[0] = head[0]; frameAll[1] = head[1]; frameAll[2] = cnt[0];
+                        Buffer.BlockCopy(data, 0, frameAll, 3, n);
+                        frameAll[3 + n] = data[n]; frameAll[4 + n] = data[n + 1];
+                        if (!CrcOkFrame(frameAll, 3 + n))
+                        {
+                            Fail("CRC 校验失败（数据帧，链路干扰/波特率不符）");
+                            return null;
+                        }
+                        byte[] full = new byte[3 + n];
+                        Buffer.BlockCopy(frameAll, 0, full, 0, 3 + n);
+                        return full;
                     }
-                    // 05/06：回显 6 字节帧 + CRC（共 8），已收 2，再收 6
-                    if (ReadExact(body, 6, deadline) != 6) { Status = "响应超时"; return null; }
-                    byte[] wresp = new byte[8];
-                    wresp[0] = head[0]; wresp[1] = head[1];
-                    Buffer.BlockCopy(body, 0, wresp, 2, 6);
-                    return wresp;
+
+                    // 05/06：回显 8 字节（从站+功能码+地址2+值2+CRC2），已收 2，再收 6
+                    byte[] rest = new byte[6];
+                    int g = ReadExact(rest, 6, deadline);
+                    if (g < 6) { Fail("响应不完整（写回显应 6 字节，实收 " + g + " 字节）"); return null; }
+                    byte[] w = new byte[8];
+                    w[0] = head[0]; w[1] = head[1];
+                    Buffer.BlockCopy(rest, 0, w, 2, 6);
+                    if (!CrcOkFrame(w, 6))
+                    {
+                        Fail("CRC 校验失败（写回显帧）");
+                        return null;
+                    }
+                    int echoAddr = (w[2] << 8) | w[3];
+                    int echoVal = (w[4] << 8) | w[5];
+                    if (echoAddr != (addr & 0xFFFF) || echoVal != value)
+                    {
+                        Bad(fc, "回显与请求不一致（请求 地址" + addr + "=值" + value
+                                + "，回显 地址" + echoAddr + "=值" + echoVal + "）");
+                        return null;
+                    }
+                    return w;
                 }
                 catch (Exception ex)
                 {
-                    Status = "通信错误：" + ex.Message;
-                    Disconnect();
+                    Drop("通信错误：" + ex.Message);
                     return null;
                 }
             }
         }
 
-        private int ReadExact(byte[] buf, int count, int deadline)
+        /// <summary>校验"数据(len 字节) + 末尾 2 字节 CRC"的整帧（低位在前）</summary>
+        private static bool CrcOkFrame(byte[] frame, int len)
+        {
+            if (frame == null || frame.Length < len + 2) return false;
+            ushort calc = Crc16(frame, 0, len);
+            return (byte)(calc & 0xFF) == frame[len] && (byte)(calc >> 8) == frame[len + 1];
+        }
+
+        private int ReadExact(byte[] buf, int count, long deadline)
         {
             int off = 0;
-            while (off < count && Environment.TickCount < deadline)
+            while (off < count && Environment.TickCount64 < deadline)
             {
                 int n = _serial.Read(buf, off, count - off);
-                if (n <= 0) { Thread.Sleep(5); continue; }
+                if (n <= 0) { Thread.Sleep(2); continue; }
                 off += n;
             }
             return off;
+        }
+
+        /// <summary>可恢复类失败（超时/CRC/不匹配）：清缓冲，保留串口，下一笔重新同步</summary>
+        private void Fail(string msg)
+        {
+            Status = msg;
+            CommLog.Write("SER", "Modbus RTU " + msg + "（已清缓冲待重试）");
+            try { _serial?.Flush(); } catch { }
+        }
+
+        /// <summary>不可恢复类失败（写入异常/串口异常）：断开，等上层重连</summary>
+        private void Drop(string msg)
+        {
+            Status = msg;
+            CommLog.Write("SER", "Modbus RTU " + msg + "（已断开，等待自动重连）");
+            try { _serial?.Dispose(); } catch { }
+            _serial = null;
+        }
+
+        private string Bad(byte fc, string extra)
+        {
+            string msg = "响应异常（功能码 " + fc + "）：" + extra;
+            Status = msg;
+            CommLog.Write("SER", "Modbus RTU " + msg);
+            return msg;
         }
 
         /// <summary>Modbus CRC16（多项式 0xA001）</summary>

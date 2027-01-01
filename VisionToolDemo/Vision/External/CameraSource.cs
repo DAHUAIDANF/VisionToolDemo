@@ -35,6 +35,11 @@ namespace VisionToolDemo.Vision.External
     /// <summary>
     /// 全局外部通信中枢：相机/PLC 的共享连接都挂在这里，
     /// 采集页面负责连接管理，视觉算子/自动化节点直接取用，互相同步。
+    ///
+    /// 生产要点（本文件负责）：
+    /// 1) Sync 只保护"字段替换"，**绝不**在锁内做阻塞 IO —— 否则相机 1.5s 超时会连带把 PLC 写卡住；
+    /// 2) PLC 通信失败后自动重连一次（IAutoReconnect），不把"一次抖动"变成"永久未连接"；
+    /// 3) 失败必须显性化：返回值/Status/CommLog 三处都要留下痕迹。
     /// </summary>
     public static class CommHub
     {
@@ -74,9 +79,10 @@ namespace VisionToolDemo.Vision.External
                 try { SerialClient?.Dispose(); } catch { }
                 SerialClient = null;
             }
+            CommLog.Write("SYS", "已断开全部外部连接");
         }
 
-        /// <summary>通信同步锁（采集页 UI 线程与工作流执行线程共用）</summary>
+        /// <summary>通信同步锁：只用于保护字段替换（换连接/取引用），不要在锁内做阻塞 IO。</summary>
         public static readonly object Sync = new();
 
         /// <summary>通信超时（毫秒）</summary>
@@ -85,75 +91,101 @@ namespace VisionToolDemo.Vision.External
         /// <summary>失败自动重试次数</summary>
         public static int RetryCount = 1;
 
-        /// <summary>从已连接的相机抓一帧；未连接时返回 null（不抛异常）</summary>
+        /// <summary>当前相机（线程安全取引用）</summary>
+        public static ICameraSource CurrentCamera()
+        {
+            lock (Sync) return Camera;
+        }
+
+        /// <summary>当前 PLC（线程安全取引用）</summary>
+        public static IPlcClient CurrentPlc()
+        {
+            lock (Sync) return Plc;
+        }
+
+        /// <summary>
+        /// 从已连接的相机抓一帧；未连接时返回 null（不抛异常）。
+        /// 取帧在全局锁外进行：相机慢/超时不会阻塞 PLC 读写，反之亦然。
+        /// </summary>
         public static Mat TryGrabCamera()
         {
-            lock (Sync)
+            var cam = CurrentCamera();
+            if (cam == null) return null;
+            for (int i = 0; i <= RetryCount; i++)
             {
-                var cam = Camera;
-                if (cam == null || !cam.IsOpen) return null;
-                for (int i = 0; i <= RetryCount; i++)
-                {
-                    Mat m = cam.Grab();
-                    if (m != null && !m.Empty()) return m;
-                    if (i < RetryCount) System.Threading.Thread.Sleep(50);
-                }
-                return null;
+                Mat m = cam.Grab();
+                if (m != null && !m.Empty()) return m;
+                m?.Dispose();
+                if (i < RetryCount) System.Threading.Thread.Sleep(30);
             }
+            CommLog.Write("CAM", "取帧失败：" + cam.Status);
+            return null;
         }
 
         /// <summary>写保持寄存器/线圈到已连接的 PLC；未连接返回错误文本，成功返回 null。</summary>
         public static string WritePlc(int addr, bool coil, ushort value)
         {
-            lock (Sync)
+            var plc = CurrentPlc();
+            if (plc == null) return "PLC 未连接（先在“采集”页连接 PLC）";
+            string e = null;
+            for (int i = 0; i <= RetryCount; i++)
             {
-                var plc = Plc;
-                if (plc == null || !plc.IsConnected) return "PLC 未连接";
-                string e = coil ? plc.WriteCoil(addr, value != 0) : plc.WriteRegister(addr, value);
-                if (e != null && RetryCount > 0)
-                {
-                    for (int i = 0; i < RetryCount; i++)
-                    {
-                        System.Threading.Thread.Sleep(30);
-                        e = coil ? plc.WriteCoil(addr, value != 0) : plc.WriteRegister(addr, value);
-                        if (e == null) break;
-                    }
-                }
-                return e;
+                string re = EnsureConnected(plc);
+                if (re != null) return re;
+                e = coil ? plc.WriteCoil(addr, value != 0) : plc.WriteRegister(addr, value);
+                if (e == null) return null;
+                CommLog.Write("PLC", "写" + (coil ? "线圈" : "寄存器") + " 地址" + addr + " 失败：" + e);
+                if (i < RetryCount) System.Threading.Thread.Sleep(30);
             }
+            return e;
         }
 
         /// <summary>从已连接的 PLC 读寄存器/线圈；失败返回错误文本，成功返回 null 且 values 有值。</summary>
         public static string ReadPlc(int addr, bool coil, int count, out object[] values)
         {
             values = null;
-            lock (Sync)
+            var plc = CurrentPlc();
+            if (plc == null) return "PLC 未连接（先在“采集”页连接 PLC）";
+            int want = Math.Max(1, count);
+            string e = null;
+            for (int i = 0; i <= RetryCount; i++)
             {
-                var plc = Plc;
-                if (plc == null || !plc.IsConnected) return "PLC 未连接";
-                string e;
+                string re = EnsureConnected(plc);
+                if (re != null) return re;
                 if (coil)
                 {
-                    bool[] bits = null;
-                    e = plc.ReadCoils(addr, Math.Max(1, count), out bits);
+                    e = plc.ReadCoils(addr, want, out bool[] bits);
                     if (e == null)
                     {
+                        if (bits == null || bits.Length != want) return "读线圈返回数量不符（请求 " + want + "，实际 " + (bits?.Length ?? 0) + "）";
                         values = new object[bits.Length];
-                        for (int i = 0; i < bits.Length; i++) values[i] = bits[i] ? 1 : 0;
+                        for (int k = 0; k < bits.Length; k++) values[k] = bits[k] ? 1 : 0;
+                        return null;
                     }
                 }
                 else
                 {
-                    ushort[] regs = null;
-                    e = plc.ReadRegisters(addr, Math.Max(1, count), out regs);
+                    e = plc.ReadRegisters(addr, want, out ushort[] regs);
                     if (e == null)
                     {
+                        if (regs == null || regs.Length != want) return "读寄存器返回数量不符（请求 " + want + "，实际 " + (regs?.Length ?? 0) + "）";
                         values = new object[regs.Length];
-                        for (int i = 0; i < regs.Length; i++) values[i] = regs[i];
+                        for (int k = 0; k < regs.Length; k++) values[k] = regs[k];
+                        return null;
                     }
                 }
-                return e;
+                CommLog.Write("PLC", "读" + (coil ? "线圈" : "寄存器") + " 地址" + addr + " 数量" + want + " 失败：" + e);
+                if (i < RetryCount) System.Threading.Thread.Sleep(30);
             }
+            return e;
+        }
+
+        /// <summary>确保 PLC 已连接；断开且实现 IAutoReconnect 时触发一次重连。返回 null=可用。</summary>
+        private static string EnsureConnected(IPlcClient plc)
+        {
+            if (plc.IsConnected) return null;
+            if (plc is IAutoReconnect ar) return ar.TryReconnect();
+            return "PLC 未连接（" + plc.Status + "）";
         }
     }
 
@@ -167,6 +199,8 @@ namespace VisionToolDemo.Vision.External
         private readonly int _width, _height, _fps;
         private VideoCapture _cap;
         private readonly object _lock = new();
+        private int _failStreak;
+        private long _lastReopenTick;
 
         public string Name => "USB相机";
         public string Status { get; private set; } = "未连接";
@@ -214,24 +248,53 @@ namespace VisionToolDemo.Vision.External
         {
             lock (_lock)
             {
-                if (!IsOpen) { Status = "相机未打开"; return null; }
+                if (!IsOpen)
+                {
+                    // 掉线自恢复：连续失败后重开（限速 2s，避免每次取帧都去抢设备）
+                    if (_failStreak >= 3 && TryReopen()) { /* 重开成功后继续取帧 */ }
+                    else { Status = "相机未打开"; return null; }
+                }
                 try
                 {
                     using Mat frame = new();
                     if (!_cap.Read(frame) || frame.Empty())
                     {
-                        Status = "取帧失败（相机可能被拔出或休眠）";
+                        _failStreak++;
+                        Status = "取帧失败（相机可能被拔出或休眠）" + (_failStreak >= 3 ? "，正在尝试重开" : "");
+                        if (_failStreak >= 3) TryReopen();
                         return null;
                     }
+                    if (_failStreak > 0) CommLog.Write("CAM", "USB 相机取帧恢复");
+                    _failStreak = 0;
                     Status = string.Format("取帧 {0}x{1}", frame.Cols, frame.Rows);
                     return frame.Clone();   // 独立拷贝：调用方负责释放
                 }
                 catch (Exception ex)
                 {
+                    _failStreak++;
                     Status = "取帧异常：" + ex.Message;
                     return null;
                 }
             }
+        }
+
+        /// <summary>掉线后重开设备（限速 2s）。调用方已持锁。</summary>
+        private bool TryReopen()
+        {
+            long now = Environment.TickCount64;
+            if (now - _lastReopenTick < 2000) return false;
+            _lastReopenTick = now;
+            CommLog.Write("CAM", "USB 相机连续取帧失败，尝试重新打开 相机 " + _index);
+            string e = Open();
+            if (e != null)
+            {
+                CommLog.Write("CAM", "USB 相机重开失败：" + e);
+                Status = "相机掉线，自动重开失败：" + e;
+                return false;
+            }
+            _failStreak = 0;
+            CommLog.Write("CAM", "USB 相机已重开（" + Status + "）");
+            return true;
         }
 
         public void Close()

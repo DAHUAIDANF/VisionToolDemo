@@ -74,7 +74,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (!have || !ushort.TryParse((vtext ?? "").Trim(), out value))
                 {
                     LastSummary = string.Format("PLC写入: 失败 —— 变量 {0} 没有有效数值（当前 \"{1}\"）", varName, vtext);
-                    return srcMat != null && !srcMat.Empty() ? srcMat.Clone() : new Mat();
+                    throw new InvalidOperationException("PLC写入失败：变量 " + varName + " 没有有效数值（当前 \"" + vtext + "\"）");
                 }
                 what = "变量 " + varName;
             }
@@ -92,9 +92,12 @@ namespace VisionToolDemo.Vision.Tasks
             }
             string err = CommHub.WritePlc(addr, coil, value);
             if (err != null)
+            {
+                // 生产语义：写失败必须让本步失败（不能"没写进去还判 OK"继续放行）
                 LastSummary = "PLC写入: 失败 —— " + err;
-            else
-                LastSummary = string.Format("PLC写入: 地址{0} <- {1}（{2}）", addr, value, what);
+                throw new InvalidOperationException("PLC写入失败：" + err);
+            }
+            LastSummary = string.Format("PLC写入: 地址{0} <- {1}（{2}）", addr, value, what);
             return srcMat != null && !srcMat.Empty() ? srcMat.Clone() : new Mat();
         }
     }

@@ -102,13 +102,14 @@ namespace VisionToolDemo.Vision.External
             CommHub.RetryCount = Math.Max(0, RetryCount);
         }
 
-        /// <summary>按配置创建相机源（不连接，只创建实例；连接需调 Open）</summary>
+        /// <summary>按配置创建相机源（不连接，只创建实例；连接需调 Open）。
+        /// 海康/大恒也按「相机编号」选机：多相机产线不必永远抢第 0 台。</summary>
         public ICameraSource CreateCamera()
         {
             return CameraType switch
             {
-                1 => new HikCameraSource(),
-                2 => new DahengCameraSource(),
+                1 => new HikCameraSource(CameraIndex),
+                2 => new DahengCameraSource(CameraIndex),
                 _ => new UsbCameraSource(CameraIndex, (OpenCvSharp.VideoCaptureAPIs)CameraBackend,
                     CameraWidth, CameraHeight, CameraFps),
             };

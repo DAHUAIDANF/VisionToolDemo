@@ -186,6 +186,16 @@ namespace VisionToolDemo.Vision.External
             return n;
         }
 
+        /// <summary>
+        /// 清空收发缓冲。Modbus RTU 每笔事务前必须调用：上一笔超时/CRC 失败留下的残帧
+        /// 会被下一笔当成响应头，导致此后所有事务永久错位。
+        /// </summary>
+        public void Flush()
+        {
+            if (!IsOpen) return;
+            try { PurgeComm(_handle, PURGE_RXCLEAR | PURGE_TXCLEAR); } catch { }
+        }
+
         public void Close()
         {
             if (_handle != INVALID_HANDLE_VALUE)

@@ -42,8 +42,62 @@ namespace VisionToolDemo.Wpf.Views
             // 顶栏主题色点：按当前主题刷新高亮；切换主题后本页即时跟随
             ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
             ThemeManager.RegisterPage(this);
-            Unloaded += (_, _) => CommHub.DisconnectAll();   // 页面离开即断开，避免残留句柄
+            // 注意：**不要**在 Unloaded 里断开连接。页面切页签/被换出 PageHost 也会触发 Unloaded，
+            // 这里的相机与 PLC 是全软件共享的生产连接（视觉页取图、自动化页读写），
+            // 切页就断开等于产线中途掉线。断开只由「断开」按钮和程序退出（MainWindow.Closing）负责。
+            Loaded += OnPageLoaded;
+            Unloaded += OnPageUnloaded;
         }
+
+        /// <summary>状态刷新定时器：只读 CommHub 里的状态文本，不碰设备。</summary>
+        private System.Windows.Threading.DispatcherTimer _statusTimer;
+
+        private void OnPageLoaded(object sender, RoutedEventArgs e)
+        {
+            // 重新进入本页：把共享连接的真实状态贴回界面（不是重新建立连接）
+            if (_statusTimer == null)
+            {
+                _statusTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(1),
+                };
+                _statusTimer.Tick += (_, _) => RefreshLiveStatus();
+            }
+            _statusTimer.Start();
+            RefreshLiveStatus();
+        }
+
+        private void OnPageUnloaded(object sender, RoutedEventArgs e)
+        {
+            _statusTimer?.Stop();   // 只停 UI 定时器，连接保持
+        }
+
+        /// <summary>把 CommHub 里的真实连接状态刷到界面（相机掉线/PLC 自动重连都能立刻看见）</summary>
+        private void RefreshLiveStatus()
+        {
+            if (!BtnCamConnect.IsEnabled || !BtnPlcConnect.IsEnabled) return;   // 正在连接/断开，别覆盖过程提示
+            ICameraSource cam;
+            IPlcClient plc;
+            object any;
+            lock (CommHub.Sync)
+            {
+                cam = CommHub.Camera;
+                plc = CommHub.Plc;
+                any = CommHub.PlcAny;
+            }
+            CamStatus.Text = cam == null
+                ? (_camError ?? "相机未连接")
+                : (cam.IsOpen ? "已连接：" + cam.Status : "已断开：" + cam.Status);
+            if (plc != null)
+                PlcStatus.Text = (plc.IsConnected ? "已连接：" : "已断开（等待自动重连）：") + plc.Status;
+            else if (any != null)
+                PlcStatus.Text = "已连接：" + StatusOf(any);
+            else
+                PlcStatus.Text = _plcError ?? "PLC 未连接";
+        }
+
+        private string _camError;
+        private string _plcError;
 
         /// <summary>顶栏主题色点点击：应用主题并刷新本页色点（全软件风格统一）</summary>
         private void ThemeDot_Click(object sender, MouseButtonEventArgs e)
@@ -205,10 +259,12 @@ namespace VisionToolDemo.Wpf.Views
                     if (err != null)
                     {
                         cam.Dispose();
+                        _camError = err;
                         Dispatcher.Invoke(() => { CamStatus.Text = err; BtnCamConnect.IsEnabled = true; });
                         return;
                     }
                     lock (CommHub.Sync) CommHub.Camera = cam;
+                    _camError = null;
                     // 连接成功自动取一帧（后台线程取帧并转位图，避免 OpenCV 阻塞 UI）
                     using var frame = CommHub.TryGrabCamera();
                     bool ok = frame != null && !frame.Empty();
@@ -229,7 +285,8 @@ namespace VisionToolDemo.Wpf.Views
                 }
                 catch (Exception ex)
                 {
-                    Dispatcher.Invoke(() => { CamStatus.Text = "连接异常：" + ex.Message; BtnCamConnect.IsEnabled = true; });
+                    _camError = "连接异常：" + ex.Message;
+                    Dispatcher.Invoke(() => { CamStatus.Text = _camError; BtnCamConnect.IsEnabled = true; });
                 }
             });
         }
@@ -245,6 +302,7 @@ namespace VisionToolDemo.Wpf.Views
                     CommHub.Camera?.Dispose();
                     CommHub.Camera = null;
                 }
+                _camError = null;
                 Dispatcher.Invoke(() =>
                 {
                     BtnCamConnect.IsEnabled = true;
@@ -309,6 +367,7 @@ namespace VisionToolDemo.Wpf.Views
                     if (err != null)
                     {
                         (client as IDisposable)?.Dispose();
+                        _plcError = err;
                         Dispatcher.Invoke(() => { PlcStatus.Text = err; BtnPlcConnect.IsEnabled = true; });
                         return;
                     }
@@ -317,12 +376,14 @@ namespace VisionToolDemo.Wpf.Views
                         CommHub.PlcAny = client;
                         if (client is IPlcClient p) CommHub.Plc = p;   // Modbus 同时挂到 Plc（节点用）
                     }
+                    _plcError = null;
                     string st = StatusOf(client);
                     Dispatcher.Invoke(() => { PlcStatus.Text = st; BtnPlcConnect.IsEnabled = true; });
                 }
                 catch (Exception ex)
                 {
-                    Dispatcher.Invoke(() => { PlcStatus.Text = "连接异常：" + ex.Message; BtnPlcConnect.IsEnabled = true; });
+                    _plcError = "连接异常：" + ex.Message;
+                    Dispatcher.Invoke(() => { PlcStatus.Text = _plcError; BtnPlcConnect.IsEnabled = true; });
                 }
             });
         }
@@ -339,6 +400,7 @@ namespace VisionToolDemo.Wpf.Views
                     CommHub.PlcAny = null;
                     CommHub.Plc = null;
                 }
+                _plcError = null;
                 Dispatcher.Invoke(() =>
                 {
                     BtnPlcConnect.IsEnabled = true;
@@ -698,6 +760,27 @@ namespace VisionToolDemo.Wpf.Views
         {
             LoadConfig(new CaptureConfig());
             CfgStatus.Text = "已恢复默认（未保存，点「保存配置」生效）";
+        }
+
+        // ==================== 通信日志（现场排障） ====================
+
+        /// <summary>
+        /// 显示最近的通信事件（连接/断开/超时/CRC 失败/自动重连）。
+        /// 生产现场"为什么没读到 PLC"必须能自己查，不能只靠 UI 上那一行状态。
+        /// </summary>
+        private void BtnCommLog_Click(object sender, RoutedEventArgs e)
+        {
+            string[] lines = CommLog.Tail(20);
+            CommLogTail.Text = lines.Length == 0
+                ? "（暂无通信日志：连接相机/PLC 后这里会记录超时、掉线、自动重连等事件）"
+                : string.Join(Environment.NewLine, lines);
+            CfgStatus.Text = "日志文件：" + CommLog.FilePath();
+        }
+
+        private void BtnCommLogClear_Click(object sender, RoutedEventArgs e)
+        {
+            CommLog.Clear();
+            CommLogTail.Text = "（已清空内存日志，磁盘文件保留）";
         }
     }
 }

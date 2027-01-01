@@ -38,6 +38,7 @@ namespace VisionToolDemo.Tests
             typeof(ProductionHardeningTests),
             typeof(OperatorAuditTests),
             typeof(CoordinateSpaceImageToScreenTests),
+            typeof(DeviceCommTests),
         ];
 
         [Fact]

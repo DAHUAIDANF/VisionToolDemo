@@ -68,8 +68,11 @@ namespace VisionToolDemo.Vision.Tasks
             string err = CommHub.ReadPlc(addr, coil, count, out object[] vals);
             if (err != null)
             {
+                // 生产语义：通信失败必须让本步失败。早期版本只写变量后继续，
+                // 下游算子会拿"读失败:xxx"这种污染值算下去，链还显示 OK。
                 LastSummary = "PLC读取: 失败 —— " + err;
                 AutomationContext.SetVariable(varName, "读失败:" + err);
+                throw new InvalidOperationException("PLC读取失败：" + err);
             }
             else
             {

@@ -384,8 +384,11 @@
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <Button x:Name="BtnSaveCfg" Content="保存配置" Style="{StaticResource PrimaryButton}" Click="BtnSaveCfg_Click" />
                         <Button x:Name="BtnLoadCfg" Content="恢复默认" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Click="BtnLoadCfg_Click" />
+                        <Button x:Name="BtnCommLog" Content="通信日志" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Click="BtnCommLog_Click" />
+                        <Button x:Name="BtnCommLogClear" Content="清空日志" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Click="BtnCommLogClear_Click" />
                         <TextBlock x:Name="CfgStatus" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="12,0,0,0" Text="" />
                     </StackPanel>
+                    <TextBlock x:Name="CommLogTail" Style="{StaticResource FaintText}" Margin="0,8,0,0" TextWrapping="Wrap" Text="" />
                     <TextBlock Style="{StaticResource FaintText}" Margin="0,10,0,0" TextWrapping="Wrap"
                                Text="配置自动保存到 %APPDATA%\VisionToolDemo\capture.json。海康/大恒相机需先安装厂商 SDK（MVS / Galaxy），装好即用；串口（Modbus RTU / 通用串口）仅 Windows 可用；S7 / MC 按官方协议标准实现，未接真实 PLC 时先用测试工具核对。连接状态供「相机取图」「PLC读取/写入」节点与相关视觉算子共享。" />
                 </StackPanel>
