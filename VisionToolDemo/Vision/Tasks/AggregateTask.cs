@@ -78,11 +78,16 @@ namespace VisionToolDemo.Vision.Tasks
             if (countSkips && hasSkipInfo)
                 sb.AppendLine("NG  有 " + skipped + " 个动作被跳过（未执行/未命中/超时）");
 
+            // 判定口径按优先级：
+            //   ① 计入跳过 且 确实有跳过 → NG（"该做却没做"必须算不合格）
+            //   ② 一条规则都没跑到 → 按"无规则时判定"配置（默认 NG）
+            //   ③ 否则看规则：全部通过才 OK
+            // 早先写成 "RuleCount==0 && !hasSkipInfo" 才走 ②，于是"计入跳过=0 + 0 条规则 + 有跳过"
+            // 会落到 ③ 判 OK —— 用户配的"无规则时判 NG"被静默忽略。
             bool ok;
-            if (RuleCount == 0 && !hasSkipInfo)
-                ok = !ngWhenNoRule;
-            else
-                ok = FailedCount == 0 && !(countSkips && hasSkipInfo);
+            if (countSkips && hasSkipInfo) ok = false;
+            else if (RuleCount == 0) ok = !ngWhenNoRule;
+            else ok = FailedCount == 0;
 
             Verdict = ok ? "OK" : "NG";
             Detail = sb.ToString().TrimEnd();

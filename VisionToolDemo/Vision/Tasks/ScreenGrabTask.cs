@@ -112,8 +112,10 @@ namespace VisionToolDemo.Vision.Tasks
                 Automation.AutomationContext.HasCapture = true;
 
                 // 记下这张图的坐标换算比：DPI 不感知时"图上像素 ≠ SetCursorPos 的坐标"，
-                // 不换算会让后面所有基于图像坐标的点击整体偏移
-                double imgScale = Automation.CoordinateSpace.ImageToScreenScale(mat);
+                // 不换算会让后面所有基于图像坐标的点击整体偏移。
+                // 必须把**实际抓的区域**传进去：主屏/自定区域截图时，图宽本来就不等于虚拟桌面宽，
+                // 只拿图宽猜会算出 2.0、2.4 这种假缩放比（点偏或被判越界跳过）。
+                double imgScale = Automation.CoordinateSpace.ImageToScreenScale(mat, actual);
                 Automation.AutomationContext.CaptureImageToScreenScale = imgScale;
 
                 string extra = hideSelf

@@ -70,8 +70,18 @@ namespace VisionToolDemo.Vision.Tasks
 
             if (!Exists)
             {
-                if (action == 2 && varName.Length > 0)
-                    Automation.AutomationContext.SetVariable(varName, "0");
+                if (action == 2)
+                {
+                    // "是否存在"的答案就是 0 —— 这是预期内的判断结果，不算"这一步没做成"。
+                    // 早先连它也记 Skipped=true，结果聚合（默认计入跳过）会把一次正常的
+                    // "窗口没在运行"判成 NG，把整条流程的判定标准搞坏。
+                    if (varName.Length > 0)
+                        Automation.AutomationContext.SetVariable(varName, "0");
+                    LastSummary = string.Format("窗口操作: 是否存在 \"{0}\" → 不存在（{1} = 0）",
+                        pattern, varName.Length > 0 ? varName : "未填变量名");
+                    if (abortIfMissing) throw new InvalidOperationException(LastSummary);
+                    return dst;
+                }
                 Skipped = true;
                 LastSummary = string.Format("窗口操作: {0} —— 没找到标题匹配 \"{1}\" 的窗口", actName, pattern);
                 if (abortIfMissing) throw new InvalidOperationException(LastSummary);

@@ -129,6 +129,22 @@ namespace VisionToolDemo.Vision.Tasks
                 return dst;
             }
 
+            // 取"上次检测"的结果前必须确认**真的有一个目标**：
+            // DetectionStore 在每轮开始时被 Clear（Center=default），匹配未命中时被 Invalidate
+            // （Center 也回 default）。不检查就取，会把 (0,0) 当成有效坐标写进变量，
+            // 后面的"鼠标点击（坐标来自变量）"读到 0,0 —— 它通过了屏幕范围校验，会真的点屏幕左上角。
+            bool TryGetTarget(string what, out OpenCvSharp.Point2f center, out double score)
+            {
+                center = default;
+                score = 0;
+                if (Automation.DetectionStore.TryGet(out center, out score, out _)) return true;
+                Skipped = true;
+                string miss = Automation.DetectionStore.MissReason;
+                LastSummary = string.Format("全局变量: 跳过 —— 取不到{0}：这一轮还没有检测到目标{1}",
+                    what, string.IsNullOrWhiteSpace(miss) ? "（上游没有匹配算子命中）" : "（" + miss + "）");
+                return false;
+            }
+
             switch (source)
             {
                 case 0:
@@ -140,11 +156,49 @@ namespace VisionToolDemo.Vision.Tasks
                         return dst;
                     }
                     break;
-                case 1: value = Num(Automation.DetectionStore.Center.X); break;
-                case 2: value = Num(Automation.DetectionStore.Center.Y); break;
-                case 3: value = Num(Automation.DetectionStore.Center.X) + "," + Num(Automation.DetectionStore.Center.Y); break;
-                case 4: value = Automation.DetectionStore.Score.ToString("F3", CultureInfo.InvariantCulture); break;
-                case 5: value = Automation.DetectionStore.ScalePercent.ToString(CultureInfo.InvariantCulture); break;
+                case 1:
+                    {
+                        if (!TryGetTarget("中心横坐标", out var pt, out _)) return dst;
+                        value = Num(pt.X);
+                        break;
+                    }
+                case 2:
+                    {
+                        if (!TryGetTarget("中心纵坐标", out var pt, out _)) return dst;
+                        value = Num(pt.Y);
+                        break;
+                    }
+                case 3:
+                    {
+                        if (!TryGetTarget("中心坐标", out var pt, out _)) return dst;
+                        value = Num(pt.X) + "," + Num(pt.Y);
+                        break;
+                    }
+                case 4:
+                    {
+                        if (!TryGetTarget("得分", out _, out double score)) return dst;
+                        if (double.IsNaN(score))
+                        {
+                            Skipped = true;
+                            LastSummary = "全局变量: 跳过 —— 这个检测算子不提供得分（取到的值是 NaN，写进变量只会让后面的规则判定失效）";
+                            return dst;
+                        }
+                        value = score.ToString("F3", CultureInfo.InvariantCulture);
+                        break;
+                    }
+                case 5:
+                    {
+                        if (!TryGetTarget("命中倍率", out _, out _)) return dst;
+                        int pct = Automation.DetectionStore.ScalePercent;
+                        if (pct <= 0)
+                        {
+                            Skipped = true;
+                            LastSummary = "全局变量: 跳过 —— 这个检测算子不提供命中倍率（只有模板匹配/多尺度匹配有）";
+                            return dst;
+                        }
+                        value = pct.ToString(CultureInfo.InvariantCulture);
+                        break;
+                    }
                 case 6: value = Automation.AutomationContext.ExpandVariables(NodeKey ?? ""); break;
                 case 8:
                     {

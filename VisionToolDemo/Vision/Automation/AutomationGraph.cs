@@ -780,12 +780,56 @@ namespace VisionToolDemo.Vision.Automation
             // 循环栈：记录当前正在执行哪一层循环（嵌套时先进后出）。
             // "结束循环"节点从这里取"当前循环"，提前跳出时直接走它的主出口。
             var loopStack = new Stack<int>();
+            // 与循环栈一一对应：进循环前外层的 {循环序号}/{循环总次数} 快照，出循环时还原。
+            // 没有它的话内层循环会永久覆盖外层的序号，内层结束后外层循环体里读到的值全是错的。
+            var loopLabelStack = new Stack<(string Seq, string Total)>();
             var logs = result.Lines;
 
             void Emit(string s)
             {
                 logs.Add(s);
                 log?.Invoke(s);
+            }
+
+            // ---- 循环栈的小工具（push/pop 必须成对，见下面的注释）----
+
+            /// <summary>取变量原值；没有这个变量时返回 null（用于快到还原"本来就没有"）</summary>
+            string VarOrNull(string name)
+                => AutomationContext.TryGetVariable(name, out string v) ? v : null;
+
+            /// <summary>把 {循环序号}/{循环总次数} 恢复成进循环前的外层值</summary>
+            void RestoreLoopLabelVars()
+            {
+                if (loopLabelStack.Count == 0) return;
+                var (seq, total) = loopLabelStack.Pop();
+                if (seq == null) AutomationContext.Variables.Remove("循环序号");
+                else AutomationContext.SetVariable("循环序号", seq);
+                if (total == null) AutomationContext.Variables.Remove("循环总次数");
+                else AutomationContext.SetVariable("循环总次数", total);
+            }
+
+            /// <summary>
+            /// 进入循环节点时的守卫：**同一个循环只在"从外面进来"时压一次栈**。
+            ///
+            /// 为什么不能每次访问都压：循环节点每轮都会被重新走一遍（n 次循环 = 访问 n+1 次），
+            /// 而出栈只有"完成/次数≤0/结束循环"这几种。每次访问都压的话，一个 n 次循环
+            /// 结束时栈里会残留 n 个同 id 条目 —— 之后任何"结束循环"都会弹到已经结束的旧循环上：
+            /// 轻则静默跳到旧循环的主出口（"当前不在任何循环里"的守卫被绕过），
+            /// 重则跳回循环体内一直跑到步数上限。
+            /// </summary>
+            void PushLoopGuard(int id)
+            {
+                if (loopStack.Count > 0 && loopStack.Peek() == id) return;   // 本轮循环的再次进入
+                loopStack.Push(id);
+                loopLabelStack.Push((VarOrNull("循环序号"), VarOrNull("循环总次数")));
+            }
+
+            /// <summary>出循环：只在栈顶确实是本循环时才弹（保证和 PushLoopGuard 严格配对）</summary>
+            void PopLoopGuard(int id)
+            {
+                if (loopStack.Count == 0 || loopStack.Peek() != id) return;
+                loopStack.Pop();
+                RestoreLoopLabelVars();
             }
             Emit(string.Format("=== 开始执行节点图（{0} 个节点）{1} ===",
                 graph.Nodes.Count,
@@ -876,6 +920,7 @@ namespace VisionToolDemo.Vision.Automation
                                 break;
                             }
                             int loopId = loopStack.Pop();
+                            RestoreLoopLabelVars();
                             loopCounters.Remove(loopId);   // 计数清掉：下次再进该循环会重新计数
                             Emit(string.Format("  [结束循环] 提前结束循环（循环节点 #{0}），走主出口继续", loopId));
                             cur = graph.Get(loopId)?.NextId ?? -1;
@@ -890,7 +935,7 @@ namespace VisionToolDemo.Vision.Automation
                         }
                         else if (node.Kind == AutoNodeKind.Loop)
                         {
-                            loopStack.Push(node.Id);   // 进入本轮循环守卫：结束循环节点从这里找"当前循环"
+                            PushLoopGuard(node.Id);   // 进入本轮循环守卫：结束循环节点从这里找"当前循环"
                             int limit = node.Params.Length > 0 ? Math.Max(1, node.Params[0]) : 1;
                             // 次数来源 = 全局变量：**每轮重新读**，循环体可以中途改次数
                             // （递减到 0 就退出，配合"表达式 n=n-1"做"直到条件满足"式循环）
@@ -927,7 +972,7 @@ namespace VisionToolDemo.Vision.Automation
                                     // 或由"结束循环"节点提前跳出 —— 两种终止方式都不该变成运行错误。
                                     Emit(string.Format(
                                         "  [循环] 次数变量 {0} = {1} ≤ 0，循环结束走主出口", countVarName, fromVar));
-                                    loopStack.Pop();
+                                    PopLoopGuard(node.Id);
                                     loopCounters.Remove(node.Id);
                                     cur = node.NextId;
                                     continue;
@@ -962,7 +1007,7 @@ namespace VisionToolDemo.Vision.Automation
                                 continue;
                             }
                             Emit(string.Format("  [循环] 已完成 {0} 次，走主出口", done));
-                            loopStack.Pop();
+                            PopLoopGuard(node.Id);
                             loopCounters.Remove(node.Id);   // 完成即清计数：主出口若再次连回本循环会重新计数
                         }
                         else
@@ -1105,11 +1150,13 @@ namespace VisionToolDemo.Vision.Automation
                                 if (m.Found)
                                 {
                                     bool hasScreen = AutomationContext.HasCapture;
+                                    // 屏幕坐标必须带 DPI 换算比（与"鼠标点击"算子同一套算法）；
+                                    // 只加截图原点的话，系统缩放≠100% 时界面显示的"要点哪里"会偏
+                                    var screenPoint = CoordinateSpace.ImageToScreen(
+                                        m.BestCenter.X, m.BestCenter.Y, AutomationContext.CaptureImageToScreenScale);
                                     result.NodeTargets[node.Id] = (
                                         m.BestCenter.X, m.BestCenter.Y,
-                                        (int)Math.Round(AutomationContext.CaptureOriginX + m.BestCenter.X),
-                                        (int)Math.Round(AutomationContext.CaptureOriginY + m.BestCenter.Y),
-                                        hasScreen, m.BestScale);
+                                        screenPoint.X, screenPoint.Y, hasScreen, m.BestScale);
                                 }
                             }
                             else if (taskObj is IResultReporter rep)

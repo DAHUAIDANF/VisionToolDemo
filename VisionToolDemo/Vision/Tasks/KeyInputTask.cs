@@ -145,7 +145,7 @@ namespace VisionToolDemo.Vision.Tasks
                     if (enterAfter == 1) sim.PressKey("Enter");
 
                     // 轮与轮之间也留一点间隔，否则连按会被某些程序合并成一次
-                    if (round < repeat - 1 && keyDelay > 0) System.Threading.Thread.Sleep(keyDelay);
+                    if (round < repeat - 1 && keyDelay > 0) Automation.UiWait.Sleep(keyDelay);
                 }
                 HasAction = true;
             }
@@ -163,7 +163,7 @@ namespace VisionToolDemo.Vision.Tasks
             }
             finally { sim.TypeDelayMs = savedDelay; }
 
-            if (waitMs > 0) System.Threading.Thread.Sleep(waitMs);
+            if (waitMs > 0) Automation.UiWait.Sleep(waitMs);
 
             string shown = content.Length <= 30 ? content : content.Substring(0, 30) + "…";
             var flags = new System.Collections.Generic.List<string>();
@@ -194,7 +194,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (token.Length == 0) continue;
                 if (token.Contains('+')) sim.SendCombo(token);
                 else sim.PressKey(token);
-                if (keyDelay > 0 && i < parts.Length - 1) System.Threading.Thread.Sleep(keyDelay);
+                if (keyDelay > 0 && i < parts.Length - 1) Automation.UiWait.Sleep(keyDelay);
             }
         }
     }

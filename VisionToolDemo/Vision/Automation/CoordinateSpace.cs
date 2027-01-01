@@ -88,25 +88,35 @@ namespace VisionToolDemo.Vision.Automation
         /// <summary>
         /// 这张抓屏图要乘多少才能变成"本进程屏幕坐标"（SetCursorPos 用的那套）。
         ///
-        /// · 图尺寸 ≈ 进程坐标空间（1280x720）→ 1.0（同一个空间，不用换算）
-        /// · 图尺寸 ≈ 物理像素（1920x1080）→ 逻辑/物理（0.667），即"图上的 1 像素 = 0.667 逻辑像素"
-        /// · 都不是（自定义区域、被裁剪）→ 按宽度比例兜底
+        /// **必须按"这次抓的是哪块区域"算**，不能拿图宽去猜整屏：
+        ///     换算比 = 区域宽（本进程逻辑坐标） ÷ 图宽
+        ///   · 100% 缩放：图宽 = 区域宽 → 1.0
+        ///   · 150% 缩放（DPI 不感知进程抓到的是物理像素）：1280 逻辑 → 1920 图宽 → 0.667
+        ///   · 自定区域（800x600 逻辑）：图就是 800 宽 → 1.0
+        ///
+        /// 早期实现是"图宽和虚拟桌面宽/物理屏宽比一下"，在**双显示器下抓主屏**
+        /// （图 1920 / 虚拟桌面 3840）和**自定区域**（图 800 / 虚拟桌面 1920）上
+        /// 会算出 2.0、2.4 这种假的缩放比：之后所有点击坐标被放大，
+        /// 轻则被"坐标不在屏幕范围"拦掉、重则点到错误位置。
+        /// </summary>
+        public static double ImageToScreenScale(Mat image, System.Drawing.Rectangle region)
+        {
+            if (image == null || image.Empty() || image.Cols <= 0) return 1.0;
+            if (region.Width <= 0) return 1.0;
+
+            double s = region.Width / (double)image.Cols;
+            // 1e-3 以内当 1.0：抓屏宽度偶尔差 1 像素，不要把它当成缩放
+            return Math.Abs(s - 1.0) <= 0.001 ? 1.0 : s;
+        }
+
+        /// <summary>
+        /// 不知道抓的是哪块区域时的兜底：按"整个虚拟桌面"算。
+        /// 只有整屏截图才适用；主屏 / 自定区域请用带 region 的重载（否则会算出错误的比）。
         /// </summary>
         public static double ImageToScreenScale(Mat image)
         {
             if (image == null || image.Empty()) return 1.0;
-            var v = ScreenCapture.VirtualBounds;
-            int imgW = image.Cols;
-            if (imgW <= 0) return 1.0;
-
-            // 与本进程坐标空间一致（含"自定区域"这种本来就在同一空间里的情况：
-            // 区域坐标也是逻辑坐标，抓回来的图自然与逻辑 1:1）
-            if (Math.Abs(imgW - v.Width) <= 2) return 1.0;
-
-            var p = PhysicalScreenSize;
-            if (Math.Abs(imgW - p.Width) <= 2) return v.Width / (double)imgW;   // 物理像素 → 逻辑
-
-            return v.Width / (double)imgW;      // 兜底：按宽度等比
+            return ImageToScreenScale(image, ScreenCapture.VirtualBounds);
         }
 
         /// <summary>图像坐标 → 本进程屏幕坐标（含截图原点与缩放换算）</summary>
@@ -188,7 +198,7 @@ namespace VisionToolDemo.Vision.Automation
                 {
                     sb.AppendLine(string.Format("抓屏尺寸：{0}x{1}", full.Cols, full.Rows));
 
-                    double scale = ImageToScreenScale(full);
+                    double scale = ImageToScreenScale(full, ScreenCapture.VirtualBounds);
                     // 我们画的椭圆是**纯红**（BGR 0,0,255），在抓屏图里按颜色找它的质心 ——
                     // 这是独立测量：不拿整屏图里的东西当模板再回找自己（那样永远"对齐"，什么也测不出来）
                     // WPF PointToScreen 在 PerMonitorV2 感知下返回物理像素，与抓屏坐标同一空间

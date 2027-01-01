@@ -438,17 +438,19 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>
         /// 坐标文本：图像坐标 + （本轮确实抓过屏时）换算好的屏幕坐标。
-        /// 鼠标点击算子用的就是"屏幕坐标 = 截图原点 + 图像坐标"这个换算，
-        /// 这里提前算出来，用户不用自己加。
+        ///
+        /// 换算必须走 CoordinateSpace.ImageToScreen（原点 + 缩放比），与"鼠标点击"算子用的
+        /// 完全是同一套 —— 早先这里只加截图原点、不乘 CaptureImageToScreenScale，
+        /// 系统缩放不是 100% 时报出来的"屏幕(x,y)"比实际落点小一截，用户照它去核对干跑会看歪。
         /// </summary>
         private static string CoordText(Point2f center)
         {
             string s = string.Format("目标中心 图像({0:F0},{1:F0})", center.X, center.Y);
             if (Automation.AutomationContext.HasCapture)
             {
-                int sx = (int)Math.Round(Automation.AutomationContext.CaptureOriginX + center.X);
-                int sy = (int)Math.Round(Automation.AutomationContext.CaptureOriginY + center.Y);
-                s += string.Format(" 屏幕({0},{1})", sx, sy);
+                var sp = Automation.CoordinateSpace.ImageToScreen(
+                    center.X, center.Y, Automation.AutomationContext.CaptureImageToScreenScale);
+                s += string.Format(" 屏幕({0},{1})", sp.X, sp.Y);
             }
             return s;
         }

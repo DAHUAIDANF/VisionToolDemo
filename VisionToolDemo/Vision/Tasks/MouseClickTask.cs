@@ -247,7 +247,8 @@ namespace VisionToolDemo.Vision.Tasks
             }
 
             DrawMarker(dst, sx, sy);
-            if (waitMs > 0) System.Threading.Thread.Sleep(waitMs);
+            // 走 UiWait（界面启动时被替换成"带消息泵"的实现）：等待期间窗口不假死
+            if (waitMs > 0) Automation.UiWait.Sleep(waitMs);
 
             string[] modeName = { "单击", "双击", "移动" };
             LastSummary = string.Format("鼠标点击: {0} 屏幕({1},{2})  [{3}]{4}{5}",
