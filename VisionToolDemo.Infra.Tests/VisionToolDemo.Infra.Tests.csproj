@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    跨平台基础设施单元测试（不依赖 WPF / OpenCV）。
+
+    为什么单独一个工程：
+      VisionToolDemo.Tests 的目标框架是 net8.0-windows，只能在 Windows 上跑；
+      而日志、原子写、存储清理这三块是纯 .NET 逻辑，产线也最关心它们的行为。
+      这里直接链接源码（不引用 WPF 工程），用 net8.0 构建，
+      Windows / Linux 都能 `dotnet test`，CI 与云主机上都能拿到真实结果。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>VisionToolDemo.Infra.Tests</RootNamespace>
+    <!-- 被测源码放在主工程里，这里链接编译，保持"只有一份实现" -->
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\VisionToolDemo\Vision\AppLog.cs" Link="Source\AppLog.cs" />
+    <Compile Include="..\VisionToolDemo\Vision\SafeFile.cs" Link="Source\SafeFile.cs" />
+    <Compile Include="..\VisionToolDemo\Vision\StorageCleanup.cs" Link="Source\StorageCleanup.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+</Project>

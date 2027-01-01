@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -33,6 +33,7 @@ namespace VisionToolDemo.Vision
         private static bool _broken;          // 目录不可写时置位，后续调用直接跳过（不反复重试拖慢主流程）
 
         private static string _lastMessage;
+        private static string _lastLevel;      // 级别参与去重：同文本不同级别是两条不同的事件（WARN→ERROR 升级）
         private static DateTime _lastTime;
         private static int _suppressed;
 
@@ -97,8 +98,13 @@ namespace VisionToolDemo.Vision
                     DateTime now = DateTime.Now;
 
                     // 重复消息折叠：同一内容 1 秒内只落一次盘，其余计数，等出现新内容时补一行"重复 N 次"
+                    // 折叠条件里必须包含级别：
+                    // 现场常见“同一条消息先 WARN 后 ERROR”（重试几次后升级为错误），
+                    // 若只看文本，这条 ERROR 会被当成重复吞掉，停机后查日志只剩一条 WARN，
+                    // 责任级别和时间点全错——这是最不该出现的误导。
                     if (!string.IsNullOrEmpty(message)
                         && string.Equals(message, _lastMessage, StringComparison.Ordinal)
+                        && string.Equals(level, _lastLevel, StringComparison.Ordinal)
                         && (now - _lastTime).TotalSeconds < 1.0)
                     {
                         _suppressed++;
@@ -110,7 +116,8 @@ namespace VisionToolDemo.Vision
                     if (_suppressed > 0)
                     {
                         sb.Append(_lastTime.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture))
-                          .Append("  [INFO] 上一条重复 ").Append(_suppressed.ToString(CultureInfo.InvariantCulture)).AppendLine(" 次");
+                          .Append("  [INFO] 上一条 [").Append(_lastLevel ?? "INFO").Append("] 重复 ")
+                          .Append(_suppressed.ToString(CultureInfo.InvariantCulture)).AppendLine(" 次");
                         _suppressed = 0;
                     }
 
@@ -129,6 +136,7 @@ namespace VisionToolDemo.Vision
                     RollIfNeeded();
                     File.AppendAllText(_file, sb.ToString(), new UTF8Encoding(false));
                     _lastMessage = message;
+                    _lastLevel = level;
                     _lastTime = now;
                 }
                 catch

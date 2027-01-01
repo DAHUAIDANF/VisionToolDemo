@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
@@ -58,7 +59,40 @@ namespace VisionToolDemo.Vision
             }
         }
 
+        // 同一进程内按路径排队：临时文件名只带进程号，界面线程（保存配置）与后台线程
+        // （批量写运行记录）同时保存同一份文件时，后一个线程会撞上“文件正被另一进程使用”
+        // （实测 IOException），再叠加前一个线程拿走临时文件，还会出现 FileNotFoundException。
+        // 表现就是“参数改了没存上”，而且弹窗说保存失败——现场最容易当成软件毛病的一类问题。
+        private static readonly object _gateSync = new object();
+        private static readonly Dictionary<string, object> _gates =
+            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+        private static object GateFor(string path)
+        {
+            string key;
+            try { key = Path.GetFullPath(path); } catch { key = path; }
+            lock (_gateSync)
+            {
+                object gate;
+                if (!_gates.TryGetValue(key, out gate))
+                {
+                    gate = new object();
+                    _gates[key] = gate;
+                }
+                return gate;
+            }
+        }
+
         private static void WriteAtomically(string path, Action<Stream> write)
+        {
+            // 进程内同一路径的写入必须串行；跨进程靠临时文件名带进程号区分
+            lock (GateFor(path))
+            {
+                WriteAtomicallyCore(path, write);
+            }
+        }
+
+        private static void WriteAtomicallyCore(string path, Action<Stream> write)
         {
             string dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
