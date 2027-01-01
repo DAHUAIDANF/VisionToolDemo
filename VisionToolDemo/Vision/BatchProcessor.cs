@@ -51,6 +51,15 @@ namespace VisionToolDemo.Vision
         public const string ReportFileName = "批量处理报告.txt";
 
         /// <summary>
+        /// 报表目录：与结果图同目录（自选输出目录，或输入目录下的「处理结果」）。
+        ///
+        /// 报表**不能**写输入目录：现场输入目录常是相机落盘目录或只读共享盘（写不进去 = 报告丢失），
+        /// 而且报告混进源图里，下一批会被一起打包/清盘带走，还容易被当成"又多出一堆图片"。
+        /// </summary>
+        public static string ResolveReportDir(string inputDir, string outputDir)
+            => string.IsNullOrWhiteSpace(outputDir) ? Path.Combine(inputDir, DefaultOutputFolderName) : outputDir;
+
+        /// <summary>
         /// 跑一批。progress(已完成数, 总数, 当前文件) 可为 null。
         /// report 返回报告全文；reportPath 返回报告文件路径（写失败时为空）。
         /// </summary>
@@ -76,9 +85,7 @@ namespace VisionToolDemo.Vision
                 return rows;
             }
 
-            string outRoot = string.IsNullOrWhiteSpace(outputDir)
-                ? Path.Combine(inputDir, DefaultOutputFolderName)
-                : outputDir;
+            string outRoot = ResolveReportDir(inputDir, outputDir);
             try { Directory.CreateDirectory(outRoot); }
             catch (Exception ex)
             {
@@ -89,6 +96,10 @@ namespace VisionToolDemo.Vision
 
             var files = Directory.GetFiles(inputDir)
                 .Where(OperatorChain.IsImageFile)
+                // 排除本软件自己的结果图（xxx_结果.png）：输出目录被选成输入目录时，
+                // 第二次跑会把上一轮的结果图也当源图 —— 结果套结果，判读全乱
+                .Where(f => !Path.GetFileNameWithoutExtension(f)
+                    .EndsWith("_结果", StringComparison.Ordinal))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -172,12 +183,12 @@ namespace VisionToolDemo.Vision
             swAll.Stop();
             progress?.Invoke(files.Count, files.Count, "");
 
-            string csvPath = WriteCsv(rows, inputDir);
-            string xlsxPath = WriteXlsx(rows, inputDir);
+            string csvPath = WriteCsv(rows, outRoot);
+            string xlsxPath = WriteXlsx(rows, outRoot);
             report = BuildReport(inputDir, outRoot, chain, rows, swAll.ElapsedMilliseconds, csvPath, xlsxPath);
             try
             {
-                reportPath = Path.Combine(inputDir, ReportFileName);
+                reportPath = Path.Combine(outRoot, ReportFileName);
                 // 原子写：夜班跑几千张，报告写一半就断电等于整批白跑（失败清单也跟着废）
                 SafeFile.WriteAllText(reportPath, report, Encoding.UTF8);
             }

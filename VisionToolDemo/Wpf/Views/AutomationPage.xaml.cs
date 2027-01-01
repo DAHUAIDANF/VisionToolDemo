@@ -132,7 +132,7 @@ namespace VisionToolDemo.Wpf.Views
 
             Btn("运行", () => RunGraph(false), true);
             Btn("干跑", () => RunGraph(true));
-            Btn("停止", () => SetStatus("停止：本版运行是同步的，真实执行中把鼠标甩到屏幕角落可立即中止"));
+            Btn("停止", StopRun);
             var sep = new Border { Width = 1, Margin = new Thickness(0, 4, 8, 4) };
             sep.SetResourceReference(Border.BackgroundProperty, "Line");
             items.Add(sep);
@@ -1391,6 +1391,25 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>本轮运行是否在跑：等待期间会泵消息，用户可能再点一次“运行”。</summary>
         private bool _running;
 
+        /// <summary>用户按过「停止」：运行器每个节点开始前问一次，命中就退出。</summary>
+        private volatile bool _stopRequested;
+
+        /// <summary>
+        /// 停止当前这轮运行。运行在 UI 线程同步跑，但等待/轮询节点会泵消息，
+        /// 所以按钮点得动、回调也就设得进去（原来这个按钮只是打印一句"甩鼠标到角落"）。
+        /// </summary>
+        private void StopRun()
+        {
+            if (!_running)
+            {
+                SetStatus("当前没有在运行");
+                return;
+            }
+            _stopRequested = true;
+            SetStatus("已请求停止：当前节点执行完就退出（长等待的节点会等它这一轮结束）");
+            VisionToolDemo.Vision.AppLog.Info("自动化：用户点了「停止」");
+        }
+
         private void RunGraph(bool dry, int stepLimit = 0)
         {
             // 运行在 UI 线程同步执行；等待条件/交互等待改成"泵消息"后，运行期间界面是活的，
@@ -1405,6 +1424,7 @@ namespace VisionToolDemo.Wpf.Views
             if (stepLimit <= 0) _stepLimit = 0;
 
             _running = true;
+            _stopRequested = false;     // 上一轮按的「停止」不能延续到这一轮
             try
             {
                 LogBox.Clear();
@@ -1413,11 +1433,12 @@ namespace VisionToolDemo.Wpf.Views
                 AutomationContext.BeginRound();
                 RunRecorder.Begin();
 
-                SetStatus(dry ? "干跑中…（不会真的动鼠标键盘）" : "★真实执行中★ 把鼠标甩到屏幕角落可中止");
+                SetStatus(dry ? "干跑中…（不会真的动鼠标键盘）" : "★真实执行中★ 点「停止」可中止");
                 // 让状态栏先画出来，再开始同步执行（运行器在 UI 线程跑）
                 Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
-                var result = AutomationRunner.Run(_graph, stepLimit > 0 ? stepLimit : 2000, AppendLog);
+                var result = AutomationRunner.Run(_graph, stepLimit > 0 ? stepLimit : 2000, AppendLog,
+                    () => _stopRequested);
                 _result?.DisposeImages();
                 MatImage.ResetCache();          // 上一轮的图已释放，位图缓存不能继续引用它
                 _result = result;
@@ -1429,9 +1450,13 @@ namespace VisionToolDemo.Wpf.Views
                 string dir = RunRecorder.Save(_graph, result, result.Lines, AutomationContext.MmPerPixel);
                 RefreshRecords();
 
+                // 用户按「停止」结束的，不能报成"完成"也不能报成"中止+错误文本"
+                bool stoppedByUser = result.Error == "已按「停止」中止";
                 SetStatus(string.Format("{0}：{1} 步 / {2} 个动作 / {3}ms{4}   记录：{5}",
-                    dry ? "干跑完成" : "真实执行完成", result.Steps, result.Actions, result.TotalMs,
-                    string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error, dir));
+                    stoppedByUser ? "已停止" : (dry ? "干跑完成" : "真实执行完成"),
+                    result.Steps, result.Actions, result.TotalMs,
+                    stoppedByUser || string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error,
+                    dir));
             }
             finally
             {

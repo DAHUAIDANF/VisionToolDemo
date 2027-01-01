@@ -196,8 +196,9 @@ namespace VisionToolDemo.Wpf
                 });
 
                 _reportPath = reportPath;
-                // xlsx 路径是确定的（固定文件名、写在输入目录），不必改 Run 的签名去多传一个 out
-                _xlsxPath = Path.Combine(inDir, BatchProcessor.XlsxFileName);
+                // xlsx 路径是确定的（固定文件名、写在报表目录），不必改 Run 的签名去多传一个 out。
+                // 报表目录 = 结果图目录（自选输出目录，或输入目录下的「处理结果」），不是输入目录本身。
+                _xlsxPath = Path.Combine(BatchProcessor.ResolveReportDir(inDir, outDir), BatchProcessor.XlsxFileName);
                 _bar.Value = _bar.Maximum;
                 _status.Text = cancel.IsCancellationRequested
                     ? string.Format(CultureInfo.InvariantCulture, "已取消：已处理 {0} 个，已处理部分仍导出报表", rows.Count)
@@ -261,9 +262,10 @@ namespace VisionToolDemo.Wpf
             try
             {
                 // 优先 xlsx（两张表：明细 + 判定汇总）；没有就退回 CSV —— 至少让人能打开看到东西
+                string reportDir = BatchProcessor.ResolveReportDir(_inDir.Text.Trim(), _outDir.Text.Trim());
                 string path = File.Exists(_xlsxPath)
                     ? _xlsxPath
-                    : Path.Combine(_inDir.Text.Trim(), BatchProcessor.CsvFileName);
+                    : Path.Combine(reportDir, BatchProcessor.CsvFileName);
 
                 if (!File.Exists(path)) { Ui.Warn("还没有结果表：先跑一次批量处理"); return; }
 
@@ -280,7 +282,9 @@ namespace VisionToolDemo.Wpf
         {
             try
             {
-                string dir = _reportPath.Length > 0 ? Path.GetDirectoryName(_reportPath) : _inDir.Text.Trim();
+                string dir = _reportPath.Length > 0
+                    ? Path.GetDirectoryName(_reportPath)
+                    : BatchProcessor.ResolveReportDir(_inDir.Text.Trim(), _outDir.Text.Trim());
                 if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { Ui.Warn("还没有报告目录"); return; }
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = dir, UseShellExecute = true });
             }

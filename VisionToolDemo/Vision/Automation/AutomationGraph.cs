@@ -790,7 +790,13 @@ namespace VisionToolDemo.Vision.Automation
             };
         }
 
-        public static AutomationRunResult Run(AutomationGraph graph, int maxSteps, Action<string> log)
+        /// <summary>
+        /// 跑一张图。
+        /// shouldStop：可选中止回调，**每个节点开始前**问一次（节点内部的长等待不会被打断，
+        /// 但产线上"点停止要几秒内停下来"靠它足够：最坏是当前节点跑完）。
+        /// </summary>
+        public static AutomationRunResult Run(AutomationGraph graph, int maxSteps, Action<string> log,
+            Func<bool> shouldStop = null)
         {
             var result = new AutomationRunResult();
             if (graph == null) { result.Error = "节点图为空"; return result; }
@@ -884,6 +890,14 @@ namespace VisionToolDemo.Vision.Automation
             {
                 while (cur >= 0)
                 {
+                    // 用户按了「停止」：在下一个节点开始前退出。放在步数检查之前，
+                    // 这样"停止"不会被误报成"步数超上限"。
+                    if (shouldStop != null && shouldStop())
+                    {
+                        result.Error = "已按「停止」中止";
+                        Emit("!! " + result.Error);
+                        break;
+                    }
                     if (++steps > maxSteps)
                     {
                         result.Error = string.Format(

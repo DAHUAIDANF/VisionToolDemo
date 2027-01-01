@@ -55,9 +55,17 @@ namespace VisionToolDemo.Tests
                 // 每一步都得有结果项（三级兜底保证），否则这张表等于空的
                 Assert.All(rows, r => Assert.NotEmpty(r.Steps[0].Results));
 
-                string csvPath = Path.Combine(dir, BatchProcessor.CsvFileName);
+                // 报表与结果图同目录（输入目录下的「处理结果」），**不写输入目录**：
+                // 现场输入目录常是相机落盘或只读共享盘，写不进去 = 报告丢失；混进源图里还会被打包带走
+                string reportDir = BatchProcessor.ResolveReportDir(dir, null);
+                Assert.Equal(Path.Combine(dir, BatchProcessor.DefaultOutputFolderName), reportDir);
+
+                string csvPath = Path.Combine(reportDir, BatchProcessor.CsvFileName);
                 Assert.True(File.Exists(csvPath), "CSV 没生成：" + csvPath);
                 Assert.True(File.Exists(reportPath), "报告没生成");
+                Assert.Equal(reportDir, Path.GetDirectoryName(reportPath));
+                Assert.False(File.Exists(Path.Combine(dir, BatchProcessor.CsvFileName)),
+                    "CSV 不应该写在输入目录里");
 
                 var lines = File.ReadAllLines(csvPath);
                 Assert.Equal("文件,判定,节拍ms,步骤,算子,项目,值,单位,公差,余量,状态,原因", lines[0]);
@@ -72,7 +80,7 @@ namespace VisionToolDemo.Tests
                 Assert.Contains("结果表(CSV)：", report);
 
                 // xlsx 同样要真落盘，且必须是能解开的 zip（解不开＝Excel 打不开）
-                string xlsxPath = Path.Combine(dir, BatchProcessor.XlsxFileName);
+                string xlsxPath = Path.Combine(reportDir, BatchProcessor.XlsxFileName);
                 Assert.True(File.Exists(xlsxPath), "xlsx 没生成：" + xlsxPath);
                 using (var zip = System.IO.Compression.ZipFile.OpenRead(xlsxPath))
                 {

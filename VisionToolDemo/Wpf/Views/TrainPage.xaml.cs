@@ -1419,7 +1419,12 @@ namespace VisionToolDemo.Wpf.Views
             catch { /* 标注文件损坏时忽略，保持空态可重新标注 */ }
         }
 
-        /// <summary>自动保存（切图时调用）：当前图有标注才写 标注.json（参考 labelimage 切图即存）</summary>
+        /// <summary>
+        /// 自动保存（切图时调用）：当前图有标注才写 标注.json（参考 labelimage 切图即存）。
+        ///
+        /// 操作员角色必须跳过：否则"保存标注需要工程师"这道闸门形同虚设 ——
+        /// 操作员随手框一个目标再切个图，训练集照样被改写。这里只提示一次，不弹窗刷屏。
+        /// </summary>
         private void AutoSaveAnnot()
         {
             try
@@ -1428,10 +1433,24 @@ namespace VisionToolDemo.Wpf.Views
                 var dir = TrainDirBox.Text.Trim();
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
                 if (!_annotItems.Any(a => a.Image == _annotCurImg)) return;
+                if (!VisionToolDemo.Vision.Production.AccessControl.IsEngineer)
+                {
+                    if (!_annotBlockedHinted)
+                    {
+                        _annotBlockedHinted = true;   // 一次运行只提示/记一次
+                        ScanInfo.Text = "当前是「操作员」角色：切图不会自动写入 标注.json（改训练集需要工程师）";
+                        VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", "自动保存标注（切图）");
+                        AppendLog("[提示] 操作员角色：切图自动保存已跳过，标注未写入训练集");
+                    }
+                    return;
+                }
                 SaveAnnotNow(dir, quiet: true);
             }
-            catch { /* 自动保存失败不打断切图 */ }
+            catch (Exception ex) { VisionToolDemo.Vision.AppLog.Warn("切图自动保存标注失败（标注仍在界面上）", ex); }
         }
+
+        /// <summary>操作员被拦过自动保存提示没有（避免每次切图都刷提示与审计）</summary>
+        private bool _annotBlockedHinted;
 
         /// <summary>添加标注：当前框 + 标签名 入列表</summary>
         private void BtnAddAnnot_Click(object sender, RoutedEventArgs e)

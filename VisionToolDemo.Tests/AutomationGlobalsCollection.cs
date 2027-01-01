@@ -46,6 +46,8 @@ namespace VisionToolDemo.Tests
             typeof(StorageCleanupTests),
             typeof(ProductionOpsTests),
             typeof(LocateTaskTests),
+            typeof(SafeWriteWiringTests),
+            typeof(StopAndReportDirTests),
         ];
 
         [Fact]
