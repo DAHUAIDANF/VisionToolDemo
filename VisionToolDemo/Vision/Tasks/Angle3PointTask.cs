@@ -43,7 +43,27 @@ namespace VisionToolDemo.Vision.Tasks
                 "左1右2 的 V 形/折线布局。" },
             new TaskParamDesc { ParamName = "最小面积%", Min = 0, Max = 100, DefaultValue = 0,
                 DisplayFormat = "面积:{0}%", Group = "取样" },
+            new TaskParamDesc { ParamName = "角度公差x100", Min = 0, Max = 4500, DefaultValue = 0,
+                DisplayFormat = "公差:{0}x100deg", Group = "判定", Tip = "以 0.01° 为单位填：200 = ±2.00°。" +
+                "判的是「与90偏差」的绝对值 —— 直角工件用它；0=不判。" },
         ];
+
+        protected override double PrimaryValuePx => AngleDeg;
+        protected override string PrimaryLabel => "角度";
+
+        /// <summary>角度是 deg，与像素当量无关，不能走基类的 px/mm 分支</summary>
+        protected override ResultItem PrimaryItem()
+            => R.Num("角度", AngleDeg, "deg", 3);
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            list.Add(R.Num("与90偏差", DeviationFrom90, "deg", 3, AngleTolState));
+            if (!double.IsNaN(AngleTolDeg)) list.Add(R.Num("角度公差", AngleTolDeg, "deg", 2));
+            list.Add(R.Num("臂A", ArmA, "px", 1));
+            list.Add(R.Num("臂B", ArmB, "px", 1));
+            if (!double.IsNaN(AngleDeg))
+                list.Add(R.Text("顶点", string.Format("{0:F1},{1:F2}", Vertex.X, Vertex.Y)));
+        }
 
         /// <summary>是否已由用户在图上手动指定三点（顶点 + 两臂端点）；true 时 Execute 优先用手动点</summary>
         public bool HasManualPoints { get; private set; }
@@ -64,6 +84,8 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = "";
             AngleDeg = ArmA = ArmB = DeviationFrom90 = double.NaN;
             Vertex = EndA = EndB = default;
+            AngleTolState = ResultState.Info;
+            AngleTolDeg = double.NaN;
             LastPointCount = 0;
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
@@ -95,8 +117,9 @@ namespace VisionToolDemo.Vision.Tasks
                 DrawText(dst, string.Format("{0:F2}deg", AngleDeg), Vertex.X - 30, Vertex.Y + 22, Scalar.Yellow);
                 DrawText(dst, string.Format("臂长 {0:F1} / {1:F1}px  与90偏差 {2:F2}deg",
                     ArmA, ArmB, DeviationFrom90), 6, 20, Scalar.LimeGreen);
-                LastSummary = string.Format("三点角度(手动): {0:F3}deg  (顶点({1:F1},{2:F1}), 臂 {3:F1}/{4:F1}px, 与90偏差 {5:F2}deg)",
-                    AngleDeg, Vertex.X, Vertex.Y, ArmA, ArmB, DeviationFrom90);
+                JudgeAngleTolerance(DeviationFrom90, Pv(paramValues, 5));
+                LastSummary = string.Format("三点角度(手动): {0:F3}deg  (顶点({1:F1},{2:F1}), 臂 {3:F1}/{4:F1}px, 与90偏差 {5:F2}deg){6}",
+                    AngleDeg, Vertex.X, Vertex.Y, ArmA, ArmB, DeviationFrom90, AngleTolSuffix());
                 return dst;
             }
 
@@ -181,8 +204,9 @@ namespace VisionToolDemo.Vision.Tasks
             DrawText(dst, string.Format("臂长 {0:F1} / {1:F1}px  与90偏差 {2:F2}deg",
                 ArmA, ArmB, DeviationFrom90), 6, 20, Scalar.LimeGreen);
 
-            LastSummary = string.Format("三点角度: {0:F3}deg  (顶点({1:F1},{2:F1}), 臂 {3:F1}/{4:F1}px, 与90偏差 {5:F2}deg)",
-                AngleDeg, vA.X, vA.Y, ArmA, ArmB, DeviationFrom90);
+            JudgeAngleTolerance(DeviationFrom90, Pv(paramValues, 5));
+            LastSummary = string.Format("三点角度: {0:F3}deg  (顶点({1:F1},{2:F1}), 臂 {3:F1}/{4:F1}px, 与90偏差 {5:F2}deg){6}",
+                AngleDeg, vA.X, vA.Y, ArmA, ArmB, DeviationFrom90, AngleTolSuffix());
             return dst;
         }
     }

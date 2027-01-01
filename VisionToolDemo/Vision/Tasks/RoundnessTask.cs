@@ -54,7 +54,28 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "面积:{0}%", Group = "取样" },
             new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}px", Group = "判定", Tip = "圆度合格线（最小包容环带宽度），像素单位。0=不判。" +
+                "调机阶段没有标定时用它：先跑一次看圆度读数，再填一个略大于该读数的值。" },
+            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，但按微米填（图纸给的是 mm/µm）。" +
+                "需要先填像素当量；两项都填时按 px 那一项判。" },
         ];
+
+        /// <summary>被判定的主测量值 = 圆度（px）</summary>
+        protected override double PrimaryValuePx => RoundnessValue;
+        protected override string PrimaryLabel => "圆度";
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            list.Add(MmPerPixel > 0
+                ? R.Num("拟合半径", Radius * MmPerPixel, "mm", 4)
+                : R.Num("拟合半径", Radius, "px", 2));
+            if (!double.IsNaN(RadiusMin) && !double.IsNaN(RadiusMax))
+                list.Add(R.Text("半径带", string.Format("{0:F2}~{1:F2}px", RadiusMin, RadiusMax)));
+            list.Add(R.Num("圆度/半径", RoundnessRatio, "‰", 3));
+            list.Add(R.Num("残差RMS", Rms, "px", 3));
+        }
 
         public override Mat Execute(Mat srcMat, int[] paramValues)
         {
@@ -62,6 +83,9 @@ namespace VisionToolDemo.Vision.Tasks
             RoundnessValue = Radius = RadiusMin = RadiusMax = Rms = RoundnessRatio = double.NaN;
             LastPointCount = 0;
             Center = default;
+            TolState = ResultState.Info;
+            TolLimitPx = double.NaN;
+            TolNote = "";
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -106,6 +130,9 @@ namespace VisionToolDemo.Vision.Tasks
             }
             Rms = Math.Sqrt(sumSq / pts.Count);
 
+            // 良品分数线：圆度（包容带宽度）不超过公差即 OK
+            JudgeTolerance(RoundnessValue, Pv(paramValues, 7), Pv(paramValues, 8));
+
             // 结果图：拟合圆（绿）、最小/最大包容圆（青/品红）、圆心十字
             var cen = new Point((int)Math.Round(c.Cx), (int)Math.Round(c.Cy));
             Cv2.Circle(dst, cen, (int)Math.Round(c.R), Scalar.LimeGreen, 1, LineTypes.AntiAlias);
@@ -115,11 +142,14 @@ namespace VisionToolDemo.Vision.Tasks
             DrawPoints(dst, pts, new Scalar(90, 90, 90));
             DrawText(dst, string.Format("圆度 {0}", Unit(RoundnessValue)), c.Cx + 0, c.Cy - c.R - 10, Scalar.Yellow);
             DrawText(dst, string.Format("R {0}", Unit(Radius)), 6, 20, Scalar.LimeGreen);
+            if (TolState == ResultState.Ng)
+                DrawText(dst, string.Format("NG: 圆度 {0} > {1}", Unit(RoundnessValue), TolLimitText()),
+                    6, 40, Scalar.Red);
 
             LastSummary = string.Format(
-                "{0}: {1}  (R {2}, 半径带 {3:F2}~{4:F2}, 比值 {5:F2}‰, RMS {6:F3}px, 点数 {7})",
+                "{0}: {1}  (R {2}, 半径带 {3:F2}~{4:F2}, 比值 {5:F2}‰, RMS {6:F3}px, 点数 {7}){8}",
                 HasManualPoints ? "圆度(手动)" : "圆度",
-                Unit(RoundnessValue), Unit(Radius), rMin, rMax, RoundnessRatio, Rms, pts.Count);
+                Unit(RoundnessValue), Unit(Radius), rMin, rMax, RoundnessRatio, Rms, pts.Count, TolSuffix());
             return dst;
         }
     }

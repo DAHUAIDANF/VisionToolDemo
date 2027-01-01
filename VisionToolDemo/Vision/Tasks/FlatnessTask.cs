@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -62,7 +62,32 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "面积:{0}%", Group = "取样" },
             new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}px", Group = "判定", Tip = "平面度合格线（四条边直线度的最大值），像素单位。0=不判。" },
+            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填。需要先填像素当量；两项都填时按 px 判。" },
         ];
+
+        protected override double PrimaryValuePx => FlatnessValue;
+        protected override string PrimaryLabel => "平面度";
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            if (MmPerPixel > 0)
+            {
+                list.Add(R.Num("宽", Width * MmPerPixel, "mm", 4));
+                list.Add(R.Num("高", Height * MmPerPixel, "mm", 4));
+            }
+            else
+            {
+                list.Add(R.Num("宽", Width, "px", 1));
+                list.Add(R.Num("高", Height, "px", 1));
+            }
+            list.Add(R.Num("倾角", AngleDeg, "deg", 2));
+            list.Add(R.Num("矩形度", Rectangularity, "", 3));
+            list.Add(R.Num("对边平行偏差", ParallelismDeviation, "deg", 3));
+            list.Add(R.Num("邻边垂直偏差", PerpendicularityDeviation, "deg", 3));
+        }
 
         public override Mat Execute(Mat srcMat, int[] paramValues)
         {
@@ -73,6 +98,9 @@ namespace VisionToolDemo.Vision.Tasks
             EdgeLength = new double[4];
             for (int i = 0; i < 4; i++) { EdgeStraightness[i] = double.NaN; EdgeLength[i] = double.NaN; }
             LastPointCount = 0;
+            TolState = ResultState.Info;
+            TolLimitPx = double.NaN;
+            TolNote = "";
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -134,6 +162,9 @@ namespace VisionToolDemo.Vision.Tasks
             }
             FlatnessValue = edgeOk[0] || edgeOk[1] || edgeOk[2] || edgeOk[3] ? flat : double.NaN;
 
+            // 良品分数线：四边直线度最大值不超过公差即 OK
+            JudgeTolerance(FlatnessValue, Pv(paramValues, 7), Pv(paramValues, 8));
+
             // 对边平行度：0-2 与 1-3
             double par = 0; bool parOk = false;
             if (edgeOk[0] && edgeOk[2])
@@ -175,7 +206,11 @@ namespace VisionToolDemo.Vision.Tasks
                 DrawText(dst, string.Format("{0:F2}", EdgeStraightness[e]), m.X - 12, m.Y, Scalar.Yellow);
             }
             DrawCross(dst, rr.Center.X, rr.Center.Y, Scalar.Red, 8);
-            DrawText(dst, string.Format("平面度 {0}", Unit(FlatnessValue)), 6, 20, Scalar.Yellow);
+            DrawText(dst, string.Format("平面度 {0}", Unit(FlatnessValue)), 6, 20,
+                TolState == ResultState.Ng ? Scalar.Red : Scalar.Yellow);
+            if (TolState == ResultState.Ng)
+                DrawText(dst, string.Format("NG: 平面度 {0} > {1}", Unit(FlatnessValue), TolLimitText()),
+                    6, 80, Scalar.Red);
             DrawText(dst, string.Format("W{0:F1} H{1:F1} 倾角{2:F2} 矩形度{3:F3}",
                 Width, Height, AngleDeg, Rectangularity), 6, 40, Scalar.LimeGreen);
             DrawText(dst, string.Format("对边平行偏差{0:F3} 邻边垂直偏差{1:F3}",
@@ -183,9 +218,9 @@ namespace VisionToolDemo.Vision.Tasks
 
             LastSummary = string.Format(
                 "平面度: {0}  (矩形 {1:F1}x{2:F1}px 倾角 {3:F2}deg, 对角线 {4:F1}px, 矩形度 {5:F3}, " +
-                "对边平行偏差 {6:F3}deg, 邻边垂直偏差 {7:F3}deg)",
+                "对边平行偏差 {6:F3}deg, 邻边垂直偏差 {7:F3}deg){8}",
                 Unit(FlatnessValue), Width, Height, AngleDeg, Diagonal, Rectangularity,
-                ParallelismDeviation, PerpendicularityDeviation);
+                ParallelismDeviation, PerpendicularityDeviation, TolSuffix());
             return dst;
         }
 

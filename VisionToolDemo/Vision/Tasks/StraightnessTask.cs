@@ -50,7 +50,26 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算", Tip = "每个像素代表多少微米。" +
                 "设为 0 只输出像素单位；设了则同时输出 mm 和 px/mm 归一化直线度。" },
+            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}px", Group = "判定", Tip = "直线度合格线（包容带宽度），像素单位。0=不判。" +
+                "没有标定时先跑一次看读数，再填一个略大于该读数的值。" },
+            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填（图纸给的是 mm/µm）。" +
+                "需要先填像素当量；两项都填时按 px 那一项判。" },
         ];
+
+        protected override double PrimaryValuePx => StraightnessValue;
+        protected override string PrimaryLabel => "直线度";
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            list.Add(R.Num("残差RMS", Rms, "px", 3));
+            list.Add(R.Num("拟合角度", AngleDeg, "deg", 2));
+            if (MmPerPixel > 0)
+                list.Add(R.Num("归一化直线度", StraightnessPerMm, "px/mm", 4));
+            if (!double.IsNaN(StraightnessValue))
+                list.Add(R.Text("最差偏差点", string.Format("{0:F1},{1:F2}", WorstAt.X, WorstAt.Y)));
+        }
 
         /// <summary>是否已由用户在图上手动点过点（≥2）；true 时 Execute 直接用手动点评估直线度</summary>
         public bool HasManualPoints { get; private set; }
@@ -65,6 +84,9 @@ namespace VisionToolDemo.Vision.Tasks
             StraightnessValue = Rms = AngleDeg = StraightnessPerMm = double.NaN;
             LastPointCount = 0;
             WorstAt = default;
+            TolState = ResultState.Info;
+            TolLimitPx = double.NaN;
+            TolNote = "";
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -119,17 +141,24 @@ namespace VisionToolDemo.Vision.Tasks
                     : StraightnessValue / spanPx;
             }
 
+            // 良品分数线：包容带宽度不超过公差即 OK
+            JudgeTolerance(StraightnessValue, Pv(paramValues, 7), Pv(paramValues, 8));
+
             DrawPoints(dst, pts, new Scalar(90, 90, 90));
             DrawFittedLine(dst, line, Scalar.Orange);
             DrawCross(dst, wx, wy, Scalar.Red, 8);
             DrawText(dst, string.Format("直线度 {0}", Unit(StraightnessValue)), wx + 10, wy - 8, Scalar.Yellow);
             DrawText(dst, string.Format("长度 {0:F1}px 角度 {1:F2}deg", spanPx, AngleDeg), 6, 20, Scalar.LimeGreen);
+            if (TolState == ResultState.Ng)
+                DrawText(dst, string.Format("NG: 直线度 {0} > {1}", Unit(StraightnessValue), TolLimitText()),
+                    6, 40, Scalar.Red);
 
             LastSummary = string.Format(
-                "{0}: {1}  (RMS {2:F3}px, 角度 {3:F2}deg, 长度 {4:F1}px, 点数 {5}{6})",
+                "{0}: {1}  (RMS {2:F3}px, 角度 {3:F2}deg, 长度 {4:F1}px, 点数 {5}{6}){7}",
                 HasManualPoints ? "直线度(手动)" : "直线度",
                 Unit(StraightnessValue), Rms, AngleDeg, spanPx, pts.Count,
-                MmPerPixel > 0 ? string.Format(", 归一化 {0:F4}px/mm", StraightnessPerMm) : "");
+                MmPerPixel > 0 ? string.Format(", 归一化 {0:F4}px/mm", StraightnessPerMm) : "",
+                TolSuffix());
             return dst;
         }
     }

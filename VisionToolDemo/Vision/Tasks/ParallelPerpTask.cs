@@ -65,7 +65,32 @@ namespace VisionToolDemo.Vision.Tasks
                 "1左右分：适合近竖直的线对。分错会让两条线被切成同一组。" },
             new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "角度公差x100", Min = 0, Max = 4500, DefaultValue = 0,
+                DisplayFormat = "公差:{0}x100deg", Group = "判定", Tip = "以 0.01° 为单位填：30 = ±0.30°。" +
+                "判的是「偏差」的绝对值（实测夹角 − 理想 0°/90°）；0=不判。" },
         ];
+
+        protected override ResultItem PrimaryItem()
+            => R.Num("夹角", AngleDeg, "deg", 3);
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            list.Add(R.Num("理想角", NominalAngle, "deg", 0));
+            list.Add(R.Num("偏差", AngleDeviation, "deg", 3, AngleTolState));
+            if (!double.IsNaN(AngleTolDeg)) list.Add(R.Num("角度公差", AngleTolDeg, "deg", 2));
+            if (MmPerPixel > 0)
+            {
+                list.Add(R.Num("包容带", ToleranceWidth * MmPerPixel, "mm", 4));
+                list.Add(R.Num("平均间距", MeanGap * MmPerPixel, "mm", 4));
+            }
+            else
+            {
+                list.Add(R.Num("包容带", ToleranceWidth, "px", 1));
+                list.Add(R.Num("平均间距", MeanGap, "px", 1));
+            }
+            list.Add(R.Num("直线度A", StraightnessA, "px", 2));
+            list.Add(R.Num("直线度B", StraightnessB, "px", 2));
+        }
 
         /// <summary>
         /// 把点集按空间连通性切成若干块（网格哈希 + 并查集式合并的简化实现）。
@@ -176,6 +201,7 @@ namespace VisionToolDemo.Vision.Tasks
                 NominalAngle = Mode == 1 ? 90.0 : 0.0;
                 AngleDeviation = AngleDeg - NominalAngle;
                 MmPerPixel = paramValues[8] / 1000.0;
+                JudgeAngleTolerance(AngleDeviation, Pv(paramValues, 9));
 
                 double nlen = Math.Max(dst.Cols, dst.Rows) * 1.5;
                 Cv2.Line(dst,
@@ -188,9 +214,10 @@ namespace VisionToolDemo.Vision.Tasks
                     Scalar.Orange, 2, LineTypes.AntiAlias);
                 DrawText(dst, string.Format("{0}角 {1:F2}deg 偏差 {2:F2}deg",
                     Mode == 1 ? "垂直" : "平行", AngleDeg, AngleDeviation), 6, 20, Scalar.LimeGreen);
-                LastSummary = string.Format("平行垂直度(手动): {0}角 {1:F2}deg 偏差 {2:F2}deg (线长 {3:F0}/{4:F0}px)",
+                LastSummary = string.Format("平行垂直度(手动): {0}角 {1:F2}deg 偏差 {2:F2}deg (线长 {3:F0}/{4:F0}px){5}",
                     Mode == 1 ? "垂直" : "平行", AngleDeg, AngleDeviation,
-                    ManualLine1A.DistanceTo(ManualLine1B), ManualLine2A.DistanceTo(ManualLine2B));
+                    ManualLine1A.DistanceTo(ManualLine1B), ManualLine2A.DistanceTo(ManualLine2B),
+                    AngleTolSuffix());
                 return dst;
             }
 
@@ -303,10 +330,12 @@ namespace VisionToolDemo.Vision.Tasks
                 Mode == 1 ? "垂直度" : "平行度", AngleDeg, AngleDeviation), 6, 20, Scalar.Yellow);
             DrawText(dst, string.Format("包容带 {0}", Unit(ToleranceWidth)), 6, 40, Scalar.Orange);
 
+            JudgeAngleTolerance(AngleDeviation, Pv(paramValues, 9));
             LastSummary = string.Format(
-                "{0}: 夹角 {1:F3}deg (理想 {2:F0}deg, 偏差 {3:+0.000;-0.000}deg), 包容带 {4}, 平均间距 {5}, 直线度 {6}/{7}",
+                "{0}: 夹角 {1:F3}deg (理想 {2:F0}deg, 偏差 {3:+0.000;-0.000}deg), 包容带 {4}, 平均间距 {5}, 直线度 {6}/{7}{8}",
                 Mode == 1 ? "垂直度" : "平行度", AngleDeg, NominalAngle, AngleDeviation,
-                Unit(ToleranceWidth), Unit(MeanGap), Unit(StraightnessA), Unit(StraightnessB));
+                Unit(ToleranceWidth), Unit(MeanGap), Unit(StraightnessA), Unit(StraightnessB),
+                AngleTolSuffix());
             return dst;
         }
     }

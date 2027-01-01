@@ -54,7 +54,31 @@ namespace VisionToolDemo.Vision.Tasks
                 "调大更细但更慢，180 对应每 2 度一个采样。" },
             new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}px", Group = "判定", Tip = "同心度合格线（两圆心距离），像素单位。0=不判。" },
+            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填。需要先填像素当量；两项都填时按 px 判。" },
         ];
+
+        protected override double PrimaryValuePx => Offset;
+        protected override string PrimaryLabel => "同心度";
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            if (MmPerPixel > 0)
+            {
+                list.Add(R.Num("外半径", RadiusOuter * MmPerPixel, "mm", 4));
+                list.Add(R.Num("内半径", RadiusInner * MmPerPixel, "mm", 4));
+            }
+            else
+            {
+                list.Add(R.Num("外半径", RadiusOuter, "px", 2));
+                list.Add(R.Num("内半径", RadiusInner, "px", 2));
+            }
+            list.Add(R.Num("偏移方向", OffsetAngle, "deg", 1));
+            list.Add(R.Num("壁厚差", WallVariation, "px", 3));
+            list.Add(R.Num("同心度/外径", OffsetRatio, "‰", 3));
+        }
 
         /// <summary>是否已由用户在图上手动指定两个圆（外圆 + 内圆）；true 时 Execute 直接用手动圆</summary>
         public bool HasManualCircles { get; private set; }
@@ -71,6 +95,9 @@ namespace VisionToolDemo.Vision.Tasks
             WallMax = WallMin = WallVariation = OffsetRatio = double.NaN;
             CenterOuter = CenterInner = default;
             LastPointCount = 0;
+            TolState = ResultState.Info;
+            TolLimitPx = double.NaN;
+            TolNote = "";
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -205,6 +232,9 @@ namespace VisionToolDemo.Vision.Tasks
             OffsetAngle = Math.Atan2(oy, ox) * 180.0 / Math.PI;
             OffsetRatio = outer.R > 1e-9 ? 1000.0 * Offset / outer.R : double.NaN;
 
+            // 良品分数线：内外圆心距不超过公差即 OK
+            JudgeTolerance(Offset, Pv(paramValues, 5), Pv(paramValues, 6));
+
             // 壁厚：沿内圆每个方向，从内圆心径向找外圆交点。
             // 外圆心与内圆心不同心，所以用"射线与外圆求交"而不是 2*(R外-R内)。
             WallMax = double.MinValue; WallMin = double.MaxValue;
@@ -246,11 +276,14 @@ namespace VisionToolDemo.Vision.Tasks
             DrawText(dst, string.Format("同心度 {0}", Unit(Offset)),
                 outer.Cx - 40, outer.Cy - outer.R - 10, Scalar.Yellow);
             DrawText(dst, string.Format("R外 {0}  R内 {1}", Unit(RadiusOuter), Unit(RadiusInner)), 6, 20, Scalar.LimeGreen);
+            if (TolState == ResultState.Ng)
+                DrawText(dst, string.Format("NG: 同心度 {0} > {1}", Unit(Offset), TolLimitText()),
+                    6, 40, Scalar.Red);
 
             LastSummary = string.Format(
-                "同心度: {0}  (R外 {1}, R内 {2}, 方向 {3:F1}deg, 壁厚 {4:F2}~{5:F2}px 差 {6:F2}, 比值 {7:F2}‰)",
+                "同心度: {0}  (R外 {1}, R内 {2}, 方向 {3:F1}deg, 壁厚 {4:F2}~{5:F2}px 差 {6:F2}, 比值 {7:F2}‰){8}",
                 Unit(Offset), Unit(RadiusOuter), Unit(RadiusInner), OffsetAngle,
-                WallMin, WallMax, WallVariation, OffsetRatio);
+                WallMin, WallMax, WallVariation, OffsetRatio, TolSuffix());
             return dst;
         }
 

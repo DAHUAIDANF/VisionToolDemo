@@ -51,6 +51,19 @@ namespace VisionToolDemo.Vision.Tasks
         /// <summary>最近一次拟合的迭代次数（代数模式恒为 0）</summary>
         public int LastIterations { get; private set; }
 
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            list.Add(R.Int("椭圆个数", EllipseCount, "个"));
+            if (EllipseCount <= 0) return;
+            list.Add(R.Num("最佳RMS", BestRms, "px", 3));
+            list.Add(R.Num("长轴", Best.Semimajor * 2, "px", 2));
+            list.Add(R.Num("短轴", Best.Semiminor * 2, "px", 2));
+            list.Add(R.Num("轴比", Best.AxisRatio, "", 4));
+            list.Add(R.Num("倾角", Best.ThetaDeg, "deg", 2));
+            list.Add(R.Text("中心", string.Format("{0:F1},{1:F2}", Best.Cx, Best.Cy)));
+            list.Add(R.Int("拟合点数", BestPoints, "个"));
+        }
+
         public override TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc { ParamName = "取样方式 0轮廓1亚像素", Min = 0, Max = 1, DefaultValue = 0,

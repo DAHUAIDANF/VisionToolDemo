@@ -15,7 +15,7 @@ namespace VisionToolDemo.Vision.Tasks
     ///   0 = 二值轮廓（阈值 + 找轮廓）—— 适合形状干净、能整块二值化的目标
     ///   1 = 亚像素边缘（灰度梯度 + 抛物线拟合）—— 适合尺寸量测，精度到 0.1px 级
     /// </summary>
-    public abstract class GdtTaskBase : IVisionTask, IResultReporter
+    public abstract class GdtTaskBase : IVisionTask, IResultReporter, IStructuredResult
     {
         public abstract string TaskName { get; }
         public string LastSummary { get; protected set; } = "";
@@ -44,6 +44,148 @@ namespace VisionToolDemo.Vision.Tasks
             if (reference > 1e-9)
                 s += string.Format("({0:F3}%)", 100.0 * px / reference);
             return s;
+        }
+
+        // ------------------------------------------------------------------ 良品分数线
+        //
+        // 形位公差算子原来只报数（圆度 0.42mm、直线度 0.08mm…），判不判全靠人看，
+        // 结果面板上一排"—"。这里补上和产线一致的判定口径：**单边上限**，
+        // 公差可填两个单位任选其一：
+        //   「公差上限px」——按像素填，不依赖标定，调机阶段直接量
+        //   「公差上限um」——按微米填（ISO 图纸都是 mm/µm），需要先填像素当量
+        // 两者都填时以 px 为准（更"直接"，不会因为当量填错而偷偷改变判定）。
+        // 都为 0 = 不判（沿用旧行为），保证老流水线参数数组少两个值也不会变盘。
+
+        /// <summary>本次判定结果：Info=没设公差或测不出</summary>
+        public ResultState TolState { get; protected set; } = ResultState.Info;
+
+        /// <summary>折算到像素的公差上限；未设公差为 NaN</summary>
+        public double TolLimitPx { get; protected set; } = double.NaN;
+
+        /// <summary>设了公差但无法判定时的原因（如未填像素当量），给现场一句人话</summary>
+        public string TolNote { get; protected set; } = "";
+
+        /// <summary>
+        /// 判定主测量值是否在公差内。valuePx 单位像素；测不出（NaN）时保持 Info。
+        /// </summary>
+        protected void JudgeTolerance(double valuePx, int tolPx, int tolUm)
+        {
+            TolState = ResultState.Info;
+            TolLimitPx = double.NaN;
+            TolNote = "";
+            if (double.IsNaN(valuePx)) return;
+
+            if (tolPx > 0)
+            {
+                TolLimitPx = tolPx;
+            }
+            else if (tolUm > 0)
+            {
+                if (MmPerPixel <= 0)
+                {
+                    // 不当"0 公差=必 NG"也不当"没设"，明确告诉现场为什么没判
+                    TolNote = "公差填的是 um，但没填像素当量，无法换算";
+                    return;
+                }
+                TolLimitPx = tolUm / 1000.0 / MmPerPixel;
+            }
+            else return;
+
+            TolState = valuePx <= TolLimitPx + 1e-9 ? ResultState.Ok : ResultState.Ng;
+        }
+
+        /// <summary>安全取参：老流水线存的参数数组比新版短，直接下标会抛 IndexOutOfRange</summary>
+        protected static int Pv(int[] values, int index)
+            => values != null && index >= 0 && index < values.Length ? values[index] : 0;
+
+        /// <summary>公差上限的文字（带单位）：px 与 µm 谁在用就写谁</summary>
+        protected string TolLimitText()
+        {
+            if (double.IsNaN(TolLimitPx)) return "";
+            return MmPerPixel > 0
+                ? string.Format("{0:F4}mm", TolLimitPx * MmPerPixel)
+                : string.Format("{0:F1}px", TolLimitPx);
+        }
+
+        /// <summary>摘要尾巴：设了公差才有内容，没设时摘要与旧版逐字一致</summary>
+        protected string TolSuffix()
+        {
+            if (TolNote.Length > 0) return "  公差未判：" + TolNote;
+            if (double.IsNaN(TolLimitPx)) return "";
+            return string.Format("  ≤{0} {1}", TolLimitText(), TolState == ResultState.Ok ? "OK" : "NG");
+        }
+
+        // ---- 角度类公差（三点角度 / 平行垂直度）：单位 0.01° ----
+        //
+        // 角度不能用 µm/px 那套：它的量纲是"度"。参数只能填整数，直接用整度太粗
+        // （±1° 的公差在产线上等于没有），所以参数按 **0.01°** 为单位填，200 = ±2.00°。
+
+        /// <summary>角度判定结果</summary>
+        public ResultState AngleTolState { get; protected set; } = ResultState.Info;
+
+        /// <summary>角度公差（度）；未设为 NaN</summary>
+        public double AngleTolDeg { get; protected set; } = double.NaN;
+
+        /// <summary>按偏差绝对值判角度公差。tolCentiDeg 单位 0.01°，0=不判</summary>
+        protected void JudgeAngleTolerance(double deviationDeg, int tolCentiDeg)
+        {
+            AngleTolState = ResultState.Info;
+            AngleTolDeg = double.NaN;
+            if (double.IsNaN(deviationDeg) || tolCentiDeg <= 0) return;
+            AngleTolDeg = tolCentiDeg / 100.0;
+            AngleTolState = Math.Abs(deviationDeg) <= AngleTolDeg + 1e-9 ? ResultState.Ok : ResultState.Ng;
+        }
+
+        protected string AngleTolSuffix()
+        {
+            if (double.IsNaN(AngleTolDeg)) return "";
+            return string.Format("  |偏差|≤{0:F2}deg {1}", AngleTolDeg,
+                AngleTolState == ResultState.Ok ? "OK" : "NG");
+        }
+
+        /// <summary>被判定的主测量值（像素）。测不出来返回 NaN</summary>
+        protected virtual double PrimaryValuePx => double.NaN;
+
+        /// <summary>主测量值的名字（圆度/直线度/平面度/同心度/距离…）</summary>
+        protected virtual string PrimaryLabel => "";
+
+        /// <summary>各算子自己的附加几何项，由子类补齐</summary>
+        protected virtual void AddExtraItems(List<ResultItem> list) { }
+
+        /// <summary>
+        /// 主测量值那一行。长度类的单位随当量在 px/mm 之间切；角度类（三点角度/平行垂直度）
+        /// 是 deg，与当量无关，所以允许子类整个换掉这一行。
+        /// </summary>
+        protected virtual ResultItem PrimaryItem()
+        {
+            if (PrimaryLabel.Length == 0) return null;
+            double v = PrimaryValuePx;
+            return MmPerPixel > 0
+                ? R.Num(PrimaryLabel, v * MmPerPixel, "mm", 4, TolState)
+                : R.Num(PrimaryLabel, v, "px", 3, TolState);
+        }
+
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(10);
+                ResultItem primary = PrimaryItem();
+                if (primary != null) list.Add(primary);
+
+                if (!double.IsNaN(TolLimitPx))
+                    list.Add(MmPerPixel > 0
+                        ? R.Num("公差上限", TolLimitPx * MmPerPixel, "mm", 4)
+                        : R.Num("公差上限", TolLimitPx, "px", 1));
+                else if (TolNote.Length > 0)
+                    list.Add(R.Text("公差判定", TolNote));
+
+                AddExtraItems(list);
+
+                if (LastPointCount > 0) list.Add(R.Int("有效点数", LastPointCount, "个"));
+                if (MmPerPixel > 0) list.Add(R.Num("像素当量", MmPerPixel * 1000.0, "um", 1));
+                return list;
+            }
         }
 
         /// <summary>

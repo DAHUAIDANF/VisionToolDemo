@@ -45,7 +45,25 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "面积:{0}%", Group = "取样", Tip = "滤掉小于图面此比例的噪点块。" },
             new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}px", Group = "判定", Tip = "距离合格线，像素单位；这里判的是上限，距离越小越好。" +
+                "0=不判。需要下限（孔距不得小于…）请用区间上下限那类算子。" },
+            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填。需要先填像素当量；两项都填时按 px 判。" },
         ];
+
+        protected override double PrimaryValuePx => Distance;
+        protected override string PrimaryLabel => "距离";
+
+        protected override void AddExtraItems(List<ResultItem> list)
+        {
+            list.Add(R.Num("dx", DeltaX, "px", 3));
+            list.Add(R.Num("dy", DeltaY, "px", 3));
+            list.Add(R.Num("连线角度", AngleDeg, "deg", 2));
+            if (!double.IsNaN(Distance))
+                list.Add(R.Text("两端点", string.Format("{0:F1},{1:F1} → {2:F2},{3:F2}",
+                    PointA.X, PointA.Y, PointB.X, PointB.Y)));
+        }
 
         /// <summary>是否已由用户在图上手动指定两点；true 时 Execute 优先用手动点测距离</summary>
         public bool HasManualPoints { get; private set; }
@@ -67,6 +85,9 @@ namespace VisionToolDemo.Vision.Tasks
             Distance = DeltaX = DeltaY = AngleDeg = double.NaN;
             PointA = PointB = default;
             LastPointCount = 0;
+            TolState = ResultState.Info;
+            TolLimitPx = double.NaN;
+            TolNote = "";
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
@@ -89,8 +110,12 @@ namespace VisionToolDemo.Vision.Tasks
                     (PointA.X + PointB.X) / 2 - 40, (PointA.Y + PointB.Y) / 2 - 8, Scalar.Yellow);
                 DrawText(dst, string.Format("dx {0:F2}  dy {1:F2}  ang {2:F2}deg", DeltaX, DeltaY, AngleDeg),
                     6, 20, Scalar.LimeGreen);
-                LastSummary = string.Format("点到点距离(手动): {0}  (dx {1:F3}px, dy {2:F3}px, 角度 {3:F2}deg)",
-                    Unit(Distance), DeltaX, DeltaY, AngleDeg);
+                JudgeTolerance(Distance, Pv(paramValues, 6), Pv(paramValues, 7));
+                if (TolState == ResultState.Ng)
+                    DrawText(dst, string.Format("NG: 距离 {0} > {1}", Unit(Distance), TolLimitText()),
+                        6, 40, Scalar.Red);
+                LastSummary = string.Format("点到点距离(手动): {0}  (dx {1:F3}px, dy {2:F3}px, 角度 {3:F2}deg){4}",
+                    Unit(Distance), DeltaX, DeltaY, AngleDeg, TolSuffix());
                 return dst;
             }
             int threshold = paramValues[0], polarity = paramValues[1], feature = paramValues[2];
@@ -169,8 +194,12 @@ namespace VisionToolDemo.Vision.Tasks
             DrawText(dst, string.Format("dx {0:F2}  dy {1:F2}  ang {2:F2}deg", DeltaX, DeltaY, AngleDeg),
                 6, 20, Scalar.LimeGreen);
 
-            LastSummary = string.Format("点到点距离: {0}  (dx {1:F3}px, dy {2:F3}px, 角度 {3:F2}deg)",
-                Unit(Distance), DeltaX, DeltaY, AngleDeg);
+            JudgeTolerance(Distance, Pv(paramValues, 6), Pv(paramValues, 7));
+            if (TolState == ResultState.Ng)
+                DrawText(dst, string.Format("NG: 距离 {0} > {1}", Unit(Distance), TolLimitText()),
+                    6, 40, Scalar.Red);
+            LastSummary = string.Format("点到点距离: {0}  (dx {1:F3}px, dy {2:F3}px, 角度 {3:F2}deg){4}",
+                Unit(Distance), DeltaX, DeltaY, AngleDeg, TolSuffix());
             return dst;
         }
     }
