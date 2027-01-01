@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json;
 using OpenCvSharp;
@@ -8,6 +9,33 @@ using OpenCvSharp;
 namespace VisionToolDemo.Vision
 {
     /// <summary>算子链里的一步（可序列化：算子名 + 参数 + 模板图）</summary>
+    /// <summary>
+    /// 一条"参数绑定"：把上游某一步的结果项，按比例换算后写进本步的某个数值参数。
+    ///
+    /// 这就是商业视觉软件里"下游工具的输入端子接上游工具的输出"的最小实现：
+    /// 例如"圆拟合"算出的直径，直接作为"位置度"判定的标称值；或者"模板匹配"的中心 X
+    /// 直接作为"卡尺"的起始位置，不用人工抄数。
+    ///
+    /// 为什么用"步骤下标 + 结果项名称"而不是端口对象：链文件是给人看、给现场改的 JSON，
+    /// 下标与名称都是可读的；真做端口图再引一层节点 ID，文件反而没法手改。
+    /// </summary>
+    public sealed class ChainBinding
+    {
+        /// <summary>本步第几个数值参数（Values 的下标）</summary>
+        public int Param { get; set; }
+
+        /// <summary>上游步骤下标（0 基，必须小于本步下标）</summary>
+        public int SourceStep { get; set; }
+
+        /// <summary>上游结果项名称，如"中心X""匹配分数"</summary>
+        public string Key { get; set; } = "";
+
+        /// <summary>换算系数（结果 × Scale + Offset），用于 px→mm 之类的单位换算</summary>
+        public double Scale { get; set; } = 1.0;
+
+        public double Offset { get; set; }
+    }
+
     public sealed class ChainStepData
     {
         public string OpName { get; set; } = "";
@@ -19,6 +47,9 @@ namespace VisionToolDemo.Vision
 
         /// <summary>模板/参考图（PNG 的 base64；空 = 这个算子不需要模板）</summary>
         public string TemplatePngBase64 { get; set; } = "";
+
+        /// <summary>参数绑定（下游引用上游结果）；旧链文件没有该字段，为 null</summary>
+        public List<ChainBinding> Bindings { get; set; }
     }
 
     /// <summary>一步的执行结果</summary>
@@ -154,7 +185,21 @@ namespace VisionToolDemo.Vision
                             sp.NodeText = (ti >= 0 && step.Texts != null && ti < step.Texts.Length && step.Texts[ti] != null)
                                 ? step.Texts[ti] : "";
                         }
-                        Mat output = task.Execute(current, step.Values ?? Array.Empty<int>());
+                        int[] values = step.Values ?? Array.Empty<int>();
+                        if (step.Bindings != null && step.Bindings.Count > 0)
+                        {
+                            int[] bound = (int[])values.Clone();
+                            string bindErr = ApplyBindings(step.Bindings, results, i, bound);
+                            if (bindErr != null)
+                            {
+                                row.Ok = false;
+                                row.Summary = bindErr;
+                                error = string.Format("第 {0} 步（{1}）参数绑定失败：{2}", i + 1, step.OpName, bindErr);
+                                return last;
+                            }
+                            values = bound;
+                        }
+                        Mat output = task.Execute(current, values);
                         sw.Stop();
 
                         row.Ms = sw.ElapsedMilliseconds;
@@ -192,6 +237,53 @@ namespace VisionToolDemo.Vision
                 // 模板只是"注入用"的临时对象，执行完就该释放（各算子不会接管它的所有权）
                 foreach (var t in temps) t?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// 解析参数绑定（把上游结果写进本步参数）。返回 null=成功，否则为失败原因。
+        ///
+        /// 取值来源是本轮**已经执行过**的步骤的结构化结果（IStructuredResult），
+        /// 所以下游必须接在上游之后（SourceStep 越界或指到自己都算错链，直接报错而不是猜个值）。
+        /// 解析失败（结果项不存在、值不是数字、参数下标越界）时宁可让这一步失败，
+        /// 也不能拿默认值继续跑——产线上"用了错数值还判 OK"比"报错停机"危险得多。
+        /// </summary>
+        public static string ApplyBindings(IList<ChainBinding> bindings, IList<ChainStepResult> done,
+            int stepIndex, int[] values)
+        {
+            if (bindings == null) return null;
+            for (int b = 0; b < bindings.Count; b++)
+            {
+                var bind = bindings[b];
+                if (bind == null) continue;
+                if (bind.SourceStep < 0 || bind.SourceStep >= stepIndex)
+                    return string.Format("绑定 {0} 的来源步骤 {1} 无效（必须小于本步 {2}）", b + 1, bind.SourceStep, stepIndex);
+                if (bind.SourceStep >= done.Count)
+                    return string.Format("绑定 {0} 的来源步骤 {1} 尚未执行", b + 1, bind.SourceStep);
+                if (bind.Param < 0 || values == null || bind.Param >= values.Length)
+                    return string.Format("绑定 {0} 的参数下标 {1} 越界（本步共 {2} 个参数）",
+                        b + 1, bind.Param, values?.Length ?? 0);
+
+                var src = done[bind.SourceStep];
+                ResultItem hit = null;
+                if (src?.Results != null)
+                {
+                    for (int k = 0; k < src.Results.Count; k++)
+                    {
+                        if (string.Equals(src.Results[k]?.Name, bind.Key, StringComparison.Ordinal)) { hit = src.Results[k]; break; }
+                    }
+                }
+                if (hit == null)
+                    return string.Format("上游第 {0} 步没有名为「{1}」的结果项", bind.SourceStep + 1, bind.Key);
+
+                if (!double.TryParse(hit.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double num))
+                    return string.Format("上游结果「{0}」的值不是数字：{1}", bind.Key, hit.Value);
+
+                double v = num * bind.Scale + bind.Offset;
+                if (double.IsNaN(v) || double.IsInfinity(v))
+                    return string.Format("上游结果「{0}」换算后不是有效数值", bind.Key);
+                values[bind.Param] = (int)Math.Round(Math.Clamp(v, int.MinValue, int.MaxValue));
+            }
+            return null;
         }
 
         /// <summary>
@@ -239,6 +331,23 @@ namespace VisionToolDemo.Vision
                 var task = VisionTaskRegistry.GetTask(step.OpName);
                 if (task == null)
                     return string.Format("第 {0} 步的算子不存在：{1}", i + 1, step.OpName);
+
+                // 参数绑定：只能指向上游步骤，参数下标必须落在本步参数个数内
+                if (step.Bindings != null)
+                {
+                    for (int b = 0; b < step.Bindings.Count; b++)
+                    {
+                        var bind = step.Bindings[b];
+                        if (bind == null) continue;
+                        if (bind.SourceStep < 0 || bind.SourceStep >= i)
+                            return string.Format("第 {0} 步（{1}）的参数绑定 {2} 指向了不存在的上游步骤 {3}（必须小于本步序号）",
+                                i + 1, step.OpName, b + 1, bind.SourceStep);
+                        if (bind.Param < 0)
+                            return string.Format("第 {0} 步（{1}）的参数绑定 {2} 下标为负数", i + 1, step.OpName, b + 1);
+                        if (string.IsNullOrWhiteSpace(bind.Key))
+                            return string.Format("第 {0} 步（{1}）的参数绑定 {2} 没有指定结果项名称", i + 1, step.OpName, b + 1);
+                    }
+                }
 
                 if (Automation.AutomationSupport.NeedsTemplate(task)
                     && Automation.AutomationSupport.TemplateRequired(task))

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -15,6 +15,48 @@ namespace VisionToolDemo.Wpf.Views
     /// </summary>
     public partial class SettingsPage : UserControl
     {
+        /// <summary>刷新角色显示（切页/切换后调用）</summary>
+        private void RefreshRoleInfo()
+        {
+            RoleInfo.Text = "当前角色：" + Vision.Production.AccessControl.RoleText
+                            + (Vision.Production.AccessControl.IsDefaultPassword ? "（仍在使用出厂口令 admin，请尽快修改）" : "");
+            PwdHint.Text = "";
+        }
+
+        private void BtnToEngineer_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            string err = Vision.Production.AccessControl.TrySetRole(Vision.Production.AccessRole.Engineer, PwdBox.Password);
+            PwdBox.Password = "";
+            RefreshRoleInfo();
+            if (err != null) { PwdHint.Text = err; Ui.Warn(err); return; }
+            PwdHint.Text = "已切换到工程师";
+        }
+
+        private void BtnToOperator_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            // 退回操作员不需要口令（越权方向相反：谁都能把自己"降级"）
+            string err = Vision.Production.AccessControl.TrySetRole(Vision.Production.AccessRole.Operator, null);
+            RefreshRoleInfo();
+            PwdHint.Text = err ?? "已切换到操作员";
+        }
+
+        private void BtnChangePwd_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            string err = Vision.Production.AccessControl.ChangePassword(PwdBox.Password, PwdNew.Password);
+            PwdBox.Password = "";
+            PwdNew.Password = "";
+            RefreshRoleInfo();
+            PwdHint.Text = err ?? "口令已更新";
+            if (err != null) Ui.Warn(err);
+        }
+
+        private void BtnShiftReport_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            string path = Vision.Production.ShiftReport.ExportHtml(System.DateTime.Today, out string error);
+            if (path == null) { ShiftHint.Text = "导出失败：" + error; return; }
+            ShiftHint.Text = "已生成：" + System.IO.Path.GetFileName(path);
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
+        }
         private readonly SettingsViewModel _vm = new();
 
         public SettingsPage()
@@ -23,6 +65,7 @@ namespace VisionToolDemo.Wpf.Views
             DataContext = _vm;
             ThemeManager.RegisterPage(this);
             BuildThemeCards();
+            RefreshRoleInfo();
 
             // 状态栏文字：经 ViewModel 事件 → 主窗口 SetStatus
             _vm.StatusRequested += msg => (Window.GetWindow(this) as MainWindow)?.SetStatus(msg);

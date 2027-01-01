@@ -44,8 +44,11 @@ namespace VisionToolDemo
 
             // 生产日志：现场排障的第一手证据（%LOCALAPPDATA%\VisionToolDemo\logs）
             VisionToolDemo.Vision.AppLog.Initialize();
+            // 审计与权限：必须在日志之后（审计复用同一目录），在任何界面动作之前
+            VisionToolDemo.Vision.Production.AuditLog.Initialize();
+            VisionToolDemo.Vision.Production.AccessControl.Initialize();
             VisionToolDemo.Vision.AppLog.Info("界面启动：v" + typeof(Program).Assembly.GetName().Version
-                + "，进程 " + Environment.ProcessId);
+                + "，进程 " + Environment.ProcessId + "，角色 " + VisionToolDemo.Vision.Production.AccessControl.RoleText);
 
             // 存储自动回收（后台线程）：运行记录/截图只增不减会把产线机器的盘塞满
             VisionToolDemo.Vision.StorageCleanup.CleanupAtStartup(
@@ -126,6 +129,8 @@ namespace VisionToolDemo
             Console.WriteLine();
 
             VisionToolDemo.Vision.AppLog.Initialize();
+            VisionToolDemo.Vision.Production.AuditLog.Initialize();
+            VisionToolDemo.Vision.Production.AccessControl.Initialize();
             VisionToolDemo.Vision.AppLog.Info("无界面运行：" + graphPath + "，模式 " + (real ? "真实执行" : "干跑")
                 + "，轮数 " + repeat);
 

@@ -42,6 +42,41 @@
                      FontFamily="{StaticResource MonoFont}" Background="{DynamicResource InputBg}" Margin="0,0,0,14"
                      Text="{Binding ReportText}" />
 
+            <TextBlock Text="操作权限" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock x:Name="RoleInfo" Style="{StaticResource DimText}" Text="当前角色：工程师" />
+                    <TextBlock Style="{StaticResource FaintText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="操作员模式下：只能开图、运行、看结果与导出报表；改参数、改算子链、换配方需要工程师口令（每次切回流水线页自动生效）。" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <PasswordBox x:Name="PwdBox" Width="180" VerticalAlignment="Center"
+                                     ToolTip="工程师口令（首次安装默认 admin，请尽快修改）" />
+                        <Button x:Name="BtnToEngineer" Content="切换到工程师" Style="{StaticResource FlatButton}" Margin="8,0,0,0"
+                                Click="BtnToEngineer_Click" />
+                        <Button x:Name="BtnToOperator" Content="回到操作员" Style="{StaticResource FlatButton}" Margin="8,0,0,0"
+                                Click="BtnToOperator_Click" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <PasswordBox x:Name="PwdNew" Width="180" VerticalAlignment="Center"
+                                     ToolTip="新口令（至少 4 位）" />
+                        <Button x:Name="BtnChangePwd" Content="修改口令" Style="{StaticResource FlatButton}" Margin="8,0,0,0"
+                                Click="BtnChangePwd_Click"
+                                ToolTip="需要在上面的口令框里填旧口令" />
+                        <TextBlock x:Name="PwdHint" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="班次报表" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="BtnShiftReport" Content="导出今日班次报表" Style="{StaticResource FlatButton}"
+                            Click="BtnShiftReport_Click"
+                            ToolTip="按小时汇总良率与节拍，生成 HTML（数据来自 运行记录\班次-yyyyMMdd.csv）" />
+                    <TextBlock x:Name="ShiftHint" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="目录" Style="{StaticResource SectionHeader}" />
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="BtnShotDir" Content="打开截图目录" Style="{StaticResource FlatButton}" Command="{Binding OpenShotDirCommand}" />

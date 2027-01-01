@@ -90,6 +90,10 @@
                                   ToolTip="勾上后，整条算子链只在原图上拉的那个框里处理（框外不参与）。&#10;请在「原图」页签上拉框：结果图尺寸常与原图不同（可能只有几十像素）。" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="18,0,0,0">
+                        <CheckBox x:Name="ChkLoupe" Content="放大镜" Foreground="{DynamicResource Fg}"
+                                  VerticalAlignment="Center" Margin="0,0,12,0" IsChecked="False"
+                                  ToolTip="光标附近 4 倍放大，看边缘/毛刺时用；不影响框选与拖动"
+                                  Checked="ChkLoupe_Changed" Unchecked="ChkLoupe_Changed" />
                         <Button x:Name="BtnResetView" Content="重置视图" Style="{StaticResource FlatButton}"
                                 Padding="10,3" VerticalAlignment="Center" ToolTip="滚轮缩放、中键或右键拖动平移；点这里回到适应窗口"
                                 Command="{Binding ResetViewCommand}" />
@@ -119,6 +123,11 @@
                               Visibility="Collapsed" IsHitTestVisible="False" />
                         <Ellipse x:Name="MarkerDot" Width="8" Height="8" Stroke="#FF00C8FF" StrokeThickness="1.5"
                                  Fill="Transparent" Visibility="Collapsed" IsHitTestVisible="False" />
+                        <!-- 测量标尺：Shift + 左键拖动画一条线，松手给出像素距离与角度（不改任何算子参数） -->
+                        <Line x:Name="MeasureLine" Stroke="#FF33D6A6" StrokeThickness="2" StrokeDashArray="6 3"
+                              Visibility="Collapsed" IsHitTestVisible="False" />
+                        <TextBlock x:Name="MeasureText" Foreground="#FF33D6A6" FontSize="12" FontWeight="SemiBold"
+                                   Visibility="Collapsed" IsHitTestVisible="False" />
                         <Line x:Name="CaliperLine" Stroke="#FFFFAA00" StrokeThickness="3"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
                         <!-- 圆卡尺临时圆：左键拖动，起点=圆心、拖动距离=半径 -->
@@ -128,6 +137,20 @@
                         <Rectangle x:Name="GcExclude" Stroke="#FFFF5555" StrokeThickness="2"
                                    StrokeDashArray="5 3" Fill="#22FF5555" Visibility="Collapsed" />
                     </Canvas>
+                    <!-- 放大镜：跟随光标显示 4 倍局部放大（不参与命中测试，不挡拖拽） -->
+                    <Border x:Name="Loupe" Width="156" Height="156" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,10,10" BorderThickness="1" BorderBrush="{DynamicResource Line}"
+                            Background="{DynamicResource PanelBg}" Visibility="Collapsed" IsHitTestVisible="False">
+                        <Grid>
+                            <Image x:Name="LoupeImage" Stretch="Fill"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                            <!-- 中心十字：对准的就是光标所在像素 -->
+                            <Line X1="0" Y1="78" X2="156" Y2="78" Stroke="#88FF5555" StrokeThickness="1" />
+                            <Line X1="78" Y1="0" X2="78" Y2="156" Stroke="#88FF5555" StrokeThickness="1" />
+                            <TextBlock x:Name="LoupeText" VerticalAlignment="Bottom" Margin="4,0,0,3"
+                                       FontSize="10" Foreground="{DynamicResource Fg}" />
+                        </Grid>
+                    </Border>
                     <!-- 空状态：没图时居中引导，有图自动隐藏（RenderView 里切换） -->
                     <Border x:Name="EmptyHint" IsHitTestVisible="False"
                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">

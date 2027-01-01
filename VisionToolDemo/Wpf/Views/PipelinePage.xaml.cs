@@ -16,6 +16,7 @@ using Cv2 = OpenCvSharp.Cv2;
 using Vec3b = OpenCvSharp.Vec3b;
 using ImreadModes = OpenCvSharp.ImreadModes;
 using VisionToolDemo.Vision;
+using VisionToolDemo.Vision.Production;
 using VisionToolDemo.Vision.Automation;   // AutomationSupport（模板注入判定）在这里
 using VisionToolDemo.Vision.Tasks;        // MaskTask 等算子在 Tasks 命名空间
 
@@ -58,6 +59,29 @@ namespace VisionToolDemo.Wpf.Views
         private long _sumMs;
 
         /// <summary>开始一次运行：清空上一轮的结果行与 NG 标记（OK/NG 计数跨运行累计，不在这里清）</summary>
+        /// <summary>操作级权限校验：操作员模式下拦下"改参数/改链"这类会改变产线结果的动作</summary>
+        private bool RequireEngineer(string what)
+        {
+            if (AccessControl.IsEngineer) return true;
+            AuditLog.Write("权限拦截", what + "（当前角色=操作员）");
+            Warn("当前是「操作员」模式，" + what + "需要工程师权限。\n请在「设置 → 操作权限」里输入口令切换。");
+            return false;
+        }
+
+        /// <summary>把当前角色映射到界面：操作员模式下参数区与链编辑按钮整体禁用（运行与查看不受影响）</summary>
+        private void ApplyRoleUi()
+        {
+            bool eng = AccessControl.IsEngineer;
+            ParamHost.IsEnabled = eng;
+            BtnAddStep.IsEnabled = eng;
+            BtnClearChain.IsEnabled = eng;
+            BtnUp.IsEnabled = eng;
+            BtnDown.IsEnabled = eng;
+            BtnRemoveStep.IsEnabled = eng;
+            ChkRoi.IsEnabled = eng;
+            if (!eng) SetStatus("操作员模式：可以开图、运行、看结果；改参数/改链需工程师权限（设置 → 操作权限）");
+        }
+
         private void BeginResultCapture()
         {
             _runResults.Clear();
@@ -98,6 +122,9 @@ namespace VisionToolDemo.Wpf.Views
             ResultsGrid.ItemsSource = _runResults;
             UpdateStatsText();
 
+            // 班次统计：每跑一张图一行（关掉软件也留得住，交接班可导出）
+            ShiftReport.Record(ok, ms, _runResults.Count, string.Join(" → ", _chain.Select(c => c.OpName)));
+
             if (!ok)
                 AppLog.Warn(string.Format("视觉链判 NG：{0} 个结果项中{1}{2}",
                     _runResults.Count,
@@ -137,6 +164,106 @@ namespace VisionToolDemo.Wpf.Views
             MarkerDot.Visibility = Visibility.Visible;
         }
 
+        // ================== 放大镜 / 测量标尺 ==================
+        private bool _measuring;                  // Shift+左键测量中
+        private Point _measureStartView;          // 起点（Overlay 坐标，画线用）
+        private double _measureStartImgX, _measureStartImgY;   // 起点（图像像素，算距离用）
+
+        private void ChkLoupe_Changed(object sender, RoutedEventArgs e)
+        {
+            if (ChkLoupe.IsChecked != true)
+            {
+                Loupe.Visibility = Visibility.Collapsed;
+                LoupeImage.Source = null;
+            }
+        }
+
+        /// <summary>
+        /// 更新放大镜：把光标所在的 (cx,cy) 附近一小块裁出来放大显示。
+        ///
+        /// 用 CroppedBitmap 而不是"再画一遍图像"：它只是对现有位图取窗口视图，
+        /// 不会复制整张图（5MP 图每移动一次像素都重建一份会直接把 UI 拖死）。
+        /// 放大倍率 4 倍、显示窗 156px → 裁 39x39 像素，正好一眼看清边缘毛刺。
+        /// </summary>
+        private void UpdateLoupe(int cx, int cy)
+        {
+            if (ChkLoupe.IsChecked != true) { Loupe.Visibility = Visibility.Collapsed; return; }
+            if (View.Source is not System.Windows.Media.Imaging.BitmapSource bmp) { Loupe.Visibility = Visibility.Collapsed; return; }
+
+            const int zoom = 4;
+            const int side = 156;
+            int w = Math.Min(side / zoom, bmp.PixelWidth);
+            int h = Math.Min(side / zoom, bmp.PixelHeight);
+            if (w < 1 || h < 1) { Loupe.Visibility = Visibility.Collapsed; return; }
+
+            int x = Math.Max(0, Math.Min(cx - w / 2, bmp.PixelWidth - w));
+            int y = Math.Max(0, Math.Min(cy - h / 2, bmp.PixelHeight - h));
+            try
+            {
+                LoupeImage.Source = new System.Windows.Media.Imaging.CroppedBitmap(
+                    bmp, new Int32Rect(x, y, w, h));
+                LoupeText.Text = string.Format(CultureInfo.InvariantCulture, "×{0}  {1}x{2}", zoom, w, h);
+                Loupe.Visibility = Visibility.Visible;
+            }
+            catch
+            {
+                // 裁剪越界/位图被替换时不显示，绝不能让放大镜把鼠标移动搞崩
+                Loupe.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>Shift+左键：开始测量（只量距离，不改任何算子参数或 ROI）</summary>
+        private void BeginMeasure(Point viewPoint)
+        {
+            var mat = CurrentDisplayMat();
+            if (mat == null || !TryMapToImage(viewPoint, mat, out int ix, out int iy)) return;
+
+            _measuring = true;
+            _measureStartView = viewPoint;
+            _measureStartImgX = ix;
+            _measureStartImgY = iy;
+            MeasureLine.X1 = viewPoint.X; MeasureLine.Y1 = viewPoint.Y;
+            MeasureLine.X2 = viewPoint.X; MeasureLine.Y2 = viewPoint.Y;
+            MeasureLine.Visibility = Visibility.Visible;
+            MeasureText.Text = "";
+            MeasureText.Visibility = Visibility.Visible;
+            Canvas.SetLeft(MeasureText, viewPoint.X);
+            Canvas.SetTop(MeasureText, viewPoint.Y);
+            View.CaptureMouse();
+            SetStatus("测量：拖动到终点松手（Shift+左键）；结果只显示，不改任何参数");
+        }
+
+        private void UpdateMeasure(Point viewPoint)
+        {
+            MeasureLine.X2 = viewPoint.X;
+            MeasureLine.Y2 = viewPoint.Y;
+
+            var mat = CurrentDisplayMat();
+            if (mat == null || !TryMapToImage(viewPoint, mat, out int ix, out int iy)) return;
+
+            double dx = ix - _measureStartImgX, dy = iy - _measureStartImgY;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            double angle = Math.Atan2(-dy, dx) * 180.0 / Math.PI;   // 屏幕坐标系 Y 向下，取负让"向上"为正角
+            string text = string.Format(CultureInfo.InvariantCulture,
+                "{0:F2} px   ∠{1:F2}°", dist, angle);
+
+            MeasureText.Text = text;
+            double midX = (_measureStartView.X + viewPoint.X) / 2;
+            double midY = (_measureStartView.Y + viewPoint.Y) / 2 - 18;
+            Canvas.SetLeft(MeasureText, midX);
+            Canvas.SetTop(MeasureText, Math.Max(0, midY));
+            PixelInfo.Text = "Δx " + (ix - Math.Round(_measureStartImgX)) + "  Δy " + (iy - Math.Round(_measureStartImgY)) + "   " + text;
+        }
+
+        /// <summary>松手结束测量：结果留在画面上，方便对着结果抄数值（不写入文件、不改参数）</summary>
+        private void EndMeasure()
+        {
+            if (!_measuring) return;
+            _measuring = false;
+            View.ReleaseMouseCapture();
+            SetStatus("测量结束：" + MeasureText.Text + "（再按 Shift+左键可量下一段）");
+        }
+
         private void UpdateStatsText()
         {
             int total = _okCount + _ngCount;
@@ -163,6 +290,8 @@ namespace VisionToolDemo.Wpf.Views
             /// 执行时经 IStringParamTask.NodeText 注入算子（二维码内容等）。</summary>
             public string[] Texts = Array.Empty<string>();
             public Mat Template;               // 需要模板的算子（可空）
+            /// <summary>参数绑定：下游参数引用上游结果（空 = 全部手填，等价旧行为）</summary>
+            public List<ChainBinding> Bindings = new List<ChainBinding>();
             public Mat Input;                  // 本步输入（= 上一步的输出；第 1 步 = 原图）。只引用不拥有，不 Dispose
             public Mat Output;                 // 上次运行的输出（可空）
             public long Ms;
@@ -382,6 +511,8 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>切到本页时安装顶部工具条：打开图片放在最显眼的位置</summary>
         public void OnShown(MainWindow shell)
         {
+            // 每次切回本页都重新按当前角色刷新可编辑状态（在设置页切换角色后回来立即生效）
+            ApplyRoleUi();
             if (shell == null) return;
             var items = new System.Collections.Generic.List<UIElement>();
 
@@ -637,6 +768,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void AddStep_Click(object sender, object e)
         {
+            if (!RequireEngineer("修改算子链（加入算子）")) return;
             if (_browserTask == null || OpList.SelectedItem is not CatalogItem item)
             {
                 SetStatus("先在左侧选一个算子");
@@ -675,6 +807,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void ClearChain_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireEngineer("清空算子链")) return;
             foreach (var s in _chain) { s.Output?.Dispose(); s.Template?.Dispose(); s.Input = null; }
             _chain.Clear();
             _editing = null;
@@ -684,9 +817,9 @@ namespace VisionToolDemo.Wpf.Views
             SetStatus("算子链已清空");
         }
 
-        private void MoveUp_Click(object sender, RoutedEventArgs e) => MoveStep(-1);
+        private void MoveUp_Click(object sender, RoutedEventArgs e) { if (RequireEngineer("调整算子顺序")) MoveStep(-1); }
 
-        private void MoveDown_Click(object sender, RoutedEventArgs e) => MoveStep(1);
+        private void MoveDown_Click(object sender, RoutedEventArgs e) { if (RequireEngineer("调整算子顺序")) MoveStep(1); }
 
         private void MoveStep(int delta)
         {
@@ -701,6 +834,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void RemoveStep_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireEngineer("移除算子")) return;
             if (_editing == null) { SetStatus("先在链里选中一步"); return; }
             _editing.Output?.Dispose();
             _editing.Template?.Dispose();
@@ -1739,6 +1873,12 @@ namespace VisionToolDemo.Wpf.Views
 
         private void View_MouseMove(object sender, MouseEventArgs e)
         {
+            if (_measuring)
+            {
+                UpdateMeasure(e.GetPosition(Overlay));
+                e.Handled = true;
+                return;
+            }
             if (_panning)
             {
                 Point p = e.GetPosition(Overlay);
@@ -1768,6 +1908,7 @@ namespace VisionToolDemo.Wpf.Views
             }
             catch { }
             PixelInfo.Text = string.Format("x: {0}  y: {1}   {2}", x, y, info);
+            UpdateLoupe(x, y);
 
             if (_maskBrushing)
             {
@@ -2384,6 +2525,14 @@ namespace VisionToolDemo.Wpf.Views
 
         private void View_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            // Shift+左键 = 测量标尺。放在所有分支之前：测量跟"当前在哪一步/是不是输入视图"无关，
+            // 拿出来单独一条路径就不会和框选 ROI、画笔、卡尺抢左键。
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            {
+                BeginMeasure(e.GetPosition(Overlay));
+                e.Handled = true;
+                return;
+            }
             // ROI/模板/几何框只在"输入视图"（原图 或 选中步的输入=上一步结果）上画：
             // 像 OCR 这类节点的结果可能只有几十像素（示例里是 63x43），被 Uniform 放大铺满显示区，
             // 在它上面拉框等于用"小图的相对位置"去套真实尺寸的原图 —— 位置必然对不上。
@@ -2556,6 +2705,13 @@ namespace VisionToolDemo.Wpf.Views
 
         private void View_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            if (_measuring)
+            {
+                UpdateMeasure(e.GetPosition(Overlay));
+                EndMeasure();
+                e.Handled = true;
+                return;
+            }
             if (_maskBrushing)
             {
                 // 笔刷结束：松开即完成这条笔画，整链重跑一次把涂黑效果画到结果图
@@ -2963,6 +3119,7 @@ namespace VisionToolDemo.Wpf.Views
                     Values = (int[])(s.Values ?? Array.Empty<int>()).Clone(),
                     Texts = s.Texts != null && s.Texts.Length > 0 ? (string[])s.Texts.Clone() : null,
                     TemplatePngBase64 = OperatorChain.EncodeTemplate(s.Template),
+                    Bindings = s.Bindings == null || s.Bindings.Count == 0 ? null : s.Bindings,
                 });
             return list;
         }
@@ -2978,6 +3135,7 @@ namespace VisionToolDemo.Wpf.Views
                     Values = d.Values ?? Array.Empty<int>(),
                     Texts = d.Texts ?? Array.Empty<string>(),
                     Template = OperatorChain.DecodeTemplate(d.TemplatePngBase64),
+                    Bindings = d.Bindings ?? new List<ChainBinding>(),
                 });
             _editing = null;
             RefreshChain();
@@ -2987,6 +3145,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void ExportChain()
         {
+            if (!RequireEngineer("导出算子链")) return;
             if (_chain.Count == 0) { Warn("算子链是空的：先加入几个算子"); return; }
             var dlg = new SaveFileDialog
             {
@@ -3006,6 +3165,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void ImportChain()
         {
+            if (!RequireEngineer("导入算子链")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "导入算子链",
