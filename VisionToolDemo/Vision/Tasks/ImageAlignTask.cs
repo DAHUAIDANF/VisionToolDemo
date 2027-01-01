@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -9,8 +10,50 @@ namespace VisionToolDemo.Vision.Tasks
     /// 用于多图自动对齐、位置漂移补偿、图像拼接前的配准。
     /// 参数：输出模式（0=对齐图 1=位移量可视化）、绘制位移箭头。
     /// </summary>
-    public class ImageAlignTask : IVisionTask, IResultReporter, IStatefulTask
+    public class ImageAlignTask : IVisionTask, IResultReporter, IStatefulTask, IStructuredResult
     {
+        /// <summary>
+        /// 结构化结果：ΔX / ΔY / 合成位移 / 位移上限判定。
+        ///
+        /// 为什么要有判定项：这个算子原来是"算出位移就完事"，图上永远都能对齐，
+        /// 所以它永远不会 NG —— 相机被撞歪 30 像素也照常"成功"。
+        /// 「位移上限」就是它的良品分数线：0=不判（保持旧行为），填 2 表示位移超过 2px 判 NG。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(5);
+                if (double.IsNaN(ShiftX) || double.IsNaN(ShiftY))
+                {
+                    list.Add(R.Text("位移", "—"));
+                    list.Add(R.Text("说明", LastSummary));
+                    return list;
+                }
+
+                list.Add(R.Num("ΔX", ShiftX, "px", 2));
+                list.Add(R.Num("ΔY", ShiftY, "px", 2));
+                var st = MaxShiftPx > 0 ? (ShiftOk ? ResultState.Ok : ResultState.Ng) : ResultState.Info;
+                list.Add(R.Num("位移", ShiftMagnitude, "px", 2, st));
+                if (MaxShiftPx > 0) list.Add(R.Int("位移上限", MaxShiftPx, "px"));
+                list.Add(R.Text("说明", LastSummary));
+                return list;
+            }
+        }
+
+        /// <summary>本次亚像素位移（像素；NaN=没算出）</summary>
+        public double ShiftX { get; private set; } = double.NaN;
+        public double ShiftY { get; private set; } = double.NaN;
+
+        /// <summary>合成位移幅度 sqrt(ΔX²+ΔY²)</summary>
+        public double ShiftMagnitude { get; private set; } = double.NaN;
+
+        /// <summary>本次采用的位移上限（px）；0=不判</summary>
+        public int MaxShiftPx { get; private set; }
+
+        /// <summary>是否满足位移上限（MaxShiftPx=0 时恒为 true，但面板显示 —）</summary>
+        public bool ShiftOk { get; private set; } = true;
+
         public string TaskName => "图像配准";
 
         /// <summary>参考图（模板）：当前图与之对齐</summary>
@@ -43,12 +86,26 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "箭头:{0}",
                 Tip = "在对齐图上画位移方向箭头（便于观察漂移）"
+            },
+            // —— 新增参数必须追加在**末尾**（参数按下标存进流水线 JSON，中间插入会错位）——
+            new TaskParamDesc
+            {
+                ParamName = "位移上限",
+                Min = 0, Max = 100, DefaultValue = 0,
+                DisplayFormat = "≤{0}px",
+                Tip = "良品分数线：本次合成位移 sqrt(ΔX²+ΔY²) 超过此值判 NG。\n" +
+                      "0 = 不判（只看位移、不下结论，保持旧流水线行为）。\n" +
+                      "填 2 表示「相机漂移超过 2 像素就算不合格」，适合长期在线的工位。"
             }
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)
         {
             LastSummary = "";
+            ShiftX = double.NaN;
+            ShiftY = double.NaN;
+            ShiftMagnitude = double.NaN;
+            ShiftOk = true;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
             if (TemplateMat == null || TemplateMat.Empty())
@@ -59,6 +116,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             int mode = paramValues[0];
             bool drawArrow = paramValues[1] != 0;
+            // 旧流水线存的是 2 个参数：越界读会抛，按"不判"兜底（参数一律追加在末尾）
+            MaxShiftPx = paramValues != null && paramValues.Length > 2 ? Math.Max(0, paramValues[2]) : 0;
 
             using (Mat gray = VisionHelper.ToGray(srcMat))
             using (Mat refGray = VisionHelper.ToGray(TemplateMat))
@@ -79,6 +138,11 @@ namespace VisionToolDemo.Vision.Tasks
                     Point2d shift = Cv2.PhaseCorrelate(refF, grayF, win, out double response);
 
                     double dx = shift.X, dy = shift.Y;
+                    ShiftX = dx;
+                    ShiftY = dy;
+                    ShiftMagnitude = Math.Sqrt(dx * dx + dy * dy);
+                    // 位移上限=0 → 不判（旧行为）；>0 → 超过即 NG
+                    ShiftOk = MaxShiftPx <= 0 || ShiftMagnitude <= MaxShiftPx;
                     Mat dst;
                     if (mode == 0)
                     {
@@ -113,7 +177,9 @@ namespace VisionToolDemo.Vision.Tasks
                         Cv2.ArrowedLine(dst, c, e, new Scalar(0, 0, 255), 2, LineTypes.AntiAlias, 0, 0.3);
                     }
 
-                    LastSummary = $"图像配准: 位移 ΔX={dx:F1} ΔY={dy:F1} 像素（参考 vs 当前）";
+                    LastSummary = MaxShiftPx > 0
+                        ? $"图像配准: 位移 ΔX={dx:F1} ΔY={dy:F1} 像素（合成 {ShiftMagnitude:F1}px ≤{MaxShiftPx}px {(ShiftOk ? "OK" : "NG")}）"
+                        : $"图像配准: 位移 ΔX={dx:F1} ΔY={dy:F1} 像素（参考 vs 当前）";
                     return dst;
                 }
             }

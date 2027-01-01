@@ -17,8 +17,40 @@ namespace VisionToolDemo.Vision.Tasks
     ///
     /// 模板由 UI 层"导入模板"注入（TemplateMat）。
     /// </summary>
-    public class ShapeMatchTask : IVisionTask, IResultReporter, IStatefulTask
+    public class ShapeMatchTask : IVisionTask, IResultReporter, IStatefulTask, IStructuredResult
     {
+        /// <summary>
+        /// 结构化结果：分数/角度/命中数/中心。
+        ///
+        /// 分数是最要紧的一项，而且**未命中也要给**：现场只看到"未命中"没法判断是
+        /// "差一点（阈值定高了）"还是"完全是别的东西（模板/ROI 错了）"，
+        /// 这两个故障的处理方式完全不同。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(6);
+                var st = Found ? ResultState.Ok : ResultState.Ng;
+                list.Add(R.Num("匹配分数", Score * 100.0, "%", 1, st));
+                list.Add(R.Int("命中个数", MatchCount, "个", st));
+                list.Add(R.Num("角度", Angle, "°", 1));
+                if (MatchCount > 0)
+                {
+                    list.Add(R.At("中心X", Center.X, Nx(Center.X), Ny(Center.Y), "px", 1));
+                    list.Add(R.At("中心Y", Center.Y, Nx(Center.X), Ny(Center.Y), "px", 1));
+                }
+                list.Add(R.Text("说明", LastSummary));
+                return list;
+            }
+        }
+
+        /// <summary>本次输入图尺寸（坐标归一化的参照系；0=没跑过）</summary>
+        private int InputCols, InputRows;
+
+        private double Nx(double px) => InputCols > 0 ? Math.Clamp(px / InputCols, 0, 1) : double.NaN;
+        private double Ny(double py) => InputRows > 0 ? Math.Clamp(py / InputRows, 0, 1) : double.NaN;
+
         public string TaskName => "形状匹配";
 
         public Mat TemplateMat { get; set; }
@@ -156,6 +188,10 @@ namespace VisionToolDemo.Vision.Tasks
                 LastSummary = "形状匹配: 输入为空";
                 return srcMat?.Clone();
             }
+
+            // 坐标参照系：结果面板点一行要在图上指位置，必须知道这次输入图多大
+            InputCols = srcMat.Cols;
+            InputRows = srcMat.Rows;
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (TemplateMat == null || TemplateMat.Empty())

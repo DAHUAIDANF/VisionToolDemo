@@ -9,8 +9,37 @@ namespace VisionToolDemo.Vision.Tasks
     /// 取全局最高分定位。抗尺度变化，适合模板与目标大小不一致的场景。
     /// 参数：最小倍率（%）、最大倍率（%）、步数（倍率档数）、匹配阈值（%）。
     /// </summary>
-    public class MultiScaleMatchTask : IVisionTask, IResultReporter, IStatefulTask
+    public class MultiScaleMatchTask : IVisionTask, IResultReporter, IStatefulTask, IStructuredResult
     {
+        /// <summary>
+        /// 结构化结果：分数/中心。
+        /// 未命中时也给分数：多尺度匹配常见故障是"倍率范围没覆盖到"，分数会停在阈值附近，
+        /// 看到 74% 就能想到把上限调大，只看到"未命中"只能盲试。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(5);
+                var st = Found ? ResultState.Ok : ResultState.Ng;
+                list.Add(R.Num("匹配分数", BestScore, "%", 1, st));
+                if (Found)
+                {
+                    list.Add(R.At("中心X", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                    list.Add(R.At("中心Y", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                }
+                if (BestScalePct > 0) list.Add(R.Int("最佳倍率", BestScalePct, "%"));
+                list.Add(R.Text("说明", LastSummary));
+                return list;
+            }
+        }
+
+        /// <summary>本次输入图尺寸（坐标归一化的参照系；0=没跑过）</summary>
+        private int InputCols, InputRows;
+
+        private double Nx(double px) => InputCols > 0 ? Math.Clamp(px / InputCols, 0, 1) : double.NaN;
+        private double Ny(double py) => InputRows > 0 ? Math.Clamp(py / InputRows, 0, 1) : double.NaN;
+
         public string TaskName => "多尺度模板匹配";
 
         public Mat TemplateMat { get; set; }
@@ -22,6 +51,9 @@ namespace VisionToolDemo.Vision.Tasks
         public double BestScore { get; private set; }
 
         public Point2f BestCenter { get; private set; }
+
+        /// <summary>最佳倍率（%）：未命中时用来判断"是不是倍率范围没覆盖到"</summary>
+        public int BestScalePct { get; private set; }
 
         public string SaveState() => VisionHelper.SaveTemplateState(TemplateMat);
 
@@ -69,8 +101,14 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = "";
             Found = false;
             BestScore = 0;
+            BestScalePct = 0;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
+
+            // 坐标参照系（结果面板点行定位用）
+            InputCols = srcMat.Cols;
+            InputRows = srcMat.Rows;
+
             if (TemplateMat == null || TemplateMat.Empty())
             {
                 LastSummary = "多尺度模板匹配: 未设置模板";
@@ -117,6 +155,8 @@ namespace VisionToolDemo.Vision.Tasks
                 }
 
                 BestScore = best * 100;
+                // 最佳倍率也留一份：未命中时它是"倍率范围没覆盖到"的直接证据
+                BestScalePct = best > 0 ? (int)Math.Round(bestScale * 100) : 0;
                 Mat dst = srcMat.Channels() == 1
                     ? srcMat.CvtColor(ColorConversionCodes.GRAY2BGR)
                     : srcMat.Clone();

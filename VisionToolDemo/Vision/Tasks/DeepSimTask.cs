@@ -31,8 +31,40 @@ namespace VisionToolDemo.Vision.Tasks
     ///
     /// 安全契约：模型未加载 / 参考未设置 / 推理异常 → 一律防御性返回原图拷贝 + 摘要说明。
     /// </summary>
-    public class DeepSimTask : IVisionTask, IResultReporter
+    public class DeepSimTask : IVisionTask, IResultReporter, IStructuredResult
     {
+        /// <summary>
+        /// 结构化结果：相似度 / 阈值 / 参考图。
+        /// 相似度是唯一的判定项（阈值参数就是良品分数线），未执行成功时给 —，
+        /// 绝不写一个假的 OK —— 现场会拿它当结论用。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(4);
+                if (LastSimilarity < 0)
+                {
+                    list.Add(R.Text("相似度", "—"));
+                    list.Add(R.Text("说明", LastSummary));
+                    return list;
+                }
+
+                var st = _lastOk ? ResultState.Ok : ResultState.Ng;
+                list.Add(R.Num("相似度", LastSimilarity * 100.0, "%", 1, st));
+                list.Add(R.Int("相似度阈值", _lastThresholdPct, "%"));
+                if (!string.IsNullOrEmpty(_refLabel)) list.Add(R.Text("参考图", _refLabel));
+                list.Add(R.Flag("匹配", _lastOk));
+                return list;
+            }
+        }
+
+        /// <summary>本次判定（相似度 ≥ 阈值）</summary>
+        private bool _lastOk;
+
+        /// <summary>本次使用的阈值（%），面板要显示判据才看得懂结论</summary>
+        private int _lastThresholdPct = 70;
+
         public string TaskName => "深度学习相似度";
 
         // ============================== 状态（任务实例上，链步复用） ==============================
@@ -161,6 +193,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             float threshold = (paramValues?.Length > 0 ? Math.Clamp(paramValues[0], 1, 99) : 70) / 100f;
             int inputSide = paramValues?.Length > 1 ? Math.Clamp(paramValues[1], 0, 1280) : 0;
+            _lastOk = false;
+            _lastThresholdPct = (int)Math.Round(threshold * 100);
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
 
@@ -195,6 +229,7 @@ namespace VisionToolDemo.Vision.Tasks
                 float sim = Cosine(_refFeature, feat);
                 LastSimilarity = sim;
                 bool ok = sim >= threshold;
+                _lastOk = ok;
 
                 // 图上标注：左下角 相似度 + 匹配/不匹配（绿/红）
                 // GDI+ 绘制整体防御：标注只是辅助，任何绘制异常都降级为 OpenCV 画框/ASCII 文本，
