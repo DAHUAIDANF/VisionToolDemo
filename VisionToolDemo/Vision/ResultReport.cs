@@ -74,8 +74,26 @@ namespace VisionToolDemo.Vision
             : (HasNg ? "NG"
             : (OkCount + NgCount == 0 ? "—" : "OK"));
 
-        public string StatsText =>
-            $"{VerdictText}  ·  {LastMs} ms  ·  平均 {AvgMs:F0} ms  ·  OK {OkCount} / NG {NgCount}";
+        /// <summary>
+        /// 本次最紧余量率（余量/公差，百分数，负数=超差）。NaN = 整条链没有一项设了分数线。
+        /// 单件运行时也想知道"这一件还差多少就要判废"，不用等批量跑完。
+        /// </summary>
+        public double TightestRatioPct { get; private set; } = double.NaN;
+
+        /// <summary>最紧的那一项叫什么（供面板/报告标注）</summary>
+        public string TightestName { get; private set; } = "";
+
+        public string StatsText
+        {
+            get
+            {
+                var text = $"{VerdictText}  ·  {LastMs} ms  ·  平均 {AvgMs:F0} ms  ·  OK {OkCount} / NG {NgCount}";
+                if (double.IsNaN(TightestRatioPct)) return text;
+                string pct = Math.Round(TightestRatioPct, 1, MidpointRounding.AwayFromZero)
+                    .ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                return text + $"  ·  最紧余量 {pct}%（{TightestName}）";
+            }
+        }
 
         /// <param name="lastMs">本次整条链耗时。传了就用它，否则退回"最后一步耗时"——
         /// 面板上的"本次"是节拍概念，整链耗时才对；只有最后一步的数会让人以为节拍只有几毫秒。</param>
@@ -142,6 +160,18 @@ namespace VisionToolDemo.Vision
                         LimitText = it.LimitText,
                         MarginText = it.MarginText,
                     });
+
+                    // 最紧余量：跨单位可比（px / % / 个 都化成"占公差的比例"），超差为负自然排最前
+                    double ratio = it.MarginRatio;
+                    if (!double.IsNaN(ratio))
+                    {
+                        double pct = ratio * 100.0;
+                        if (double.IsNaN(rep.TightestRatioPct) || pct < rep.TightestRatioPct)
+                        {
+                            rep.TightestRatioPct = pct;
+                            rep.TightestName = it.Name;
+                        }
+                    }
                 }
             }
 

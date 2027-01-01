@@ -235,7 +235,21 @@
                             <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="34" />
                             <!-- 公差列：没设分数线的行这里是空，一眼能看出"这步没判定标准" -->
                             <DataGridTextColumn Header="公差" Binding="{Binding LimitText}" Width="82" />
-                            <DataGridTextColumn Header="余量" Binding="{Binding MarginText}" Width="72" />
+                            <DataGridTextColumn Header="余量" Binding="{Binding MarginText}" Width="72">
+                                <!-- 超差只把"余量"这一格标红加粗：整行红会让"数值是多少"也看不清，
+                                     留白给现场判断是偏大还是偏小。 -->
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding OverLimit}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Header="状态" Binding="{Binding StateText}" Width="*" />
                         </DataGrid.Columns>
                         <DataGrid.RowStyle>

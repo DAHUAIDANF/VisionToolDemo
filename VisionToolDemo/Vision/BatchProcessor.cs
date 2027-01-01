@@ -226,7 +226,7 @@ namespace VisionToolDemo.Vision
             }
         }
 
-        private static string BuildReport(string inputDir, string outputDir,
+        public static string BuildReport(string inputDir, string outputDir,
             IList<ChainStepData> chain, List<BatchRow> rows, long totalMs, string csvPath, string xlsxPath)
         {
             var sb = new StringBuilder();
@@ -249,6 +249,11 @@ namespace VisionToolDemo.Vision
                 // 一行给结论：判定在前（现场第一眼看这个），运行成败在后（区分"跑完但判定 NG"与"根本没跑成"）
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "[{0}] {1}  {2}ms  运行{3}  OK {4} / NG {5}",
                     r.Verdict, r.File, r.Ms, r.Ok ? "成功" : "失败", r.OkCount, r.NgCount));
+
+                // 最紧余量：这一件里离超差最近的那一项（余量率最小）。班长问"哪件最危险"就看这个数
+                if (TryTightest(r.Steps, out double tightPct, out string tightName))
+                    sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                        "      最紧余量 {0}%（{1}）", TightText(tightPct), tightName));
 
                 foreach (var st in r.Steps)
                 {
@@ -307,14 +312,17 @@ namespace VisionToolDemo.Vision
             }
 
             var summary = new XlsxWriter.Sheet("判定汇总");
-            summary.Add("文件", "判定", "步骤数", "OK项", "NG项", "节拍ms", "结果图", "原因");
+            summary.Add("文件", "判定", "步骤数", "OK项", "NG项", "节拍ms", "最紧余量%", "最紧项", "结果图", "原因");
             foreach (var r in list)
             {
+                bool hasTight = TryTightest(r.Steps, out double tightPct, out string tightName);
                 summary.Add(r.File, r.Verdict,
                     ((r.Steps?.Count) ?? 0).ToString(CultureInfo.InvariantCulture),
                     r.OkCount.ToString(CultureInfo.InvariantCulture),
                     r.NgCount.ToString(CultureInfo.InvariantCulture),
                     r.Ms.ToString(CultureInfo.InvariantCulture),
+                    hasTight ? TightText(tightPct) : "—",
+                    hasTight ? tightName : "",
                     r.OutPath ?? "", r.Error ?? "");
             }
 
@@ -395,6 +403,42 @@ namespace VisionToolDemo.Vision
             }
             return sb.ToString();
         }
+
+        /// <summary>
+        /// 找一件工件里"最先撞线"的那一项：余量率（余量/公差）最小者。
+        /// 为什么用比率而不是绝对余量：一条链里同时有 px、%、mm、计数项，
+        /// "还差 2px"和"还差 0.5%"没法直接比大小，化成相对公差的比例才能排序。
+        /// 超差项的余量是负数，比率自然也是负的，所以它一定排在最前 —— 正好是现场想先看的。
+        /// </summary>
+        private static bool TryTightest(IEnumerable<ChainStepResult> steps, out double ratioPct, out string which)
+        {
+            ratioPct = double.NaN;
+            which = "";
+            bool found = false;
+            foreach (var st in steps ?? Enumerable.Empty<ChainStepResult>())
+            {
+                if (st == null) continue;
+                foreach (var it in st.Results ?? new List<ResultItem>())
+                {
+                    if (it == null) continue;
+                    double ratio = it.MarginRatio;
+                    if (double.IsNaN(ratio)) continue;
+                    if (!found || ratio < ratioPct)
+                    {
+                        ratioPct = ratio;
+                        which = it.Name;
+                        found = true;
+                    }
+                }
+            }
+            ratioPct *= 100.0;
+            return found;
+        }
+
+        /// <summary>余量率文本：一位小数、四舍五入（不用 F1 的银行家舍入，1.25% 要报成 1.3% 而不是 1.2%）</summary>
+        private static string TightText(double pct)
+            => Math.Round(pct, 1, MidpointRounding.AwayFromZero)
+                .ToString("F1", CultureInfo.InvariantCulture);
 
         /// <summary>写 CSV 文件，返回路径；失败返回空串（不能因为报表写不出去把整批判失败）</summary>
         public static string WriteCsv(IList<BatchRow> rows, string dir)

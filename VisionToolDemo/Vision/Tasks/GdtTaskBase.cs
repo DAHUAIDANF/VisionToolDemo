@@ -183,7 +183,7 @@ namespace VisionToolDemo.Vision.Tasks
             string margin = (diff >= 0 ? "余 " : "超 ")
                 + Math.Round(Math.Abs(diff), decimals, MidpointRounding.AwayFromZero)
                     .ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture) + unit;
-            R.WithTol(item, lim, margin);
+            R.WithTol(item, lim, margin, limit, diff);
             return item;
         }
 

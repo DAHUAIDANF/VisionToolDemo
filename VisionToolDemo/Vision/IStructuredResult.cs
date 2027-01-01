@@ -36,6 +36,19 @@ namespace VisionToolDemo.Vision
         /// <summary>余量文字（"余 2处" / "超 1.50px"）。空 = 没公差或没有实测值</summary>
         public string MarginText { get; set; } = "";
 
+        /// <summary>公差数值（与 Value 同单位）。NaN = 这一项没设分数线</summary>
+        public double LimitValue { get; set; } = double.NaN;
+
+        /// <summary>余量数值（正 = 还差多少，负 = 超了多少，同单位）。NaN = 没设或没实测</summary>
+        public double MarginValue { get; set; } = double.NaN;
+
+        /// <summary>
+        /// 余量率 = 余量 / 公差。px、%、mm 混在一起时，"还差 2 处"和"还差 0.5%"没法直接比大小，
+        /// 化成百分比就能排序 —— 批量汇总的"最紧余量"靠它找最先撞线的那一件。
+        /// </summary>
+        public double MarginRatio =>
+            double.IsNaN(MarginValue) || !(LimitValue > 0) ? double.NaN : MarginValue / LimitValue;
+
         public bool HasLimit => !string.IsNullOrEmpty(LimitText);
 
         public ResultItem() { }
@@ -121,6 +134,8 @@ namespace VisionToolDemo.Vision
             if (double.IsNaN(value) || double.IsInfinity(value) || limit <= 0) return item;
             item.LimitText = "≤" + Fmt(limit, decimals) + unit;
             item.MarginText = Margin(value, limit, true, unit, decimals);
+            item.LimitValue = limit;
+            item.MarginValue = limit - value;
             return item;
         }
 
@@ -132,6 +147,8 @@ namespace VisionToolDemo.Vision
             if (double.IsNaN(value) || double.IsInfinity(value) || limit <= 0) return item;
             item.LimitText = "≥" + Fmt(limit, decimals) + unit;
             item.MarginText = Margin(value, limit, false, unit, decimals);
+            item.LimitValue = limit;
+            item.MarginValue = value - limit;
             return item;
         }
 
@@ -150,6 +167,9 @@ namespace VisionToolDemo.Vision
             double marginHi = hasHi ? hi - value : double.PositiveInfinity;
             double m = Math.Min(marginLo, marginHi);
             item.MarginText = (m >= 0 ? "余 " : "超 ") + Fmt(Math.Abs(m), decimals) + unit;
+            item.MarginValue = m;
+            // 余量率要用"决定余量的那一侧"的公差做分母，否则余量率会被放宽
+            item.LimitValue = marginLo <= marginHi ? lo : hi;
             return item;
         }
 
@@ -163,6 +183,8 @@ namespace VisionToolDemo.Vision
             long d = limit - value;
             item.MarginText = (d >= 0 ? "余 " : "超 ")
                 + Math.Abs(d).ToString(System.Globalization.CultureInfo.InvariantCulture) + unit;
+            item.LimitValue = limit;
+            item.MarginValue = d;
             return item;
         }
 
@@ -172,6 +194,17 @@ namespace VisionToolDemo.Vision
             if (item == null) return null;
             item.LimitText = limitText ?? "";
             item.MarginText = marginText ?? "";
+            return item;
+        }
+
+        /// <summary>带数值的自定义公差（文字给现场看，数值给汇总算"最紧余量"）</summary>
+        public static ResultItem WithTol(ResultItem item, string limitText, string marginText,
+            double limitValue, double marginValue)
+        {
+            WithTol(item, limitText, marginText);
+            if (item == null) return null;
+            item.LimitValue = limitValue;
+            item.MarginValue = marginValue;
             return item;
         }
 
