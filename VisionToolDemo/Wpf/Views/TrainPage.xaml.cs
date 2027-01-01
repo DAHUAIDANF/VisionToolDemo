@@ -67,6 +67,19 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>标注条目：图片文件名 + 框（像素） + 标签名</summary>
         private sealed record AnnotItem(string Image, int X, int Y, int W, int H, string Label);
 
+        /// <summary>
+        /// 标注图片的解码缓存（最多 4 张）：翻上一张/下一张不再重读重解码；
+        /// 由后台线程解码（frozen 位图），界面线程直接取用。
+        /// </summary>
+        private readonly Vision.Train.LruCache<string, BitmapSource> _annotImgCache = new(4);
+
+        /// <summary>切图请求序号：解码是异步的，回到界面时用它判断"用户已经切到别的图了"</summary>
+        private int _annotImgToken;
+
+        /// <summary>日志缓冲：高频日志攒起来由定时器一次写入，避免每行整串重设 TextBox</summary>
+        private readonly System.Text.StringBuilder _logBuf = new();
+        private System.Windows.Threading.DispatcherTimer _logTimer;
+
         /// <summary>当前目录已标注的全部条目（内存态；「保存标注」写 标注.json）</summary>
         private readonly List<AnnotItem> _annotItems = [];
 
@@ -142,6 +155,63 @@ namespace VisionToolDemo.Wpf.Views
             InitThemeDots();
             BuildConfusion(null, null);   // 空态提示（尚未训练）
             ThemeManager.RegisterPage(this);
+
+            // 日志按 200ms 合并写入：训练时每轮 2~3 行、进度回调更密，
+            // 逐行赋值等于每行都把几万字符的 TextBox 整串重排一次。
+            _logTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(200),
+            };
+            _logTimer.Tick += (_, _) => FlushLog();
+            _logTimer.Start();
+
+            ApplyTrainConfig(Vision.Train.TrainConfig.Load());   // 恢复上次的训练参数
+            // 页面是导航宿主里的 UserControl：切走会 Unloaded、切回来会再次 Loaded。
+            // 日志定时器必须在 Loaded 时重新起来（只在构造里 Start 的话，切一次页面日志就不刷了）。
+            Loaded += (_, _) => _logTimer?.Start();
+            Unloaded += (_, _) =>
+            {
+                _logTimer?.Stop();
+                SaveTrainConfig();   // 离开页面时把当前参数记下来
+            };
+        }
+
+        /// <summary>把配置套到控件上（缺字段用默认；目录不存在就不填，避免指向已删除的目录）</summary>
+        private void ApplyTrainConfig(Vision.Train.TrainConfig cfg)
+        {
+            if (cfg == null) cfg = new Vision.Train.TrainConfig();
+            SideBox.Text = cfg.InputSide.ToString();
+            EpochsBox.Text = cfg.Epochs.ToString();
+            LrBox.Text = cfg.Lr.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            BatchBox.Text = cfg.Batch.ToString();
+            SeedBox.Text = cfg.Seed.ToString();
+            AugCheck.IsChecked = cfg.Augment;
+            if (!string.IsNullOrWhiteSpace(cfg.Dir) && Directory.Exists(cfg.Dir)) TrainDirBox.Text = cfg.Dir;
+            // 上次是标注模式也只在"标注.json 真在"时才恢复：
+            // 否则下次点「开始训练」会直接报"没有 标注.json"，而用户根本不知道是配置带来的。
+            _useAnnotated = cfg.UseAnnotated
+                && !string.IsNullOrWhiteSpace(TrainDirBox.Text.Trim())
+                && File.Exists(Path.Combine(TrainDirBox.Text.Trim(), "标注.json"));
+        }
+
+        /// <summary>把控件上的参数记成配置（空目录也照记，用户下次回来还能看到自己填的路径）</summary>
+        private void SaveTrainConfig()
+        {
+            var cfg = new Vision.Train.TrainConfig
+            {
+                Dir = TrainDirBox.Text.Trim(),
+                Augment = AugCheck.IsChecked == true,
+                UseAnnotated = _useAnnotated,
+            };
+            // 数字框里可能是手输的非法值：能解析就记，解析不了保留上一次的值
+            var old = Vision.Train.TrainConfig.Load();
+            cfg.InputSide = int.TryParse(SideBox.Text.Trim(), out int side) ? side : old.InputSide;
+            cfg.Epochs = int.TryParse(EpochsBox.Text.Trim(), out int epochs) ? epochs : old.Epochs;
+            cfg.Lr = float.TryParse(LrBox.Text.Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float lr) ? lr : old.Lr;
+            cfg.Batch = int.TryParse(BatchBox.Text.Trim(), out int batch) ? batch : old.Batch;
+            cfg.Seed = long.TryParse(SeedBox.Text.Trim(), out long seed) ? seed : old.Seed;
+            cfg.Save();
         }
 
         /// <summary>顶栏主题色点：颜色取各主题强调色，当前主题用粗边框高亮（与全软件统一）</summary>
@@ -259,6 +329,7 @@ namespace VisionToolDemo.Wpf.Views
 
             string dir = TrainDirBox.Text.Trim();
             bool annotated = _useAnnotated;
+            SaveTrainConfig();      // 参数校验通过了就记下来，下次打开还是这套
             _trainer = trainer;
             _training = true;
             Vm.IsTrainRunning = true;
@@ -571,24 +642,93 @@ namespace VisionToolDemo.Wpf.Views
             AnnotDynLayer.Children.Clear();
             AnnotDraftInfo.Text = "未框选";
             AnnotFaceStat.Text = "预填 0 框";
-            if (string.IsNullOrEmpty(_annotCurImg)) { AnnotImg.Source = null; AnnotList.ItemsSource = null; return; }
+            if (string.IsNullOrEmpty(_annotCurImg)) { AnnotImgToken(); AnnotImg.Source = null; AnnotList.ItemsSource = null; return; }
+            ShowAnnotImage(AnnotImgFullPath(_annotCurImg));
+        }
+
+        /// <summary>当前标注图的完整路径（标注.json 里存的是相对训练目录的文件名）</summary>
+        private string AnnotImgFullPath(string name) => Path.Combine(TrainDirBox.Text.Trim(), name);
+
+        /// <summary>作废在途的异步解码（切图/清空时调，避免旧图晚到覆盖新图）</summary>
+        private void AnnotImgToken() => _annotImgToken = unchecked(_annotImgToken + 1);
+
+        /// <summary>
+        /// 显示一张标注图：命中缓存直接上屏，否则后台解码（大图解码几十毫秒，放 UI 线程会顿）。
+        /// 同时预读前后各一张，翻页时基本不用等。
+        /// </summary>
+        private void ShowAnnotImage(string path)
+        {
+            int token = unchecked(++_annotImgToken);
+            if (_annotImgCache.TryGet(path, out BitmapSource cached))
+            {
+                ApplyAnnotImage(cached);
+                PrefetchAnnotNeighbours();
+                return;
+            }
+
+            AnnotImg.Source = null;
+            AnnotDraftInfo.Text = "正在加载图片…";
+            Task.Run(() => LoadAnnotBitmap(path)).ContinueWith(t => Ui(() =>
+            {
+                if (token != _annotImgToken) return;   // 用户已经切到别的图了，这张丢弃
+                if (t.Result == null)
+                {
+                    AnnotDraftInfo.Text = "图片读取失败：" + Path.GetFileName(path);
+                    return;
+                }
+                _annotImgCache.Set(path, t.Result);
+                ApplyAnnotImage(t.Result);
+            }), TaskScheduler.Default);
+            PrefetchAnnotNeighbours();
+        }
+
+        /// <summary>图到手之后的统一后续：上屏 → 刷新该图标注框 → 重画 → 人脸预填</summary>
+        private void ApplyAnnotImage(BitmapSource src)
+        {
+            AnnotImg.Source = src;
+            if (_annotDraftPx.Width <= 0) AnnotDraftInfo.Text = "未框选";
+            RefreshAnnotList();   // 显示该图已有标注框（来自内存/标注.json）
+            RedrawOverlay();
+            // 人脸辅助勾选时：切图自动检测人脸并预填框
+            if (_annotFaceAuto) DetectFacesAndPrefill();
+        }
+
+        /// <summary>后台解码并冻结（frozen 位图可跨线程使用）；失败返回 null</summary>
+        private static BitmapSource LoadAnnotBitmap(string path)
+        {
             try
             {
-                var src = new BitmapImage();
-                src.BeginInit();
-                src.CacheOption = BitmapCacheOption.OnLoad;
-                src.UriSource = new Uri(Path.Combine(TrainDirBox.Text.Trim(), _annotCurImg));
-                src.EndInit();
-                AnnotImg.Source = src;
-                RefreshAnnotList();   // 显示该图已有标注框（来自内存/标注.json）
-                RedrawOverlay();
-                // 人脸辅助勾选时：切图自动检测人脸并预填框
-                if (_annotFaceAuto) DetectFacesAndPrefill();
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                using (var fs = File.OpenRead(path))
+                {
+                    bmp.StreamSource = fs;   // 用流：图被占用/覆盖时也不会锁住文件
+                    bmp.EndInit();
+                }
+                bmp.Freeze();
+                return bmp;
             }
-            catch (Exception ex)
+            catch { return null; }
+        }
+
+        /// <summary>预读前后各一张（只填缓存，不动界面）</summary>
+        private void PrefetchAnnotNeighbours()
+        {
+            int sel = AnnotImgList.SelectedIndex;
+            if (sel < 0) return;
+            string dir = TrainDirBox.Text.Trim();
+            foreach (int off in new[] { 1, -1 })
             {
-                AnnotImg.Source = null;
-                AnnotDraftInfo.Text = "图片读取失败：" + ex.Message;
+                int idx = sel + off;
+                if (idx < 0 || idx >= AnnotImgList.Items.Count) continue;
+                if (!(AnnotImgList.Items[idx] is string name) || string.IsNullOrEmpty(name)) continue;
+                string path = Path.Combine(dir, name);
+                if (_annotImgCache.TryGet(path, out _)) continue;
+                Task.Run(() => LoadAnnotBitmap(path)).ContinueWith(t =>
+                {
+                    if (t.Result != null) _annotImgCache.Set(path, t.Result);
+                }, TaskScheduler.Default);
             }
         }
 
@@ -1474,10 +1614,34 @@ namespace VisionToolDemo.Wpf.Views
             Txt(hist[hist.Count - 1].ToString(hist[hist.Count - 1] >= 10 ? "0.0" : "0.000"), w - 46, 0);
         }
 
+        /// <summary>
+        /// 追加日志：只进缓冲（O(1)），由 200ms 的定时器合并写进 TextBox。
+        /// 以前每行都整串重设一次（最多 6 万字符）并 ScrollToEnd —— 训练到后期日志变长后，
+        /// 每行都要重排整个 TextBox，日志面板本身成了卡顿来源。
+        /// </summary>
         private void AppendLog(string text)
         {
-            Vm.AppendLog(text);
-            TrainLog.ScrollToEnd();
+            if (string.IsNullOrEmpty(text)) return;
+            lock (_logBuf)
+            {
+                _logBuf.Append(text).Append(Environment.NewLine);
+                // 页面被切走时定时器停着，缓冲可能一直长（训练还在跑）；
+                // 到 40 万字符就丢最老的 10 万，别把内存拖着往上涨
+                if (_logBuf.Length > 400_000) _logBuf.Remove(0, 100_000);
+            }
+        }
+
+        /// <summary>把缓冲的日志一次写进界面（自带换行，滚动由 LogText 变更订阅统一做）</summary>
+        private void FlushLog()
+        {
+            string block;
+            lock (_logBuf)
+            {
+                if (_logBuf.Length == 0) return;
+                block = _logBuf.ToString();
+                _logBuf.Clear();
+            }
+            Vm.AppendText(block);
         }
     }
 }

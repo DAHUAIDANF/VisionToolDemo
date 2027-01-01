@@ -144,10 +144,17 @@ namespace VisionToolDemo.Wpf.ViewModels
         }
 
         /// <summary>追加一行日志（防无限增长）</summary>
-        public void AppendLog(string line)
+        public void AppendLog(string line) => AppendText((line ?? "") + Environment.NewLine);
+
+        /// <summary>
+        /// 追加一整段文本（自带换行）。界面把高频日志攒成一段再一次性写，
+        /// 免得每行都整串重设 TextBox 内容（几万字符时每次都要重新排版）。
+        /// </summary>
+        public void AppendText(string block)
         {
+            if (string.IsNullOrEmpty(block)) return;
             if (LogText.Length > 60_000) LogText = LogText.Substring(LogText.Length - 40_000);
-            LogText += line + Environment.NewLine;
+            LogText += block;
         }
     }
 }
