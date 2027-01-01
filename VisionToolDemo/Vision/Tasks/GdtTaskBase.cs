@@ -303,7 +303,15 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 int ix = (int)Math.Round(pts[i].X), iy = (int)Math.Round(pts[i].Y);
                 if (ix < 0 || iy < 0 || ix >= dst.Cols || iy >= dst.Rows) continue;
-                dst.Set(iy, ix, color);
+                // 必须按通道数写像素：OpenCvSharp 的 Scalar 是 4 个 double（32 字节），
+                // 直接 Set 到 3 通道图上会写 32 字节只该写 3 字节 —— 每个采样点都越界踩一次堆，
+                // 画上千个点之后 Mat 头部被写坏，下一次调用或 Dispose 直接原生崩溃（实测如此）。
+                if (dst.Channels() == 3)
+                    dst.Set(iy, ix, new Vec3b((byte)color.Val0, (byte)color.Val1, (byte)color.Val2));
+                else if (dst.Channels() == 4)
+                    dst.Set(iy, ix, new Vec4b((byte)color.Val0, (byte)color.Val1, (byte)color.Val2, 255));
+                else
+                    dst.Set(iy, ix, (byte)color.Val0);
             }
         }
     }

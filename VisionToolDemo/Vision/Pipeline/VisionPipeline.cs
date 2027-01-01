@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -132,7 +132,7 @@ namespace VisionToolDemo.Vision.Pipeline
             {
                 if (step.Roi.Width > 0 && step.Roi.Height > 0)
                     maskTask.SetMask(step.Roi);
-                return step.Task.Execute(current, step.Params);
+                return step.Task.Execute(current, VisionHelper.FillParams(step.Task, step.Params));
             }
 
             Rect roi = ClipRect(step.Roi, current.Cols, current.Rows);
@@ -140,11 +140,11 @@ namespace VisionToolDemo.Vision.Pipeline
                           && roi.Width > 5 && roi.Height > 5;
 
             if (!useRoi)
-                return step.Task.Execute(current, step.Params);
+                return step.Task.Execute(current, VisionHelper.FillParams(step.Task, step.Params));
 
             Mat nextFull = current.Clone();
             using (Mat crop = new(current, roi))
-            using (Mat stepOut = step.Task.Execute(crop, step.Params))
+            using (Mat stepOut = step.Task.Execute(crop, VisionHelper.FillParams(step.Task, step.Params)))
             {
                 if (stepOut.Size() != roi.Size)
                 {

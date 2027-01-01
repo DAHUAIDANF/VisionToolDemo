@@ -62,7 +62,8 @@ namespace VisionToolDemo.Vision.Tasks
             Mat merged = new();
             Cv2.Merge(new[] { chs[0], chs[1], vCh }, merged);
             foreach (var m in chs) m.Dispose();
-            using Mat bgr = new();
+            // 不能 using：这张图要返回给下游，using 会在方法出口把它释放，下游一读就抛 ObjectDisposedException
+            Mat bgr = new();
             Cv2.CvtColor(merged, bgr, ColorConversionCodes.HSV2BGR);
             merged.Dispose();
             return bgr;

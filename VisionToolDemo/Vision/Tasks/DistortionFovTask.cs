@@ -109,10 +109,19 @@ namespace VisionToolDemo.Vision.Tasks
                 ChessboardFlags.AdaptiveThresh | ChessboardFlags.NormalizeImage | ChessboardFlags.FastCheck);
             if (!found)
             {
-                // 换用圆点阵列再试一次（有些标定板是圆点）
-                found = Cv2.FindCirclesGrid(gray, new Size(cols, rows), out cornersArr,
-                    FindCirclesGridFlags.SymmetricGrid);
-                if (found) LastSummary = "(识别为圆点阵列) ";
+                // 换用圆点阵列再试一次（有些标定板是圆点）。
+                // 注意：FindCirclesGrid 在图里找不到任何圆斑时不是返回 false，而是抛
+                // OpenCVException "samples is empty" —— 现场没放圆点板就会把整条链打断，必须兜住。
+                try
+                {
+                    found = Cv2.FindCirclesGrid(gray, new Size(cols, rows), out cornersArr,
+                        FindCirclesGridFlags.SymmetricGrid);
+                    if (found) LastSummary = "(识别为圆点阵列) ";
+                }
+                catch (OpenCVException)
+                {
+                    found = false;
+                }
             }
 
             if (!found || cornersArr == null || cornersArr.Length == 0)

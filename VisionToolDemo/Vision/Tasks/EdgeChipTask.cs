@@ -230,7 +230,15 @@ namespace VisionToolDemo.Vision.Tasks
                 if (Math.Abs(d) <= devThresh) continue;
                 int x = Math.Clamp(best[i].X, 0, dst.Cols - 1);
                 int y = Math.Clamp(best[i].Y, 0, dst.Rows - 1);
-                dst.Set(y, x, d > 0 ? Scalar.Orange : Scalar.Red);
+                // Scalar 是 4 个 double（32 字节），直接 Set 到 3 通道图会越界写堆，
+                // 超限点多时足以写坏 Mat 头部（下游调用/Dispose 时原生崩溃）
+                var color = d > 0 ? Scalar.Orange : Scalar.Red;
+                if (dst.Channels() == 3)
+                    dst.Set(y, x, new Vec3b((byte)color.Val0, (byte)color.Val1, (byte)color.Val2));
+                else if (dst.Channels() == 4)
+                    dst.Set(y, x, new Vec4b((byte)color.Val0, (byte)color.Val1, (byte)color.Val2, 255));
+                else
+                    dst.Set(y, x, (byte)color.Val0);
             }
             Cv2.DrawContours(dst, new[] { refC }, -1, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
 

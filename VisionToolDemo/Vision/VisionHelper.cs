@@ -5,6 +5,27 @@ namespace VisionToolDemo.Vision
 {
     public static class VisionHelper
     {
+        /// <summary>
+        /// 把链条里的参数数组补成算子声明长度：已有值原样保留，缺的位补默认值。
+        /// 老工程（参数还没追加）或手工构造的短数组，直接索引 paramValues[i] 会抛
+        /// IndexOutOfRangeException 并让整条链断掉；所有执行入口先过这里。
+        /// </summary>
+        public static int[] FillParams(IVisionTask task, int[] values)
+        {
+            var descs = task?.ParamDescriptions;
+            if (descs == null || descs.Length == 0)
+                return values ?? Array.Empty<int>();
+            if (values != null && values.Length >= descs.Length)
+                return values;
+            var full = new int[descs.Length];
+            for (int i = 0; i < full.Length; i++)
+            {
+                if (values != null && i < values.Length) full[i] = values[i];
+                else full[i] = descs[i].DefaultValue;
+            }
+            return full;
+        }
+
         /// <summary>模板图序列化为 base64 PNG（IStatefulTask 保存模板用）；空模板返回 null</summary>
         public static string SaveTemplateState(Mat tpl)
         {

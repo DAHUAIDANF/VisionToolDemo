@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -1359,13 +1359,13 @@ namespace VisionToolDemo.Wpf.Views
                         var roiOnThis = chainRoi & new OpenCvSharp.Rect(0, 0, current.Cols, current.Rows);
                         if (roiOnThis.Width < 1 || roiOnThis.Height < 1)
                         {
-                            output = task.Execute(current, stepValues);
+                            output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
                             roiNote = "（该步输入尺寸变化，ROI 越界，按整图处理）";
                         }
                         else if (RoiRegion.NeedsWrap(task.ParamDescriptions, task.GetType().Name))
                         {
                             using Mat sub = new Mat(current, roiOnThis);     // ROI 子视图（不拷贝像素）
-                            Mat outSub = task.Execute(sub, stepValues);
+                            Mat outSub = task.Execute(sub, VisionHelper.FillParams(task, stepValues));
                             if (outSub == null || outSub.Empty())
                                 throw new InvalidOperationException("在框选区域内处理失败（无输出图）");
                             output = current.Clone();                        // 完整尺寸结果：框外保持原样
@@ -1381,12 +1381,12 @@ namespace VisionToolDemo.Wpf.Views
                             stepValues[stepValues.Length - 3] = roiOnThis.Y;
                             stepValues[stepValues.Length - 2] = roiOnThis.Width;
                             stepValues[stepValues.Length - 1] = roiOnThis.Height;
-                            output = task.Execute(current, stepValues);
+                            output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
                             roiNote = $"（框内作业 {roiOnThis.Width}x{roiOnThis.Height}）";
                         }
                         else
                         {
-                            output = task.Execute(current, stepValues);
+                            output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
                             roiNote = "（该算子不支持框内作业，按整图处理）";
                         }
                     }
@@ -1396,7 +1396,7 @@ namespace VisionToolDemo.Wpf.Views
                         // 算子级 ROI（通用包装）：只在框选区域内做处理，区域外保持原图不变。
                         // 二值化系列已把 ROI 内置进算子（ParamDescriptions 含"启用ROI"），不在这里重复包装。
                         using Mat sub = new Mat(current, wrapRoi);           // ROI 子视图（不拷贝像素）
-                        Mat outSub = task.Execute(sub, stepValues);
+                        Mat outSub = task.Execute(sub, VisionHelper.FillParams(task, stepValues));
                         if (outSub == null || outSub.Empty())
                             throw new InvalidOperationException("在框选区域内处理失败（无输出图）");
                         output = current.Clone();
@@ -1406,7 +1406,7 @@ namespace VisionToolDemo.Wpf.Views
                     }
                     else
                     {
-                        output = task.Execute(current, stepValues);
+                        output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
                     }
                     sw.Stop();
                     step.Ms = sw.ElapsedMilliseconds;

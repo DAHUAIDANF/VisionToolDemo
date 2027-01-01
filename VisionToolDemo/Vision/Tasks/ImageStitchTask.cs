@@ -215,7 +215,8 @@ namespace VisionToolDemo.Vision.Tasks
                     if (mb.At<byte>(y, x) == 0 && aF.At<Vec3f>(y, x) == default(Vec3f))
                         outF.Set(y, x, bF.At<Vec3f>(y, x));
 
-            using Mat out8 = new();
+            // 不能 using：这张图要返回给下游，using 会在方法出口释放，下游一读就抛 ObjectDisposedException
+            Mat out8 = new();
             outF.ConvertTo(out8, srcMat.Type());
             homography.Dispose();
 

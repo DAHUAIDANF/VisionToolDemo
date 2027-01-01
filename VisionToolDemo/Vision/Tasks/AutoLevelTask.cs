@@ -32,7 +32,10 @@ namespace VisionToolDemo.Vision.Tasks
                 return new Mat();
             double clipFrac = paramValues[0] / 1000.0;   // 0~100 → 0~10%
             int channels = srcMat.Channels();
-            using var src = srcMat.Channels() == 1 ? srcMat.Clone() : srcMat;
+            // 只有自己克隆出来的图才能 using 释放：直接 using 调用方的图，会在方法出口把它销毁，
+            // 下游步骤拿到已释放的 Mat（实测第二次执行就抛 ObjectDisposedException）。
+            using var own = srcMat.Channels() == 1 ? srcMat.Clone() : null;
+            Mat src = own ?? srcMat;
 
             var chs = new Mat[channels];
             Cv2.Split(src, out var split);

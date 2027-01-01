@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenCvSharp;
@@ -1023,7 +1023,7 @@ namespace VisionToolDemo.Vision.Automation
                                 {
                                     try
                                     {
-                                        output = taskObj.Execute(input, node.Params);
+                                        output = taskObj.Execute(input, VisionHelper.FillParams(taskObj, node.Params));
                                         break;
                                     }
                                     catch (Exception ex) when (attempt < maxRetry)

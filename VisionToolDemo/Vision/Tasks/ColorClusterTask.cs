@@ -61,9 +61,17 @@ namespace VisionToolDemo.Vision.Tasks
                 bgr.ConvertTo(f32, MatType.CV_32F);
                 using (Mat samples = f32.Reshape(3, f32.Rows * f32.Cols))
                 {
-                    Cv2.Kmeans(samples, k, labels,
-                        new TermCriteria(CriteriaTypes.Count | CriteriaTypes.Eps, iters, 1.0),
-                        3, KMeansFlags.RandomCenters, centers);
+                    // RandomCenters 每次执行都重新抽初始中心，同一张图重复跑会得到不同的簇划分
+                    // （结果不可复现、现场无法比对）。这里给出确定性的初始标签（第 i 个像素归 i%k 类），
+                    // 用 UseInitialLabels 让 Kmeans 从同一组起点开始收敛 ⇒ 同图必得同结果。
+                    using (Mat initLabels = new Mat(samples.Rows, 1, MatType.CV_32S))
+                    {
+                        for (int i = 0; i < initLabels.Rows; i++) initLabels.Set(i, 0, i % k);
+                        Cv2.Kmeans(samples, k, initLabels,
+                            new TermCriteria(CriteriaTypes.Count | CriteriaTypes.Eps, iters, 1.0),
+                            1, KMeansFlags.UseInitialLabels, centers);
+                        initLabels.CopyTo(labels);
+                    }
                 }
 
                 unsafe
@@ -82,8 +90,10 @@ namespace VisionToolDemo.Vision.Tasks
                         dp[(i * 3) + 2] = (byte)Math.Round(cp[(l * 3) + 2]);
                     }
                     long sum = cnt.Sum();
+                    // 簇的编号在每次收敛后会轮换（内容相同、下标不同），按占比降序输出才能同图同文案
                     string parts = string.Join(" ",
-                        cnt.Select(c => (sum > 0 ? c * 100.0 / sum : 0).ToString("F0") + "%"));
+                        cnt.Select(c => sum > 0 ? c * 100.0 / sum : 0).OrderByDescending(v => v)
+                           .Select(v => v.ToString("F0") + "%"));
                     LastSummary = "颜色聚类: K=" + k + " → " + parts;
                 }
 

@@ -224,7 +224,7 @@ namespace VisionToolDemo.Vision
                                 ? step.Texts[ti] : "";
                         }
                         Mat inputForReport = current;   // 本步输入 = 结果项坐标的参照系（Execute 里会被覆盖）
-                        Mat output = task.Execute(current, step.Values ?? Array.Empty<int>());
+                        Mat output = task.Execute(current, VisionHelper.FillParams(task, step.Values));
                         sw.Stop();
 
                         row.Ms = sw.ElapsedMilliseconds;

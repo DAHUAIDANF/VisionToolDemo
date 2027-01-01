@@ -129,6 +129,18 @@ namespace VisionToolDemo.Vision.Tasks
                 gray.ConvertTo(grayF, MatType.CV_32F);
                 refGray.ConvertTo(refF, MatType.CV_32F);
 
+                // 相位相关要求两图同尺寸（OpenCV 校验 src1.size == src2.size）。
+                // 现场常见误用：用「图上拉的小选区」当参考图 —— 尺寸不等就直接抛异常把整条链打断。
+                // 这里给出明确结论并放行原图，不让算子崩、也不假装算出位移（结果项保持 NaN）。
+                if (refGray.Size() != gray.Size())
+                {
+                    LastSummary = string.Format(
+                        "图像配准: 参考图 {0}x{1} 与当前图 {2}x{3} 尺寸不一致，无法做相位相关（请用整幅基准图作参考，或用「模板匹配」找局部）",
+                        refGray.Cols, refGray.Rows, gray.Cols, gray.Rows);
+                    return srcMat.Clone();
+                }
+
+
                 // 相位相关（OpenCV 内部做 DFT + 互功率谱 + 逆变换找峰值）。
                 // window 参数不能传 null：OpenCvSharp 封装在 window 为 null 时抛
                 // "Value cannot be null. (Parameter 'window')"。传一张与输入同尺寸的

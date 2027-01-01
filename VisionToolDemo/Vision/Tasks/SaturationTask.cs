@@ -44,7 +44,8 @@ namespace VisionToolDemo.Vision.Tasks
                 s.ConvertTo(s, MatType.CV_8UC1, sat);
                 Mat dst = new();
                 Cv2.Merge(new[] { chs[0], s, chs[2] }, dst);
-                using Mat bgr = new();
+                // 不能 using：这张图要返回给下游，using 会在方法出口释放，下游一读就抛 ObjectDisposedException
+                Mat bgr = new();
                 Cv2.CvtColor(dst, bgr, ColorConversionCodes.HSV2BGR);
                 dst.Dispose();
                 return bgr;
