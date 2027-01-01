@@ -80,6 +80,16 @@ namespace VisionToolDemo.Vision.Tasks
                     LastSummary = "浏览器操作: 跳过 —— 动作=打开网址但没填网址（节点属性 → 输入内容 → 网址）";
                     return dst;
                 }
+                // 地址会经变量展开（可来自 OCR/条码/HTTP 结果）后交给 Shell：
+                // 只允许 http/https，防止本地程序路径或自定义协议被 UseShellExecute 直接启动
+                if (!Uri.TryCreate(url, UriKind.Absolute, out Uri parsedUrl)
+                    || (parsedUrl.Scheme != Uri.UriSchemeHttp && parsedUrl.Scheme != Uri.UriSchemeHttps))
+                {
+                    Skipped = true;
+                    LastSummary = "浏览器操作: 跳过 —— 网址只支持 http/https 协议：" + url;
+                    if (abortIfMissing) throw new InvalidOperationException(LastSummary);
+                    return dst;
+                }
                 if (!Automation.AutomationContext.DryRun)
                 {
                     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }

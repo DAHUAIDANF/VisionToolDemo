@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision
@@ -55,7 +56,8 @@ namespace VisionToolDemo.Vision
         /// </summary>
         public static List<BatchRow> Run(string inputDir, string outputDir,
             IList<ChainStepData> chain, RawImageParams rawParams,
-            Action<int, int, string> progress, out string report, out string reportPath)
+            Action<int, int, string> progress, out string report, out string reportPath,
+            CancellationToken cancel = default)
         {
             report = "";
             reportPath = "";
@@ -96,6 +98,7 @@ namespace VisionToolDemo.Vision
             var swAll = Stopwatch.StartNew();
             for (int i = 0; i < files.Count; i++)
             {
+                if (cancel.IsCancellationRequested) break;   // 已处理部分仍走下面的导出与报告
                 string file = files[i];
                 progress?.Invoke(i, files.Count, Path.GetFileName(file));
 
@@ -103,6 +106,7 @@ namespace VisionToolDemo.Vision
                 var sw = Stopwatch.StartNew();
                 Mat src = null;
                 Mat result = null;
+                List<ChainStepResult> stepResults = null;
                 try
                 {
                     if (!TryLoadImage(file, rawParams, out src, out string loadErr))
@@ -112,6 +116,7 @@ namespace VisionToolDemo.Vision
                     else
                     {
                         result = OperatorChain.Run(chain, src, out List<ChainStepResult> steps, out string runErr);
+                        stepResults = steps;
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = steps.Count > 0 ? steps[steps.Count - 1].Summary : "";
                         if (!string.IsNullOrEmpty(runErr)) row.Error = runErr;
@@ -142,6 +147,18 @@ namespace VisionToolDemo.Vision
                     src?.Dispose();
                     // result 是算子返回的新图，存完即可释放（不是输入的一部分）
                     if (result != null && !ReferenceEquals(result, src)) result.Dispose();
+                    // 中间步骤的输出图只服务于后续步骤与结果项坐标，导出不使用图像：
+                    // 不在这里逐张释放，批量时原生内存会随图片数×步骤数持续增长
+                    if (stepResults != null)
+                    {
+                        var disposed = new HashSet<Mat>();
+                        foreach (var st in stepResults)
+                        {
+                            Mat img = st?.Output;
+                            if (img == null || ReferenceEquals(img, src) || ReferenceEquals(img, result)) continue;
+                            if (disposed.Add(img)) img.Dispose();
+                        }
+                    }
                     sw.Stop();
                     if (row.Ms == 0) row.Ms = sw.ElapsedMilliseconds;
                 }

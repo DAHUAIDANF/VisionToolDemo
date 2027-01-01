@@ -262,7 +262,11 @@ namespace VisionToolDemo.Vision.Pipeline
                 });
             }
             string json = JsonConvert.SerializeObject(modelList, Formatting.Indented);
-            File.WriteAllText(filePath, json);
+            // 先写同目录临时文件再替换：写到一半崩溃/磁盘满不会损坏已有的流水线文件
+            string tmp = filePath + ".tmp";
+            File.WriteAllText(tmp, json);
+            if (File.Exists(filePath)) File.Replace(tmp, filePath, null);
+            else File.Move(tmp, filePath);
         }
 
         /// <summary>
@@ -272,26 +276,42 @@ namespace VisionToolDemo.Vision.Pipeline
         {
             string json = File.ReadAllText(filePath);
             List<PipelineStepModel> modelList = JsonConvert.DeserializeObject<List<PipelineStepModel>>(json);
+            if (modelList == null)
+                throw new InvalidOperationException("流水线文件内容为空或格式不正确");
 
-            _steps.Clear();
-            DisposeFrames();
-            foreach (var m in modelList)
+            // 先完整构建新步骤，全部成功后再替换当前流水线：
+            // 中途遇到未知算子/空步骤时不会留下被清空或半加载的状态
+            var newSteps = new List<PipelineStep>();
+            try
             {
-                // 每步创建独立算子实例：同一算子多个步骤时几何/模板互不覆盖
-                IVisionTask task = VisionTaskRegistry.CreateTask(m.TaskName);
-                if (task == null)
+                foreach (var m in modelList)
                 {
-                    throw new Exception($"算子不存在：{m.TaskName}");
+                    if (m == null) throw new InvalidOperationException("流水线文件包含空步骤");
+                    // 每步创建独立算子实例：同一算子多个步骤时几何/模板互不覆盖
+                    IVisionTask task = VisionTaskRegistry.CreateTask(m.TaskName);
+                    if (task == null)
+                    {
+                        throw new Exception($"算子不存在：{m.TaskName}");
+                    }
+                    if (task is IStatefulTask st && !string.IsNullOrEmpty(m.State))
+                        st.LoadState(m.State); // 恢复卡尺几何/模板等（损坏的内容由实现方忽略）
+                    var step = new PipelineStep(task, m.Params)
+                    {
+                        Roi = new Rect(m.RoiX, m.RoiY, m.RoiWidth, m.RoiHeight),
+                        Enabled = m.Enabled
+                    };
+                    newSteps.Add(step);
                 }
-                if (task is IStatefulTask st && !string.IsNullOrEmpty(m.State))
-                    st.LoadState(m.State); // 恢复卡尺几何/模板等（损坏的内容由实现方忽略）
-                var step = new PipelineStep(task, m.Params)
-                {
-                    Roi = new Rect(m.RoiX, m.RoiY, m.RoiWidth, m.RoiHeight),
-                    Enabled = m.Enabled
-                };
-                _steps.Add(step);
             }
+            catch
+            {
+                foreach (var s in newSteps) (s.Task as IDisposable)?.Dispose();
+                throw;
+            }
+
+            DisposeFrames();
+            _steps.Clear();
+            _steps.AddRange(newSteps);
         }
 
         #endregion Newtonsoft.Json 保存 / 加载

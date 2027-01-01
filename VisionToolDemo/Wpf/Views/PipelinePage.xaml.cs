@@ -1308,6 +1308,8 @@ namespace VisionToolDemo.Wpf.Views
                 var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);   // 缓存实例：掩膜/卡尺状态跨次执行保留
                 if (task == null)
                 {
+                    _ngStep = i;
+                    step.Summary = "找不到算子：" + step.OpName;
                     Warn(string.Format("第 {0} 步的算子取不到：{1}", i + 1, step.OpName));
                     break;
                 }
@@ -1424,6 +1426,10 @@ namespace VisionToolDemo.Wpf.Views
                 catch (Exception ex)
                 {
                     step.Summary = "失败：" + ex.Message;
+                    // 失败必须落到结果面板：否则界面永久停在“运行中…”，看不出这一轮已 NG
+                    _ngStep = i;
+                    ResultStats.Text = string.Format("NG · 第 {0} 步失败（{1}）", i + 1, step.OpName);
+                    if (TryFindResource("Warn") is System.Windows.Media.Brush warnBrush) ResultStats.Foreground = warnBrush;
                     RefreshChain();
                     Warn(string.Format("第 {0} 步（{1}）执行失败：\n{2}", i + 1, step.OpName, ex.Message));
                     RenderView();

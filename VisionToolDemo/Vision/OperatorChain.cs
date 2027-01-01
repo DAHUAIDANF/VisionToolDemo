@@ -122,7 +122,15 @@ namespace VisionToolDemo.Vision
             try
             {
                 var list = JsonConvert.DeserializeObject<List<ChainStepData>>(json);
-                return list ?? new List<ChainStepData>();
+                if (list == null) return new List<ChainStepData>();
+                // 手工编辑或损坏的链文件可能夹带 null 元素/缺少算子名：
+                // 必须在加载阶段就报出具体步骤，不能静默跳过（跳过检测步骤会产出假 OK）
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i] == null || string.IsNullOrWhiteSpace(list[i].OpName))
+                        throw new InvalidOperationException($"算子链文件第 {i + 1} 步格式不合法：缺少算子名");
+                }
+                return list;
             }
             catch (Exception ex)
             {
@@ -175,6 +183,12 @@ namespace VisionToolDemo.Vision
                 for (int i = 0; i < steps.Count; i++)
                 {
                     var step = steps[i];
+                    if (step == null)
+                    {
+                        results.Add(new ChainStepResult { OpName = "", Ok = false, Summary = "空步骤" });
+                        error = string.Format("第 {0} 步为空步骤", i + 1);
+                        return last;
+                    }
                     var row = new ChainStepResult { OpName = step.OpName };
                     results.Add(row);
 

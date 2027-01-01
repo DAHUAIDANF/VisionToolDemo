@@ -169,9 +169,15 @@ namespace VisionToolDemo.Vision
         {
             if (s.Length == 0 || s.Length > 15) return false;
             if (s.IndexOf('%') >= 0) return false;
-            if (s.Length > 1 && s[0] == '0' && s[1] != '.') return false;
-            if (s[0] == '+' ) return false;
-            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+            // 带首尾空白的字符串必须留作文本：否则 " 00123" 会绕过前导零检查被写成数值 123
+            if (char.IsWhiteSpace(s[0]) || char.IsWhiteSpace(s[s.Length - 1])) return false;
+            int start = s[0] == '-' ? 1 : 0;
+            if (start >= s.Length) return false;
+            if (s[start] == '+') return false;
+            if (s.Length - start > 1 && s[start] == '0' && s[start + 1] != '.') return false;
+            // NaN/Infinity 在 .NET 里也能解析成功，但写进 <v> 会让 Excel 判定工作簿损坏
+            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                && double.IsFinite(d);
         }
 
         private static string ColName(int index)

@@ -31,7 +31,7 @@ namespace VisionToolDemo.Vision.Tasks
     ///
     /// 安全契约：模型未加载 / 参考未设置 / 推理异常 → 一律防御性返回原图拷贝 + 摘要说明。
     /// </summary>
-    public class DeepSimTask : IVisionTask, IResultReporter, IStructuredResult
+    public class DeepSimTask : IVisionTask, IResultReporter, IStructuredResult, IDisposable
     {
         /// <summary>
         /// 结构化结果：相似度 / 阈值 / 参考图。
@@ -142,6 +142,9 @@ namespace VisionToolDemo.Vision.Tasks
             _modelStamp = DateTime.MinValue;
             _modelSide = 0;
         }
+
+        /// <summary>IDisposable：自动化运行结束/任务实例被替换时由宿主释放 ONNX 会话</summary>
+        public void Dispose() => UnloadModel();
 
         /// <summary>把一张图提取特征设为参考（视觉页「设当前主图为参考」调用）。返回是否成功。</summary>
         public bool SetReferenceFrom(Mat image, string label)

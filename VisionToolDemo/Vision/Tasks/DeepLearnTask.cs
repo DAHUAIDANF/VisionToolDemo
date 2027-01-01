@@ -41,7 +41,7 @@ namespace VisionToolDemo.Vision.Tasks
     /// 但请选用可商用许可的开源模型（如 Apache-2.0 的 NanoDet / YOLOX / MobileNet /
     /// ONNX Model Zoo 系列）；Ultralytics YOLOv8/v11 导出模型为 AGPL-3.0，商用需谨慎。
     /// </summary>
-    public class DeepLearnTask : IVisionTask, IResultReporter
+    public class DeepLearnTask : IVisionTask, IResultReporter, IDisposable
     {
         public string TaskName => "深度学习推理";
 
@@ -437,6 +437,9 @@ namespace VisionToolDemo.Vision.Tasks
             _modelPathLoaded = "";
             _modelStamp = DateTime.MinValue;
         }
+
+        /// <summary>IDisposable：自动化运行结束/任务实例被替换时由宿主释放 ONNX 会话</summary>
+        public void Dispose() => UnloadModel();
 
         // ============================== 预处理 ==============================
 

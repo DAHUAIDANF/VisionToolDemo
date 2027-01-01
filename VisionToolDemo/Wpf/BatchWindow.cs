@@ -27,6 +27,9 @@ namespace VisionToolDemo.Wpf
         private readonly ListBox _list;
         private readonly List<ChainStepData> _currentChain;
         private readonly RawImageParams _rawParams;
+        private readonly Button _startBtn, _cancelBtn;
+        private System.Threading.CancellationTokenSource _cts;
+        private bool _running, _closeAfterRun;
         private string _reportPath = "";
         private string _xlsxPath = "";
 
@@ -73,8 +76,10 @@ namespace VisionToolDemo.Wpf
             var openSheet = Ui.Btn("打开结果表", OpenSheet);
             var openReport = Ui.Btn("打开报告所在目录", OpenReportDir);
             var close = Ui.Btn("关闭", () => Close());
-            var start = Ui.Btn("开始批量处理", Start, true);
-            var bar = Ui.Bar(start, openSheet, openReport, close);
+            _startBtn = Ui.Btn("开始批量处理", Start, true);
+            _cancelBtn = Ui.Btn("取消", CancelRun);
+            _cancelBtn.IsEnabled = false;
+            var bar = Ui.Bar(_startBtn, _cancelBtn, openSheet, openReport, close);
             DockPanel.SetDock(bottom, Dock.Bottom);
             panel.Children.Add(bottom);
             panel.Children.Add(bottom.Children.Count > 0 ? new Border { Height = 0 } : new Border());
@@ -135,8 +140,10 @@ namespace VisionToolDemo.Wpf
             }
         }
 
-        private void Start()
+        private async void Start()
         {
+            if (_running) return;
+
             string inDir = _inDir.Text.Trim();
             if (inDir.Length == 0) { Ui.Warn("先选输入文件夹"); return; }
 
@@ -156,39 +163,97 @@ namespace VisionToolDemo.Wpf
             _bar.Maximum = 1;
             _bar.Value = 0;
             _status.Text = "处理中…";
+            _summary.Text = "";
 
-            var rows = BatchProcessor.Run(inDir, _outDir.Text.Trim(), chain, _rawParams,
-                (done, total, current) =>
+            _running = true;
+            _closeAfterRun = false;
+            _startBtn.IsEnabled = false;
+            _cancelBtn.IsEnabled = true;
+            _cts?.Dispose();
+            _cts = new System.Threading.CancellationTokenSource();
+            var cancel = _cts.Token;
+
+            try
+            {
+                string outDir = _outDir.Text.Trim();
+                // Progress<T> 在 UI 线程构造：后台每处理完一张就把进度投递回 UI 线程刷新，
+                // 批处理不再阻塞界面，期间可取消、可正常重绘
+                var progress = new Progress<(int done, int total, string current)>(p =>
                 {
-                    _bar.Maximum = Math.Max(1, total);
-                    _bar.Value = Math.Min(done + 1, total);
-                    _status.Text = string.Format(CultureInfo.InvariantCulture, "处理中… {0}/{1}  {2}", done, total, current);
-                    // 让进度条真的能刷新（本方法是同步跑完的）
-                    System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
-                        System.Windows.Threading.DispatcherPriority.Background);
-                },
-                out string report, out string reportPath);
+                    _bar.Maximum = Math.Max(1, p.total);
+                    _bar.Value = Math.Min(p.done + 1, p.total);
+                    _status.Text = string.Format(CultureInfo.InvariantCulture, "处理中… {0}/{1}  {2}", p.done, p.total, p.current);
+                });
+                IProgress<(int done, int total, string current)> progressSink = progress;
 
-            _reportPath = reportPath;
-            // xlsx 路径是确定的（固定文件名、写在输入目录），不必改 Run 的签名去多传一个 out
-            _xlsxPath = Path.Combine(inDir, BatchProcessor.XlsxFileName);
-            _bar.Value = _bar.Maximum;
-            _status.Text = string.Format("完成：共 {0} 个，判定 OK {1} / NG {2}{3}",
-                rows.Count,
-                rows.Count(r => r.Verdict == "OK"),
-                rows.Count(r => r.Verdict == "NG"),
-                reportPath.Length > 0 ? "   报告：" + reportPath : "   （报告写入失败）");
-            _summary.Text = report.Length > 4000 ? report.Substring(0, 4000) + "…" : report;
+                List<BatchRow> rows = null;
+                string report = "", reportPath = "";
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    rows = BatchProcessor.Run(inDir, outDir, chain, _rawParams,
+                        (done, total, current) => progressSink.Report((done, total, current)),
+                        out report, out reportPath, cancel);
+                });
 
-            // 列表也走判定口径：判定是结论，运行成败只是"跑没跑成"，两件事不能混成同一个 OK
-            foreach (var r in rows)
-                _list.Items.Add(string.Format(CultureInfo.InvariantCulture,
-                    "[{0}] {1}  {2}ms  OK {3} / NG {4}{5}{6}",
-                    r.Verdict, r.File, r.Ms, r.OkCount, r.NgCount,
-                    r.Ok ? "" : "  ⚠ 运行失败",
-                    r.Error.Length > 0 ? "  ⚠ " + r.Error : ""));
+                _reportPath = reportPath;
+                // xlsx 路径是确定的（固定文件名、写在输入目录），不必改 Run 的签名去多传一个 out
+                _xlsxPath = Path.Combine(inDir, BatchProcessor.XlsxFileName);
+                _bar.Value = _bar.Maximum;
+                _status.Text = cancel.IsCancellationRequested
+                    ? string.Format(CultureInfo.InvariantCulture, "已取消：已处理 {0} 个，已处理部分仍导出报表", rows.Count)
+                    : string.Format("完成：共 {0} 个，判定 OK {1} / NG {2}{3}",
+                        rows.Count,
+                        rows.Count(r => r.Verdict == "OK"),
+                        rows.Count(r => r.Verdict == "NG"),
+                        reportPath.Length > 0 ? "   报告：" + reportPath : "   （报告写入失败）");
+                _summary.Text = report.Length > 4000 ? report.Substring(0, 4000) + "…" : report;
 
-            if (rows.Count == 0 && report.Length > 0) Ui.Warn(report);
+                // 列表也走判定口径：判定是结论，运行成败只是"跑没跑成"，两件事不能混成同一个 OK
+                foreach (var r in rows)
+                    _list.Items.Add(string.Format(CultureInfo.InvariantCulture,
+                        "[{0}] {1}  {2}ms  OK {3} / NG {4}{5}{6}",
+                        r.Verdict, r.File, r.Ms, r.OkCount, r.NgCount,
+                        r.Ok ? "" : "  ⚠ 运行失败",
+                        r.Error.Length > 0 ? "  ⚠ " + r.Error : ""));
+
+                if (rows.Count == 0 && report.Length > 0 && !cancel.IsCancellationRequested) Ui.Warn(report);
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "批量处理失败：" + ex.Message;
+                Ui.Error("批量处理失败：" + ex.Message);
+            }
+            finally
+            {
+                _running = false;
+                _startBtn.IsEnabled = true;
+                _cancelBtn.IsEnabled = false;
+                _cts?.Dispose();
+                _cts = null;
+                if (_closeAfterRun) Close();
+            }
+        }
+
+        private void CancelRun()
+        {
+            if (!_running) return;
+            _cancelBtn.IsEnabled = false;
+            _status.Text = "正在取消，当前图片处理完成后停止…";
+            _cts?.Cancel();
+        }
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (_running)
+            {
+                // 后台还在处理当前图片：请求取消，等它回到 UI 线程后再真正关闭
+                _closeAfterRun = true;
+                _cancelBtn.IsEnabled = false;
+                _status.Text = "正在取消，当前图片处理完成后关闭…";
+                _cts?.Cancel();
+                e.Cancel = true;
+            }
+            base.OnClosing(e);
         }
 
         private void OpenSheet()

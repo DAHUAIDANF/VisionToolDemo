@@ -686,6 +686,28 @@ namespace VisionToolDemo.Vision.Automation
             InputImage = null;
             FinalImage = null;
         }
+
+        /// <summary>
+        /// 写入某节点的输出图。循环中同一节点会重复执行：覆盖前先释放旧图，
+        /// 否则被覆盖的旧图不在 NodeImages 里、DisposeImages 也回收不到（原生内存泄漏）。
+        /// </summary>
+        public void SetNodeImage(int nodeId, Mat output)
+        {
+            if (output == null) return;
+            if (NodeImages.TryGetValue(nodeId, out Mat old) && old != null && !ReferenceEquals(old, output))
+            {
+                bool shared = ReferenceEquals(old, InputImage);
+                if (!shared)
+                {
+                    foreach (var kv in NodeImages)
+                        if (kv.Key != nodeId && ReferenceEquals(kv.Value, old)) { shared = true; break; }
+                }
+                // FinalImage 是非拥有者指针，随后会被本次输出替换
+                if (ReferenceEquals(FinalImage, old)) FinalImage = null;
+                if (!shared) old.Dispose();
+            }
+            NodeImages[nodeId] = output;
+        }
     }
 
     /// <summary>
@@ -752,6 +774,9 @@ namespace VisionToolDemo.Vision.Automation
 
             var start = graph.Nodes.First(n => n.Kind == AutoNodeKind.Start);
             var loopCounters = new Dictionary<int, int>();
+            // 循环中同一节点会反复执行：持有原生资源的算子（深度学习会话等）按节点复用实例，
+            // 避免每轮重新加载模型并泄漏旧会话；运行结束在 finally 统一释放
+            var cachedTasks = new Dictionary<int, IVisionTask>();
             // 循环栈：记录当前正在执行哪一层循环（嵌套时先进后出）。
             // "结束循环"节点从这里取"当前循环"，提前跳出时直接走它的主出口。
             var loopStack = new Stack<int>();
@@ -964,12 +989,27 @@ namespace VisionToolDemo.Vision.Automation
                                     : "  [截图] 没有需要处理的本程序窗口（已经最小化或已隐藏?）");
                             }
 
-                            var taskObj = VisionTaskRegistry.CreateTask(task);
-                            if (taskObj == null)
+                            IVisionTask taskObj;
+                            if (cachedTasks.TryGetValue(node.Id, out IVisionTask cached)
+                                && string.Equals(cached.TaskName, task, StringComparison.Ordinal))
                             {
-                                result.Error = "找不到算子: " + task;
-                                Emit("!! " + result.Error);
-                                break;
+                                taskObj = cached;
+                            }
+                            else
+                            {
+                                taskObj = VisionTaskRegistry.CreateTask(task);
+                                if (taskObj == null)
+                                {
+                                    result.Error = "找不到算子: " + task;
+                                    Emit("!! " + result.Error);
+                                    break;
+                                }
+                                if (taskObj is IDisposable)
+                                {
+                                    if (cachedTasks.TryGetValue(node.Id, out IVisionTask stale))
+                                        (stale as IDisposable)?.Dispose();
+                                    cachedTasks[node.Id] = taskObj;
+                                }
                             }
 
                             // 匹配节点需要模板
@@ -1041,7 +1081,7 @@ namespace VisionToolDemo.Vision.Automation
                             }
 
                             // 每个动作节点的输出都留一份给界面看（见 NodeImages 的说明）
-                            if (output != null) result.NodeImages[node.Id] = output;
+                            result.SetNodeImage(node.Id, output);
 
                             // 截图节点替换当前图像；区域裁剪ROI同样替换（让后续节点只在该区域检测）；
                             // 其它节点保留原图（它们只是顺带画个标记）
@@ -1189,6 +1229,8 @@ namespace VisionToolDemo.Vision.Automation
                     result.InputImage = image.Clone();
                 if (result.TotalMs == 0) { totalWatch.Stop(); result.TotalMs = totalWatch.ElapsedMilliseconds; }
                 hideScope?.Dispose();
+                foreach (var t in cachedTasks.Values) (t as IDisposable)?.Dispose();
+                cachedTasks.Clear();
             }
 
             return result;
