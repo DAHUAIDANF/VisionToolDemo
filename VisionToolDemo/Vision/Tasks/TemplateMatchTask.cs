@@ -31,7 +31,11 @@ namespace VisionToolDemo.Vision.Tasks
 
                 var st = Found ? ResultState.Ok : ResultState.Ng;
                 list.Add(R.Num("匹配分数", BestScore * 100.0, "%", 1, st));
-                list.Add(R.Int("命中个数", DistinctCount, "个"));
+                // 两个数必须分开显示：原始命中含重叠位置（阈值低时同一目标会报好几次），
+                // 去重后才是"到底几个目标"。摘要里历来报的是原始数、面板报去重数，
+                // 不写清楚现场会以为两边对不上。
+                list.Add(R.Int("命中(去重)", DistinctCount, "个"));
+                list.Add(R.Int("原始命中", MatchCount, "个"));
                 if (BestScale > 0) list.Add(R.Int("模板倍率", BestScale, "%"));
                 list.Add(R.Num("中心X", BestCenter.X, "px", 1));
                 list.Add(R.Num("中心Y", BestCenter.Y, "px", 1));
