@@ -158,6 +158,8 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" MinHeight="140" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="180" MinHeight="110" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <DockPanel Grid.Row="0">
@@ -205,7 +207,40 @@
                     </ScrollViewer>
                 </DockPanel>
 
-                <StackPanel Grid.Row="4" Margin="0,8,0,0">
+                <GridSplitter Grid.Row="4" Height="4" HorizontalAlignment="Stretch" Margin="0,6,0,0"
+                              Background="{DynamicResource Line}" ToolTip="拖动调整参数区与结果面板" />
+                
+                <!-- 结果面板：把每一步的结构化结果拍平成行。没有结果项的算子显示文字摘要，
+                     不会出现"某步消失了"的情况（看不出是没跑还是没结果）。 -->
+                <DockPanel Grid.Row="5" Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Top" Text="结果" Style="{StaticResource SectionHeader}" />
+                    <TextBlock x:Name="ResultStats" DockPanel.Dock="Top" Style="{StaticResource DimText}"
+                               Margin="0,2,0,6" Text="运行一次后显示判定与节拍" TextWrapping="Wrap" />
+                    <DataGrid x:Name="ResultGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0"
+                              Background="Transparent" RowBackground="Transparent" AlternatingRowBackground="Transparent"
+                              Foreground="{DynamicResource Fg}" RowHeight="21" FontSize="12"
+                              CanUserAddRows="False" SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="项目" Binding="{Binding Name}" Width="126" />
+                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="72" />
+                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="40" />
+                            <DataGridTextColumn Header="状态" Binding="{Binding StateText}" Width="*" />
+                        </DataGrid.Columns>
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <!-- NG 整行标红：走主题 Warn，五套主题都不用手改 -->
+                                    <DataTrigger Binding="{Binding IsNg}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                    </DataGrid>
+                </DockPanel>
+                
+                <StackPanel Grid.Row="6" Margin="0,8,0,0">
                     <Button x:Name="BtnRun" Content="运行整条链" Style="{StaticResource PrimaryButton}" Command="{Binding RunChainCommand}" />
                 </StackPanel>
             </Grid>

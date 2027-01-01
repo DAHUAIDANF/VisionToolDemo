@@ -342,6 +342,53 @@ namespace VisionToolDemo.Wpf.Views
         }
 
         /// <summary>把一张图设为当前输入（统一释放旧图、清空上轮结果）</summary>
+        private int _ngStep = -1;
+        private readonly List<long> _recentTotals = new List<long>();
+
+        /// <summary>
+        /// 把本次运行拍平成结果面板：逐项一行 + OK/NG 计数 + 节拍。
+        /// 判定口径由 ResultReport 统一（任何一步失败/任何一项 NG 都算 NG），
+        /// 这里只负责把页面自己的 ChainStep 翻译成 ChainStepResult。
+        /// </summary>
+        private void ShowResultPanel(long totalMs)
+        {
+            try
+            {
+                var rows = new List<ChainStepResult>(_chain.Count);
+                for (int i = 0; i < _chain.Count; i++)
+                {
+                    var s = _chain[i];
+                    rows.Add(new ChainStepResult
+                    {
+                        OpName = s.OpName,
+                        Ms = s.Ms,
+                        Ok = i != _ngStep,
+                        Summary = s.Summary ?? "",
+                        Results = OperatorChain.CollectResults(s.Task),
+                    });
+                }
+
+                // 平均节拍只统计最近 20 次：开机那一两次冷启动耗时会把平均拉偏，
+                // 现场看这个数字是为了判断节拍有没有变慢，不是要历史总平均。
+                _recentTotals.Add(totalMs);
+                if (_recentTotals.Count > 20) _recentTotals.RemoveAt(0);
+                long sum = 0;
+                for (int i = 0; i < _recentTotals.Count; i++) sum += _recentTotals[i];
+                double avg = _recentTotals.Count > 0 ? sum / (double)_recentTotals.Count : 0;
+
+                var rep = ResultReport.Build(rows, avg);
+                ResultGrid.ItemsSource = rep.Rows;
+                ResultStats.Text = rep.StatsText;
+                if (TryFindResource(rep.HasNg ? "Warn" : "CardSubFg") is System.Windows.Media.Brush b)
+                    ResultStats.Foreground = b;
+            }
+            catch (Exception ex)
+            {
+                // 面板刷新失败不能影响运行结果本身
+                System.Diagnostics.Debug.WriteLine("结果面板刷新失败：" + ex.Message);
+            }
+        }
+
         private void SetInputImage(Mat mat, string label)
         {
             _lastInputName = label ?? "";
@@ -1247,6 +1294,11 @@ namespace VisionToolDemo.Wpf.Views
             }
             foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = ""; }
 
+            _ngStep = -1;
+            // 先清空结果面板：本次运行若中途失败提前返回，用户看到的是运行中，
+            // 而不是上一轮的结果（宁可什么都不显示，也不能把旧结果当新结果报 OK）。
+            ResultGrid.ItemsSource = null;
+            ResultStats.Text = "运行中…";
             var totalWatch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < _chain.Count; i++)
             {
@@ -1379,6 +1431,7 @@ namespace VisionToolDemo.Wpf.Views
                 ChainList.SelectedItem = step;
             }
             totalWatch.Stop();
+            ShowResultPanel(totalWatch.ElapsedMilliseconds);
 
             _showSource = false;
             TabResult.IsChecked = true;
