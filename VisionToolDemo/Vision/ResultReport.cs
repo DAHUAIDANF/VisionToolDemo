@@ -44,12 +44,31 @@ namespace VisionToolDemo.Vision
         public double AvgMs { get; private set; }
         public bool HasNg => NgCount > 0 || FailedSteps > 0;
 
-        public string VerdictText => StepCount == 0 ? "—" : (HasNg ? "NG" : "OK");
+        /// <summary>
+        /// 判定文字。两种"不下结论"的情况返回 —：
+        /// 1) 链是空的；2) 所有步骤都没有任何 OK/NG 结果项（只吐了文字摘要）。
+        /// 第 2 种是实测发现的真实误判：模板匹配因为模板比图还大而根本没跑成，
+        /// 只留下一句摘要，面板却显示 OK 0 / NG 0 且判定 OK —— 现场会把废品当合格。
+        /// 没有结果项就别给结论，让人看摘要。
+        /// </summary>
+        public string VerdictText =>
+            StepCount == 0 ? "—"
+            : (HasNg ? "NG"
+            : (OkCount + NgCount == 0 ? "—" : "OK"));
 
         public string StatsText =>
             $"{VerdictText}  ·  {LastMs} ms  ·  平均 {AvgMs:F0} ms  ·  OK {OkCount} / NG {NgCount}";
 
-        public static ResultReport Build(IEnumerable<ChainStepResult> results, double avgMs = double.NaN)
+        /// <param name="lastMs">本次整条链耗时。传了就用它，否则退回"最后一步耗时"——
+        /// 面板上的"本次"是节拍概念，整链耗时才对；只有最后一步的数会让人以为节拍只有几毫秒。</param>
+        /// <summary>按字符数截断（面板窄，长摘要靠 ToolTip 看全文）</summary>
+        private static string Cut(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= max) return text ?? "";
+            return text.Substring(0, max) + "…";
+        }
+
+        public static ResultReport Build(IEnumerable<ChainStepResult> results, double avgMs = double.NaN, long? lastMs = null)
         {
             var rep = new ResultReport();
             if (results == null) return rep;
@@ -74,7 +93,7 @@ namespace VisionToolDemo.Vision
                         Step = i + 1,
                         OpName = st.OpName,
                         Name = "（无结果项）",
-                        Value = st.Summary,
+                        Value = Cut(st.Summary, 26),
                         State = st.Ok ? ResultState.Info : ResultState.Ng,
                         StepMs = st.Ms,
                     });
@@ -106,7 +125,7 @@ namespace VisionToolDemo.Vision
             }
 
             var last = list.Count > 0 ? list[list.Count - 1] : null;
-            rep.LastMs = last?.Ms ?? 0;
+            rep.LastMs = lastMs ?? (last?.Ms ?? 0);
             rep.AvgMs = double.IsNaN(avgMs) ? (list.Count > 0 ? sum / (double)list.Count : 0) : avgMs;
             if (double.IsNaN(rep.AvgMs) || double.IsInfinity(rep.AvgMs)) rep.AvgMs = 0;
             return rep;

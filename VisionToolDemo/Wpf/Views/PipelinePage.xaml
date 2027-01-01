@@ -223,12 +223,14 @@
                               CanUserAddRows="False" SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="项目" Binding="{Binding Name}" Width="126" />
-                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="72" />
+                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="98" />
                             <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="40" />
                             <DataGridTextColumn Header="状态" Binding="{Binding StateText}" Width="*" />
                         </DataGrid.Columns>
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow">
+                                <!-- 值列放长摘要会被截断，悬停看全文 -->
+                                <Setter Property="ToolTip" Value="{Binding Value}" />
                                 <Style.Triggers>
                                     <!-- NG 整行标红：走主题 Warn，五套主题都不用手改 -->
                                     <DataTrigger Binding="{Binding IsNg}" Value="True">

@@ -101,5 +101,52 @@ namespace VisionToolDemo.Tests
             Assert.Equal(55.5, rep.AvgMs, 3);
             Assert.Equal(100, rep.LastMs);
         }
+
+        [Fact]
+        public void 没有判定项时不报OK_只吐摘要的步骤不能算合格()
+        {
+            var steps = new List<ChainStepResult>
+            {
+                new ChainStepResult { OpName = "模板匹配", Ms = 4, Ok = true, Summary = "缩放 100% 后模板都放不进原图 64x64" },
+            };
+
+            var rep = ResultReport.Build(steps, 4, 4);
+
+            Assert.False(rep.HasNg);
+            Assert.Equal(0, rep.OkCount);
+            Assert.Equal(0, rep.NgCount);
+            Assert.Equal("—", rep.VerdictText);
+            Assert.Contains("4 ms", rep.StatsText);
+        }
+
+        [Fact]
+        public void 本次节拍取整链耗时而非最后一步()
+        {
+            var steps = new List<ChainStepResult>
+            {
+                new ChainStepResult { OpName = "a", Ms = 3, Ok = true, Results = { new ResultItem("x", "1", "", ResultState.Ok) } },
+                new ChainStepResult { OpName = "b", Ms = 5, Ok = true, Results = { new ResultItem("y", "2", "", ResultState.Ok) } },
+            };
+
+            var rep = ResultReport.Build(steps, 9.5, 41);
+
+            Assert.Equal(41, rep.LastMs);
+            Assert.Equal(9.5, rep.AvgMs, 3);
+        }
+
+        [Fact]
+        public void 长摘要截断但不超过列宽()
+        {
+            var steps = new List<ChainStepResult>
+            {
+                new ChainStepResult { OpName = "x", Ms = 1, Ok = true, Summary = "这是一句非常长的摘要，用来确认面板不会把它整句塞进窄列里，而是截断之后靠悬停看全文内容" },
+            };
+
+            var rep = ResultReport.Build(steps);
+
+            Assert.Single(rep.Rows);
+            Assert.EndsWith("…", rep.Rows[0].Value);
+            Assert.True(rep.Rows[0].Value.Length <= 27, "实际长度 " + rep.Rows[0].Value.Length);
+        }
     }
 }

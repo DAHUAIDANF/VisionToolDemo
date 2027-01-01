@@ -376,7 +376,7 @@ namespace VisionToolDemo.Wpf.Views
                 for (int i = 0; i < _recentTotals.Count; i++) sum += _recentTotals[i];
                 double avg = _recentTotals.Count > 0 ? sum / (double)_recentTotals.Count : 0;
 
-                var rep = ResultReport.Build(rows, avg);
+                var rep = ResultReport.Build(rows, avg, totalMs);
                 ResultGrid.ItemsSource = rep.Rows;
                 ResultStats.Text = rep.StatsText;
                 if (TryFindResource(rep.HasNg ? "Warn" : "CardSubFg") is System.Windows.Media.Brush b)
