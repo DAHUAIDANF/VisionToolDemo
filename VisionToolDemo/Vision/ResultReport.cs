@@ -20,6 +20,15 @@ namespace VisionToolDemo.Vision
         /// <summary>NG 行要标红。放在这里而不是 XAML 触发器里，是为了五套主题都走同一套判断</summary>
         public bool IsNg => State == ResultState.Ng;
 
+        /// <summary>
+        /// 原始结果项（可为 null）。界面点中这一行时要靠它拿到归一化坐标去图上打十字线；
+        /// 面板显示的若干列都是它的字符串投影，别在这里再算一遍，否则两处判断迟早不一致。
+        /// </summary>
+        public ResultItem Item { get; set; }
+
+        /// <summary>这一行是否带图像位置（带位置的行在图上点得出来，界面据此决定要不要响应）</summary>
+        public bool HasPos => Item != null && !double.IsNaN(Item.X) && !double.IsNaN(Item.Y);
+
         public string Where => $"{Step}. {OpName}";
     }
 
@@ -120,6 +129,7 @@ namespace VisionToolDemo.Vision
                         Unit = it.Unit,
                         State = state,
                         StepMs = st.Ms,
+                        Item = it,
                     });
                 }
             }

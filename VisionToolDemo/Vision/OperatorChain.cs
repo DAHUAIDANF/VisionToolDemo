@@ -43,11 +43,17 @@ namespace VisionToolDemo.Vision
     public static class OperatorChain
     {
         /// <summary>
-        /// 取一个算子的结构化结果。算子没实现 IStructuredResult 或有文字摘要时，
-        /// 用摘要顶上 —— 否则结果面板对绝大多数算子是一张空网格，现场会误以为"这一步没执行"。
-        /// 本方法绝不抛异常：图已经算完了，不能因为整理展示把整批判成失败。
+        /// 取一个算子的结果项，三级兜底（顺序不能颠倒）：
+        /// 一级：算子自己写的 IStructuredResult —— 标签、单位、判定都是对的；
+        /// 二级：反射它的公开字段 —— 有实测值但没手写的算子（全仓 179 个里约 64 个能命中）；
+        /// 三级：输出图 + 摘要 —— 剩下那些"结果就是一张图"的算子（滤波/阈值/变换），
+        ///        如实报出输出尺寸与通道，再带上算子自己的摘要。
+        ///
+        /// 实测依据：不做三级兜底时，115 个算子在面板上是**整行空白**，
+        /// 现场看到空白只会得出一个结论——"这步没跑"。本方法绝不抛异常：
+        /// 图已经算完了，不能因为整理展示把整批判成失败。
         /// </summary>
-        public static List<ResultItem> CollectResults(IVisionTask task)
+        public static List<ResultItem> CollectResults(IVisionTask task, Mat output = null)
         {
             if (task == null) return new List<ResultItem>();
 
@@ -64,20 +70,41 @@ namespace VisionToolDemo.Vision
                 }
             }
 
+            try
+            {
+                var probed = ResultProbe.Probe(task);
+                if (probed != null && probed.Count > 0) return probed;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("反射结果失败：" + task.TaskName + " " + ex.Message);
+            }
+
+            // 三级：输出图说明"产出了什么"，摘要说明"算子认为发生了什么"。两者都要：
+            // 少了尺寸，看不出 ROI 裁错/缩放错；少了摘要，看不出"命中 6 处"这种语义结论。
+            var fallback = new List<ResultItem>();
+            try
+            {
+                if (output != null) fallback.Add(ResultProbe.DescribeOutput(output));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("描述输出失败：" + task.TaskName + " " + ex.Message);
+            }
+
             if (task is IResultReporter rep)
             {
                 try
                 {
                     string summary = rep.LastSummary;
-                    if (!string.IsNullOrWhiteSpace(summary))
-                        return new List<ResultItem> { ResultItemText(summary) };
+                    if (!string.IsNullOrWhiteSpace(summary)) fallback.Add(ResultItemText(summary));
                 }
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine("读取算子摘要失败：" + task.TaskName + " " + ex.Message);
                 }
             }
-            return new List<ResultItem>();
+            return fallback;
         }
 
         private static ResultItem ResultItemText(string summary) => R.Text("摘要", summary);
@@ -197,8 +224,7 @@ namespace VisionToolDemo.Vision
 
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = (task as IResultReporter)?.LastSummary ?? "";
-                        row.Results = CollectResults(task);
-                        row.Results = CollectResults(task);
+                        row.Results = CollectResults(task, output);
                         row.Output = output;
                         current = output;
                         last = output;

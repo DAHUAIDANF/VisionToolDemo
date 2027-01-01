@@ -160,7 +160,7 @@ namespace VisionToolDemo.Wpf.Views
 
             // 尺寸变化时按归一化选区重画（框跟着图像内容走），不必重转位图。
             // 注意：坐标换算与框的绘制都统一以 Overlay(Canvas) 为原点，所以监听 Overlay 的尺寸变化。
-            Overlay.SizeChanged += (_, _) => DrawSelectionFromNorm();
+            Overlay.SizeChanged += (_, _) => { DrawSelectionFromNorm(); RedrawCue(); };
             RefreshChain();
 
             // ROI 键盘微调：挂在窗口 PreviewKeyDown，只在"已有选区且焦点不在输入控件"时拦截方向键
@@ -364,7 +364,7 @@ namespace VisionToolDemo.Wpf.Views
                         Ms = s.Ms,
                         Ok = i != _ngStep,
                         Summary = s.Summary ?? "",
-                        Results = OperatorChain.CollectResults(s.Task),
+                        Results = OperatorChain.CollectResults(s.Task, s.Output),
                     });
                 }
 
@@ -1298,6 +1298,8 @@ namespace VisionToolDemo.Wpf.Views
             // 先清空结果面板：本次运行若中途失败提前返回，用户看到的是运行中，
             // 而不是上一轮的结果（宁可什么都不显示，也不能把旧结果当新结果报 OK）。
             ResultGrid.ItemsSource = null;
+            _cueItem = null;
+            RedrawCue();
             ResultStats.Text = "运行中…";
             var totalWatch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < _chain.Count; i++)
@@ -1534,6 +1536,7 @@ namespace VisionToolDemo.Wpf.Views
             ImageViewInfo.Text = string.Format("{0}  {1}x{2}  {3} 通道{4}{5}",
                 what, mat.Cols, mat.Rows, mat.Channels(), geometry, preview);
             DrawSelectionFromNorm();     // 切页签/换图后把框按归一化选区重新画到图上
+            RedrawCue();                 // 十字线同理：切页签/缩放后要落在同一位置
         }
 
         /// <summary>
@@ -1658,6 +1661,67 @@ namespace VisionToolDemo.Wpf.Views
             Selection.Width = Math.Max(0, p2.X - p1.X);
             Selection.Height = Math.Max(0, p2.Y - p1.Y);
             Selection.Visibility = Selection.Width > 1 && Selection.Height > 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>当前点中的结果项（带归一化坐标）；null 表示不画十字线</summary>
+        private ResultItem _cueItem;
+
+        /// <summary>
+        /// 在图上画出"这个数字在哪个位置"的十字线。
+        ///
+        /// 只画十字 + 小圆点，不画框：结果行可能有几十条，逐条画框会和算子自己画的
+        /// 匹配框/轮廓糊成一片，反而看不清。
+        ///
+        /// 坐标系说明（重要，写下来免得后人误判）：结果项里的 X/Y 是**相对本步输入图的归一化值**，
+        /// 由算子按自己拿到的那张图算（可能是 ROI 子图、也可能是上一步的结果图），
+        /// 界面用当前显示的位图换算。同类尺寸的算子（绝大多数）完全吻合；
+        /// 尺寸会变的算子（缩放/裁切）十字线只表示比例位置，不是像素级精确 —— 状态栏会写明。
+        /// </summary>
+        private void RedrawCue()
+        {
+            if (_cueItem == null
+                || double.IsNaN(_cueItem.X) || double.IsNaN(_cueItem.Y)
+                || Overlay.ActualWidth < 10 || Overlay.ActualHeight < 10
+                || !TryUnmapNormalized(_cueItem.X, _cueItem.Y, out Point p))
+            {
+                CueH.Visibility = Visibility.Collapsed;
+                CueV.Visibility = Visibility.Collapsed;
+                CueDot.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            CueH.X1 = 0; CueH.X2 = Overlay.ActualWidth; CueH.Y1 = p.Y; CueH.Y2 = p.Y;
+            CueV.Y1 = 0; CueV.Y2 = Overlay.ActualHeight; CueV.X1 = p.X; CueV.X2 = p.X;
+            Canvas.SetLeft(CueDot, p.X - CueDot.Width / 2);
+            Canvas.SetTop(CueDot, p.Y - CueDot.Height / 2);
+
+            CueH.Visibility = Visibility.Visible;
+            CueV.Visibility = Visibility.Visible;
+            CueDot.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
+        /// 点结果行 → 图上定位。只有带坐标的行（模板匹配中心、圆心、斑点中心……）才有反应，
+        /// 其余行点上去只是清掉旧十字线，不做任何"猜位置"的事。
+        /// </summary>
+        private void ResultGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            try
+            {
+                var row = ResultGrid.SelectedItem as ResultRow;
+                _cueItem = row?.Item;
+                RedrawCue();
+
+                if (row != null && row.HasPos)
+                {
+                    SetStatus(string.Format("结果定位：{0} = {1}{2}   （相对本步输入图的归一化坐标 {3:F3}, {4:F3}）",
+                        row.Name, row.Value, row.Unit, row.Item.X, row.Item.Y));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("结果定位失败：" + ex.Message);
+            }
         }
 
         private void View_MouseMove(object sender, MouseEventArgs e)
@@ -2186,6 +2250,7 @@ namespace VisionToolDemo.Wpf.Views
             g.Children.Add(new System.Windows.Media.TranslateTransform(_viewPanX, _viewPanY));
             View.RenderTransform = g;
             DrawSelectionFromNorm();   // 框必须跟着图像一起动
+            RedrawCue();              // 十字线也必须跟着图像一起动
         }
 
         private void ResetView()

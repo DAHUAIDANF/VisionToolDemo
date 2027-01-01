@@ -116,6 +116,13 @@
                         <!-- GrabCut 排除框：第二次拖动画排除区域（红虚线），前景框复用 Selection -->
                         <Rectangle x:Name="GcExclude" Stroke="#FFFF5555" StrokeThickness="2"
                                    StrokeDashArray="5 3" Fill="#22FF5555" Visibility="Collapsed" />
+                        <!-- 结果定位十字线：点结果面板里带坐标的那一行，在图上指出这个数字对应的位置 -->
+                        <Line x:Name="CueH" Stroke="{DynamicResource Warn}" StrokeThickness="1"
+                              StrokeDashArray="4 3" Visibility="Collapsed" />
+                        <Line x:Name="CueV" Stroke="{DynamicResource Warn}" StrokeThickness="1"
+                              StrokeDashArray="4 3" Visibility="Collapsed" />
+                        <Ellipse x:Name="CueDot" Width="12" Height="12" Stroke="{DynamicResource Warn}"
+                                 StrokeThickness="1.5" Fill="#33FFCC00" Visibility="Collapsed" />
                     </Canvas>
                     <!-- 空状态：没图时居中引导，有图自动隐藏（RenderView 里切换） -->
                     <Border x:Name="EmptyHint" IsHitTestVisible="False"
@@ -220,7 +227,8 @@
                               HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0"
                               Background="Transparent" RowBackground="Transparent" AlternatingRowBackground="Transparent"
                               Foreground="{DynamicResource Fg}" RowHeight="21" FontSize="12"
-                              CanUserAddRows="False" SelectionMode="Single">
+                              CanUserAddRows="False" SelectionMode="Single"
+                              SelectionChanged="ResultGrid_SelectionChanged">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="项目" Binding="{Binding Name}" Width="126" />
                             <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="98" />

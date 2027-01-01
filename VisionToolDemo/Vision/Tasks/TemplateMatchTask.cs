@@ -37,8 +37,8 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Int("命中(去重)", DistinctCount, "个"));
                 list.Add(R.Int("原始命中", MatchCount, "个"));
                 if (BestScale > 0) list.Add(R.Int("模板倍率", BestScale, "%"));
-                list.Add(R.Num("中心X", BestCenter.X, "px", 1));
-                list.Add(R.Num("中心Y", BestCenter.Y, "px", 1));
+                list.Add(R.At("中心X", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                list.Add(R.At("中心Y", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
                 if (BestBox.Width > 0) list.Add(R.Text("框尺寸", BestBox.Width + "x" + BestBox.Height));
                 list.Add(R.Int("搜索档数", ScalesTried, "档"));
                 return list;
@@ -65,6 +65,16 @@ namespace VisionToolDemo.Vision.Tasks
         public bool Found { get; private set; }
 
         public double BestScore { get; private set; } = double.NaN;
+
+        /// <summary>本次输入图尺寸（0 = 还没跑过）。结果面板要把像素中心换算成归一化坐标才能定位</summary>
+        public int InputCols { get; private set; }
+
+        public int InputRows { get; private set; }
+
+        /// <summary>像素 → 归一化。尺寸未知时返回 NaN：界面据此不画十字线，而不是把它画到图角上</summary>
+        private double Nx(double px) => InputCols > 0 ? Math.Clamp(px / InputCols, 0, 1) : double.NaN;
+
+        private double Ny(double py) => InputRows > 0 ? Math.Clamp(py / InputRows, 0, 1) : double.NaN;
 
         /// <summary>最高分出现的位置（原图坐标，模板左上角）</summary>
         public Point BestLocation { get; private set; }
@@ -206,6 +216,10 @@ namespace VisionToolDemo.Vision.Tasks
             DistinctCount = 0;
             ScalesTried = 0;
             UsedScales = [];
+            // 记下本次输入图尺寸：结果面板要把中心点换算成归一化坐标才能在图上看十字线，
+            // 算子自己不存尺寸的话，界面就只能猜（猜错就是"框和数字对不上"）。
+            InputCols = srcMat != null && !srcMat.Empty() ? srcMat.Cols : 0;
+            InputRows = srcMat != null && !srcMat.Empty() ? srcMat.Rows : 0;
             if (TemplateMat == null || TemplateMat.Empty())
             {
                 LastSummary = "模板匹配: 请先导入模板图片";
