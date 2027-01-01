@@ -29,8 +29,9 @@ namespace VisionToolDemo.Vision.Tasks
             get
             {
                 var list = new List<ResultItem>(4);
-                list.Add(R.Int("毛刺数", BurrCount, "处", CountState));
-                if (CountLimit > 0) list.Add(R.Int("毛刺数上限", CountLimit, "处"));
+                list.Add(CountLimit > 0
+                    ? R.IntMax("毛刺数", BurrCount, CountLimit, "处", CountState)
+                    : R.Int("毛刺数", BurrCount, "处", CountState));
                 list.Add(R.Text("判定", CountState == ResultState.Ok ? "OK"
                     : CountState == ResultState.Ng ? "NG" : "未设分数线", CountState));
                 return list;

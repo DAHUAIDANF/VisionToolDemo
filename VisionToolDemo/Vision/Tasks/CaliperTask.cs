@@ -35,10 +35,12 @@ namespace VisionToolDemo.Vision.Tasks
                 {
                     // 尺寸判定：两条边缘的距离就是"实测尺寸"。原来这一项只报数不判定，
                     // 所以尺寸超差的工件也永远绿 —— 上下限就是它的良品分数线。
-                    list.Add(R.Num("边缘距离", EdgeDistance, "px", 2, DimensionState));
-                    if (PixelUm > 0) list.Add(R.Num("实测尺寸", EdgeDistanceMm, "mm", 4, DimensionState));
-                    if (SizeMin > 0) list.Add(R.Int("尺寸下限", SizeMin, "px"));
-                    if (SizeMax > 0) list.Add(R.Int("尺寸上限", SizeMax, "px"));
+                    // 公差/余量直接挂在实测行上，面板同一行就能看到 "值 / 公差 / 余量"。
+                    list.Add(R.NumBand("边缘距离", EdgeDistance, SizeMin, SizeMax, "px", 2, DimensionState));
+                    // 有像素当量时再给一行 mm，并把公差一起换算（别在 mm 行上留 px 的公差）
+                    if (PixelUm > 0)
+                        list.Add(R.NumBand("实测尺寸", EdgeDistanceMm,
+                            SizeMin * PixelUm / 1000.0, SizeMax * PixelUm / 1000.0, "mm", 4, DimensionState));
                 }
                 return list;
             }

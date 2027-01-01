@@ -34,11 +34,12 @@ namespace VisionToolDemo.Vision.Tasks
             get
             {
                 var list = new List<ResultItem>(7);
-                list.Add(R.Int("缺陷数", DefectCount, "处", CountState));
-                list.Add(R.Num("面积占比", DefectAreaPercent, "%", 4, AreaState));
-                if (CountLimit > 0) list.Add(R.Int("缺陷数上限", CountLimit, "处"));
-                if (AreaLimitX1000 > 0)
-                    list.Add(R.Num("面积占比上限", DefectVerdict.LimitFromPermille(AreaLimitX1000), "%", 4));
+                list.Add(CountLimit > 0
+                    ? R.IntMax("缺陷数", DefectCount, CountLimit, "处", CountState)
+                    : R.Int("缺陷数", DefectCount, "处", CountState));
+                list.Add(AreaLimitX1000 > 0
+                    ? R.NumMax("面积占比", DefectAreaPercent, DefectVerdict.LimitFromPermille(AreaLimitX1000), "%", 4, AreaState)
+                    : R.Num("面积占比", DefectAreaPercent, "%", 4, AreaState));
                 if (AccumulatedFrames > 0) list.Add(R.Int("累积帧数", AccumulatedFrames, "帧"));
                 list.Add(R.Text("判定", VerdictState == ResultState.Ok ? "OK"
                     : VerdictState == ResultState.Ng ? "NG" : "未设分数线", VerdictState));

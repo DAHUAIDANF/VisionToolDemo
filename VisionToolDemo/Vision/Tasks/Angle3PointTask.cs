@@ -57,8 +57,9 @@ namespace VisionToolDemo.Vision.Tasks
 
         protected override void AddExtraItems(List<ResultItem> list)
         {
-            list.Add(R.Num("与90偏差", DeviationFrom90, "deg", 3, AngleTolState));
-            if (!double.IsNaN(AngleTolDeg)) list.Add(R.Num("角度公差", AngleTolDeg, "deg", 2));
+            // 角度公差挂在"与90偏差"这一行上（面板 公差/余量 两列直接读，不用再单开一行公差）
+            var dev = R.Num("与90偏差", DeviationFrom90, "deg", 3, AngleTolState);
+            list.Add(AttachLimit(dev, DeviationFrom90, AngleTolDeg, "deg", 3));
             list.Add(R.Num("臂A", ArmA, "px", 1));
             list.Add(R.Num("臂B", ArmB, "px", 1));
             if (!double.IsNaN(AngleDeg))

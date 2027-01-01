@@ -283,7 +283,7 @@ namespace VisionToolDemo.Vision
             var list = (rows ?? Array.Empty<BatchRow>()).Where(r => r != null).ToList();
 
             var detail = new XlsxWriter.Sheet("明细");
-            detail.Add("文件", "判定", "节拍ms", "步骤", "算子", "项目", "值", "单位", "状态", "原因");
+            detail.Add("文件", "判定", "节拍ms", "步骤", "算子", "项目", "值", "单位", "公差", "余量", "状态", "原因");
             foreach (var r in list)
             {
                 bool any = false;
@@ -298,12 +298,12 @@ namespace VisionToolDemo.Vision
                         any = true;
                         detail.Add(r.File, r.Verdict, r.Ms.ToString(CultureInfo.InvariantCulture),
                             (si + 1).ToString(CultureInfo.InvariantCulture), st.OpName,
-                            it.Name, it.Value, it.Unit, it.StateText, r.Error ?? "");
+                            it.Name, it.Value, it.Unit, it.LimitText, it.MarginText, it.StateText, r.Error ?? "");
                     }
                 }
                 if (!any)
                     detail.Add(r.File, r.Verdict, r.Ms.ToString(CultureInfo.InvariantCulture),
-                        "", "", "（无结果项）", r.Summary ?? "", "", "", r.Error ?? "");
+                        "", "", "（无结果项）", r.Summary ?? "", "", "", "", "", r.Error ?? "");
             }
 
             var summary = new XlsxWriter.Sheet("判定汇总");
@@ -356,7 +356,7 @@ namespace VisionToolDemo.Vision
         public static string BuildCsv(IList<BatchRow> rows)
         {
             var sb = new StringBuilder();
-            sb.Append("文件,判定,节拍ms,步骤,算子,项目,值,单位,状态,原因\r\n");
+            sb.Append("文件,判定,节拍ms,步骤,算子,项目,值,单位,公差,余量,状态,原因\r\n");
 
             foreach (var r in rows ?? Array.Empty<BatchRow>())
             {
@@ -377,6 +377,7 @@ namespace VisionToolDemo.Vision
                             Csv(r.File), Csv(r.Verdict), r.Ms.ToString(CultureInfo.InvariantCulture),
                             (si + 1).ToString(CultureInfo.InvariantCulture), Csv(st.OpName),
                             Csv(it.Name), Csv(it.Value), Csv(it.Unit),
+                            Csv(it.LimitText), Csv(it.MarginText),
                             Csv(it.StateText), Csv(r.Error),
                         })).Append("\r\n");
                     }
@@ -388,7 +389,7 @@ namespace VisionToolDemo.Vision
                     sb.Append(string.Join(",", new[]
                     {
                         Csv(r.File), Csv(r.Verdict), r.Ms.ToString(CultureInfo.InvariantCulture),
-                        "", "", "（无结果项）", Csv(r.Summary), "", "", Csv(r.Error),
+                        "", "", "（无结果项）", Csv(r.Summary), "", "", "", "", Csv(r.Error),
                     })).Append("\r\n");
                 }
             }

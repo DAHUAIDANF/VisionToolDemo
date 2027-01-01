@@ -14,6 +14,15 @@ namespace VisionToolDemo.Vision
         public ResultState State { get; set; } = ResultState.Info;
         public long StepMs { get; set; }
 
+        /// <summary>公差文字（"≤5处"），空 = 这一项没有公差。面板"公差"列直接绑它</summary>
+        public string LimitText { get; set; } = "";
+
+        /// <summary>余量文字（"余 2处" / "超 1.50px"）。面板"余量"列直接绑它</summary>
+        public string MarginText { get; set; } = "";
+
+        /// <summary>余量的符号：true=已超差（和 NG 一样标红，不用再判断一次文字）</summary>
+        public bool OverLimit => !string.IsNullOrEmpty(MarginText) && MarginText.StartsWith("超", StringComparison.Ordinal);
+
         /// <summary>面板显示用：OK / NG / —</summary>
         public string StateText => State == ResultState.Ok ? "OK" : (State == ResultState.Ng ? "NG" : "—");
 
@@ -130,6 +139,8 @@ namespace VisionToolDemo.Vision
                         State = state,
                         StepMs = st.Ms,
                         Item = it,
+                        LimitText = it.LimitText,
+                        MarginText = it.MarginText,
                     });
                 }
             }

@@ -76,8 +76,9 @@ namespace VisionToolDemo.Vision.Tasks
         protected override void AddExtraItems(List<ResultItem> list)
         {
             list.Add(R.Num("理想角", NominalAngle, "deg", 0));
-            list.Add(R.Num("偏差", AngleDeviation, "deg", 3, AngleTolState));
-            if (!double.IsNaN(AngleTolDeg)) list.Add(R.Num("角度公差", AngleTolDeg, "deg", 2));
+            // 角度公差挂在"偏差"行上（面板 公差/余量 两列直接读）
+            var dev = R.Num("偏差", AngleDeviation, "deg", 3, AngleTolState);
+            list.Add(AttachLimit(dev, AngleDeviation, AngleTolDeg, "deg", 3));
             if (MmPerPixel > 0)
             {
                 list.Add(R.Num("包容带", ToleranceWidth * MmPerPixel, "mm", 4));

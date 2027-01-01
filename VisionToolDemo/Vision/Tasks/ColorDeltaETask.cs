@@ -33,8 +33,9 @@ namespace VisionToolDemo.Vision.Tasks
             get
             {
                 var list = new List<ResultItem>(4);
-                list.Add(R.Num("匹配率", MatchFraction, "%", 2, MatchState));
-                if (MatchMinPct > 0) list.Add(R.Int("匹配率下限", MatchMinPct, "%"));
+                list.Add(MatchMinPct > 0
+                    ? R.NumMin("匹配率", MatchFraction, MatchMinPct, "%", 2, MatchState)
+                    : R.Num("匹配率", MatchFraction, "%", 2, MatchState));
                 list.Add(R.Text("参考Lab", string.Format("({0},{1},{2})", LastReferenceLab.Item0, LastReferenceLab.Item1, LastReferenceLab.Item2)));
                 return list;
             }

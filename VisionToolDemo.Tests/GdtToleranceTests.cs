@@ -311,9 +311,13 @@ namespace VisionToolDemo.Tests
             flat.Execute(img, new[] { 0, 127, 1, 1, 1, 0, 0, 5, 0 });
             var names = flat.LastResultItems.Select(i => i.Name).ToArray();
             Assert.Contains("平面度", names);
-            Assert.Contains("公差上限", names);
             Assert.Contains("宽", names);
             Assert.Contains("矩形度", names);
+            // 公差不再单开一行"公差上限"，而是挂在实测行上（面板"公差/余量"两列）
+            Assert.DoesNotContain("公差上限", names);
+            var primary = flat.LastResultItems.First(i => i.Name == "平面度");
+            Assert.StartsWith("≤", primary.LimitText);
+            Assert.True(primary.MarginText.StartsWith("余") || primary.MarginText.StartsWith("超"));
             foreach (var item in flat.LastResultItems)
                 Assert.DoesNotMatch("[A-Za-z]", item.Name);
         }

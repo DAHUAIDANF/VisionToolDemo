@@ -160,10 +160,45 @@ namespace VisionToolDemo.Vision.Tasks
         {
             if (PrimaryLabel.Length == 0) return null;
             double v = PrimaryValuePx;
-            return MmPerPixel > 0
+            bool mm = MmPerPixel > 0;
+            var item = mm
                 ? R.Num(PrimaryLabel, v * MmPerPixel, "mm", 4, TolState)
                 : R.Num(PrimaryLabel, v, "px", 3, TolState);
+            return AttachLengthTol(item, v, TolLimitPx, MmPerPixel);
         }
+
+        /// <summary>
+        /// 把公差挂到实测那一行上（面板同一行就能读到 值/公差/余量），
+        /// 不再单开一行"公差上限"——那样现场得自己拿两个数相减去比。
+        /// 余量符号按"上限 - 实测"，负数就是超差。
+        /// </summary>
+        protected static ResultItem AttachLimit(ResultItem item, double value, double limit,
+            string unit, int decimals)
+        {
+            if (item == null || double.IsNaN(limit)) return item;
+            double? shown = item.Value == "—" ? (double?)null : Parse(item.Value);
+            if (shown == null) return item;
+            string lim = "≤" + limit.ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture) + unit;
+            double diff = limit - (double)shown;
+            string margin = (diff >= 0 ? "余 " : "超 ")
+                + Math.Round(Math.Abs(diff), decimals, MidpointRounding.AwayFromZero)
+                    .ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture) + unit;
+            R.WithTol(item, lim, margin);
+            return item;
+        }
+
+        /// <summary>长度类公差：按当前单位（px/mm）折算后再挂</summary>
+        protected static ResultItem AttachLengthTol(ResultItem item, double valuePx, double limitPx, double mmPerPixel)
+        {
+            if (double.IsNaN(limitPx)) return item;
+            return mmPerPixel > 0
+                ? AttachLimit(item, valuePx, limitPx * mmPerPixel, "mm", 4)
+                : AttachLimit(item, valuePx, limitPx, "px", 1);
+        }
+
+        private static double? Parse(string s)
+            => double.TryParse(s, System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : (double?)null;
 
         public IReadOnlyList<ResultItem> LastResultItems
         {
@@ -173,11 +208,8 @@ namespace VisionToolDemo.Vision.Tasks
                 ResultItem primary = PrimaryItem();
                 if (primary != null) list.Add(primary);
 
-                if (!double.IsNaN(TolLimitPx))
-                    list.Add(MmPerPixel > 0
-                        ? R.Num("公差上限", TolLimitPx * MmPerPixel, "mm", 4)
-                        : R.Num("公差上限", TolLimitPx, "px", 1));
-                else if (TolNote.Length > 0)
+                // 公差已经挂在实测行上（面板有"公差/余量"两列）；这里只留"设了公差但判不了"的原因
+                if (double.IsNaN(TolLimitPx) && TolNote.Length > 0)
                     list.Add(R.Text("公差判定", TolNote));
 
                 AddExtraItems(list);

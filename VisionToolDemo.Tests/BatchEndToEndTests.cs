@@ -60,7 +60,7 @@ namespace VisionToolDemo.Tests
                 Assert.True(File.Exists(reportPath), "报告没生成");
 
                 var lines = File.ReadAllLines(csvPath);
-                Assert.Equal("文件,判定,节拍ms,步骤,算子,项目,值,单位,状态,原因", lines[0]);
+                Assert.Equal("文件,判定,节拍ms,步骤,算子,项目,值,单位,公差,余量,状态,原因", lines[0]);
                 Assert.True(lines.Length >= 3, "CSV 行数太少：" + lines.Length);
                 Assert.Contains(lines, l => l.StartsWith("img0.png,"));
                 Assert.Contains(lines, l => l.StartsWith("img1.png,"));

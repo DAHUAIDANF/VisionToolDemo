@@ -26,6 +26,18 @@ namespace VisionToolDemo.Vision
         public double X { get; set; } = double.NaN;
         public double Y { get; set; } = double.NaN;
 
+        /// <summary>
+        /// 公差文字（"≤5处" / "≥10px" / "38~42px"）。空 = 这一项没有公差。
+        /// 有了它，面板才能在同一行看到"实测值 / 公差 / 余量"，
+        /// 不用再去结果里找另一行"××上限"自己比对。
+        /// </summary>
+        public string LimitText { get; set; } = "";
+
+        /// <summary>余量文字（"余 2处" / "超 1.50px"）。空 = 没公差或没有实测值</summary>
+        public string MarginText { get; set; } = "";
+
+        public bool HasLimit => !string.IsNullOrEmpty(LimitText);
+
         public ResultItem() { }
 
         public ResultItem(string name, string value, string unit, ResultState state)
@@ -91,6 +103,82 @@ namespace VisionToolDemo.Vision
             item.X = x;
             item.Y = y;
             return item;
+        }
+
+        // —————————————— 公差 / 余量 ——————————————
+        // 面板有一列"公差"和一列"余量"。这两个文字由算子在这里一次算好，
+        // 不在界面里再推一遍 —— 否则"判定用一套口径、显示用另一套"迟早对不上。
+
+        private static string Fmt(double v, int decimals) =>
+            Math.Round(v, decimals, MidpointRounding.AwayFromZero)
+                .ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>单边上限的数值项：公差 ≤limit，余量 = limit - value（负数显示"超"）</summary>
+        public static ResultItem NumMax(string name, double value, double limit, string unit, int decimals,
+            ResultState state = ResultState.Info)
+        {
+            var item = Num(name, value, unit, decimals, state);
+            if (double.IsNaN(value) || double.IsInfinity(value) || limit <= 0) return item;
+            item.LimitText = "≤" + Fmt(limit, decimals) + unit;
+            item.MarginText = Margin(value, limit, true, unit, decimals);
+            return item;
+        }
+
+        /// <summary>单边下限的数值项：公差 ≥limit</summary>
+        public static ResultItem NumMin(string name, double value, double limit, string unit, int decimals,
+            ResultState state = ResultState.Info)
+        {
+            var item = Num(name, value, unit, decimals, state);
+            if (double.IsNaN(value) || double.IsInfinity(value) || limit <= 0) return item;
+            item.LimitText = "≥" + Fmt(limit, decimals) + unit;
+            item.MarginText = Margin(value, limit, false, unit, decimals);
+            return item;
+        }
+
+        /// <summary>双边公差的数值项：公差 lo~hi，余量取较紧的一侧（现场关心的是最先撞线的那头）</summary>
+        public static ResultItem NumBand(string name, double value, double lo, double hi, string unit, int decimals,
+            ResultState state = ResultState.Info)
+        {
+            var item = Num(name, value, unit, decimals, state);
+            bool hasLo = lo > 0, hasHi = hi > 0;
+            if (double.IsNaN(value) || double.IsInfinity(value)) return item;
+            if (!hasLo && !hasHi) return item;
+            if (hasLo && hasHi) item.LimitText = Fmt(lo, decimals) + "~" + Fmt(hi, decimals) + unit;
+            else item.LimitText = (hasLo ? "≥" : "≤") + Fmt(hasLo ? lo : hi, decimals) + unit;
+
+            double marginLo = hasLo ? value - lo : double.PositiveInfinity;
+            double marginHi = hasHi ? hi - value : double.PositiveInfinity;
+            double m = Math.Min(marginLo, marginHi);
+            item.MarginText = (m >= 0 ? "余 " : "超 ") + Fmt(Math.Abs(m), decimals) + unit;
+            return item;
+        }
+
+        /// <summary>整数项（计数类）的上限公差</summary>
+        public static ResultItem IntMax(string name, long value, long limit, string unit,
+            ResultState state = ResultState.Info)
+        {
+            var item = Int(name, value, unit, state);
+            if (limit <= 0) return item;
+            item.LimitText = "≤" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture) + unit;
+            long d = limit - value;
+            item.MarginText = (d >= 0 ? "余 " : "超 ")
+                + Math.Abs(d).ToString(System.Globalization.CultureInfo.InvariantCulture) + unit;
+            return item;
+        }
+
+        /// <summary>给已建好的项挂自定义公差文字（µm/px 混算这类没法统一格式的情况）</summary>
+        public static ResultItem WithTol(ResultItem item, string limitText, string marginText)
+        {
+            if (item == null) return null;
+            item.LimitText = limitText ?? "";
+            item.MarginText = marginText ?? "";
+            return item;
+        }
+
+        private static string Margin(double value, double limit, bool upperLimit, string unit, int decimals)
+        {
+            double d = upperLimit ? limit - value : value - limit;
+            return (d >= 0 ? "余 " : "超 ") + Fmt(Math.Abs(d), decimals) + unit;
         }
     }
 }

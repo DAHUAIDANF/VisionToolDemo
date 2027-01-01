@@ -44,10 +44,10 @@ namespace VisionToolDemo.Tests
             string csv = BatchProcessor.BuildCsv(rows);
             var lines = csv.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
 
-            Assert.Equal("文件,判定,节拍ms,步骤,算子,项目,值,单位,状态,原因", lines[0]);
+            Assert.Equal("文件,判定,节拍ms,步骤,算子,项目,值,单位,公差,余量,状态,原因", lines[0]);
             Assert.Equal(3, lines.Length);                       // 表头 + 2 个结果项
-            Assert.Contains("a.png,OK,12,1,模板匹配,匹配分数,100.0,%,OK,", lines[1]);
-            Assert.Contains("a.png,OK,12,1,模板匹配,命中(去重),1,个,—,", lines[2]);
+            Assert.Contains("a.png,OK,12,1,模板匹配,匹配分数,100.0,%,,,OK,", lines[1]);
+            Assert.Contains("a.png,OK,12,1,模板匹配,命中(去重),1,个,,,—,", lines[2]);
         }
 
         [Fact]
@@ -70,7 +70,7 @@ namespace VisionToolDemo.Tests
 
             // 引号成对、逗号被包住：Excel/脚本都能正确还原成一列
             Assert.Contains("\"找到 3 个,其中 1 个\"\"特别大\"\"\"", line);
-            Assert.Equal(10, CountColumns(line));
+            Assert.Equal(12, CountColumns(line));    // 加了"公差""余量"两列
         }
 
         [Fact]

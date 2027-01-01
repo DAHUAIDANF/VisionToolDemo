@@ -24,9 +24,9 @@ namespace VisionToolDemo.Vision.Tasks
             get
             {
                 var list = new List<ResultItem>(4);
-                list.Add(R.Int("斑点数", BlobCount, "个", CountState));
-                if (BlobMin > 0) list.Add(R.Int("个数下限", BlobMin, "个"));
-                if (BlobMax > 0) list.Add(R.Int("个数上限", BlobMax, "个"));
+                list.Add(BlobMin > 0 || BlobMax > 0
+                    ? R.NumBand("斑点数", BlobCount, BlobMin, BlobMax, "个", 0, CountState)
+                    : R.Int("斑点数", BlobCount, "个", CountState));
                 list.Add(R.Text("摘要", LastSummary));
                 return list;
             }

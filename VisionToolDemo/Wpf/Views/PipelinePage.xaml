@@ -230,9 +230,12 @@
                               CanUserAddRows="False" SelectionMode="Single"
                               SelectionChanged="ResultGrid_SelectionChanged">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="项目" Binding="{Binding Name}" Width="126" />
-                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="98" />
-                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="40" />
+                            <DataGridTextColumn Header="项目" Binding="{Binding Name}" Width="118" />
+                            <DataGridTextColumn Header="值" Binding="{Binding Value}" Width="86" />
+                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="34" />
+                            <!-- 公差列：没设分数线的行这里是空，一眼能看出"这步没判定标准" -->
+                            <DataGridTextColumn Header="公差" Binding="{Binding LimitText}" Width="82" />
+                            <DataGridTextColumn Header="余量" Binding="{Binding MarginText}" Width="72" />
                             <DataGridTextColumn Header="状态" Binding="{Binding StateText}" Width="*" />
                         </DataGrid.Columns>
                         <DataGrid.RowStyle>
