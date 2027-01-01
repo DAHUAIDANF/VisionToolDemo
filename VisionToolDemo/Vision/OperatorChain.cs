@@ -53,7 +53,7 @@ namespace VisionToolDemo.Vision
         /// 现场看到空白只会得出一个结论——"这步没跑"。本方法绝不抛异常：
         /// 图已经算完了，不能因为整理展示把整批判成失败。
         /// </summary>
-        public static List<ResultItem> CollectResults(IVisionTask task, Mat output = null)
+        public static List<ResultItem> CollectResults(IVisionTask task, Mat output = null, Mat input = null)
         {
             if (task == null) return new List<ResultItem>();
 
@@ -72,7 +72,11 @@ namespace VisionToolDemo.Vision
 
             try
             {
-                var probed = ResultProbe.Probe(task);
+                // 输入图尺寸是坐标的参照系：没有它，反射出来的中心点只能是两个数，
+                // 点结果行就没法在图上定位（见 ResultProbe.AttachPositions）。
+                int inW = input != null && !input.IsDisposed ? input.Cols : 0;
+                int inH = input != null && !input.IsDisposed ? input.Rows : 0;
+                var probed = ResultProbe.Probe(task, inW, inH);
                 if (probed != null && probed.Count > 0) return probed;
             }
             catch (Exception ex)
@@ -219,12 +223,13 @@ namespace VisionToolDemo.Vision
                             sp.NodeText = (ti >= 0 && step.Texts != null && ti < step.Texts.Length && step.Texts[ti] != null)
                                 ? step.Texts[ti] : "";
                         }
+                        Mat inputForReport = current;   // 本步输入 = 结果项坐标的参照系（Execute 里会被覆盖）
                         Mat output = task.Execute(current, step.Values ?? Array.Empty<int>());
                         sw.Stop();
 
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = (task as IResultReporter)?.LastSummary ?? "";
-                        row.Results = CollectResults(task, output);
+                        row.Results = CollectResults(task, output, inputForReport);
                         row.Output = output;
                         current = output;
                         last = output;

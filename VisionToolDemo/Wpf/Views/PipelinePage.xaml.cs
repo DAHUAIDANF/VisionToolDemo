@@ -364,7 +364,7 @@ namespace VisionToolDemo.Wpf.Views
                         Ms = s.Ms,
                         Ok = i != _ngStep,
                         Summary = s.Summary ?? "",
-                        Results = OperatorChain.CollectResults(s.Task, s.Output),
+                        Results = OperatorChain.CollectResults(s.Task, s.Output, s.Input),
                     });
                 }
 

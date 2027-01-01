@@ -40,11 +40,11 @@ namespace VisionToolDemo.Tests
             var items = ResultProbe.Probe(new FakeTask());
             var names = items.Select(i => i.Name).ToList();
 
-            Assert.Contains("FitR", names);
-            Assert.Contains("Score", names);
-            Assert.Contains("Count", names);
-            Assert.Contains("CenterX", names);
-            Assert.Contains("CenterY", names);
+            Assert.Contains("拟合半径", names);      // FitR
+            Assert.Contains("分数", names);          // Score
+            Assert.Contains("个数", names);          // Count
+            Assert.Contains("中心X", names);          // Point2f Center
+            Assert.Contains("中心Y", names);
 
             Assert.DoesNotContain("ShowDebug", names);   // 布尔调试开关
             Assert.DoesNotContain("TemplateMat", names); // 矩阵
@@ -58,11 +58,11 @@ namespace VisionToolDemo.Tests
             var items = ResultProbe.Probe(new FakeTask());
 
             // 数值项一律 Info：没有阈值就没有判定权
-            Assert.Equal(ResultState.Info, items.First(i => i.Name == "FitR").State);
-            Assert.Equal("—", items.First(i => i.Name == "FitR").StateText);
+            Assert.Equal(ResultState.Info, items.First(i => i.Name == "拟合半径").State);
+            Assert.Equal("—", items.First(i => i.Name == "拟合半径").StateText);
 
             // Found=true 是算子自己的成功标志，如实转述
-            Assert.Equal(ResultState.Ok, items.First(i => i.Name == "Found").State);
+            Assert.Equal(ResultState.Ok, items.First(i => i.Name == "命中").State);
         }
 
         [Fact]
@@ -70,10 +70,52 @@ namespace VisionToolDemo.Tests
         {
             var items = ResultProbe.Probe(new FakeTask());
 
-            Assert.Equal("123.456", items.First(i => i.Name == "FitR").Value);
-            Assert.Equal("7", items.First(i => i.Name == "Count").Value);
-            Assert.Equal("px", items.First(i => i.Name == "CenterX").Unit);
-            Assert.Equal("12.5", items.First(i => i.Name == "CenterX").Value);
+            Assert.Equal("123.456", items.First(i => i.Name == "拟合半径").Value);
+            Assert.Equal("7", items.First(i => i.Name == "个数").Value);
+            Assert.Equal("px", items.First(i => i.Name == "中心X").Unit);
+            Assert.Equal("12.5", items.First(i => i.Name == "中心X").Value);
+        }
+
+        [Fact]
+        public void 字段名能整词翻译才翻_有一个词不认识就原样()
+        {
+            Assert.Equal("拟合半径", ResultProbe.Label("FitR"));
+            Assert.Equal("拟合中心X", ResultProbe.Label("FitCx"));
+            Assert.Equal("斑点个数", ResultProbe.Label("BlobCount"));
+            Assert.Equal("相似度分数", ResultProbe.Label("NCCScore"));
+
+            // 认不全 → 原样，不做半中半英的"拟合Radius"
+            Assert.Equal("ZorkValue", ResultProbe.Label("ZorkValue"));
+            Assert.Equal("FitZork", ResultProbe.Label("FitZork"));
+        }
+
+        [Fact]
+        public void 成对的XY认成位置_图外的不认()
+        {
+            var inside = ResultProbe.Probe(new CoordsTask { FitCx = 32, FitCy = 16 }, 64, 64);
+            var cx = inside.First(i => i.Name == "拟合中心X");
+            Assert.Equal(0.5, cx.X, 6);
+            Assert.Equal(0.25, cx.Y, 6);
+            // 成对的两行指向同一个位置：点哪一行都在同一个点上
+            Assert.Equal(0.5, inside.First(i => i.Name == "拟合中心Y").X, 6);
+
+            // 跑出图像范围的"坐标"不是坐标（半径/角度被误认的情形也靠这条挡住）
+            var outside = ResultProbe.Probe(new CoordsTask { FitCx = 500, FitCy = 16 }, 64, 64);
+            Assert.True(double.IsNaN(outside.First(i => i.Name == "拟合中心X").X));
+
+            // 不知道输入尺寸就不给位置：绝不猜
+            var unknown = ResultProbe.Probe(new CoordsTask { FitCx = 32, FitCy = 16 });
+            Assert.True(double.IsNaN(unknown.First(i => i.Name == "拟合中心X").X));
+        }
+
+        private sealed class CoordsTask : IVisionTask
+        {
+            public string TaskName => "有坐标的";
+            public TaskParamDesc[] ParamDescriptions => Array.Empty<TaskParamDesc>();
+            public Mat Execute(Mat srcMat, int[] paramValues) => srcMat;
+
+            public double FitCx = 0;
+            public double FitCy = 0;
         }
 
         [Fact]
