@@ -1122,16 +1122,37 @@ namespace VisionToolDemo.Vision.Automation
                             }
                             finally
                             {
+                                // 有一类算子（裁剪矩形、区域裁剪…）在"输入为空/越界跳过/失败"时会
+                                // 把 srcMat 原样 return，而不是给一张独立的图。这种返回值不能直接挂到结果上：
+                                // 临时输入图马上就会被释放，结果里就留了一张已释放的图，
+                                // 之后任何 Empty()/Clone()/SetNodeImage 碰到它都会抛
+                                // "Cannot access a disposed object"。这里统一兜底（185 个算子只有这一个卡口）：
+                                //   返回的就是输入本身 → 空的算"没有输出"，非空的借一张克隆。
+                                if (output != null && ReferenceEquals(output, input))
+                                    output = output.Empty() ? null : output.Clone();
                                 if (tempInput) input.Dispose();
                             }
 
                             // 每个动作节点的输出都留一份给界面看（见 NodeImages 的说明）
                             result.SetNodeImage(node.Id, output);
 
-                            // 截图节点替换当前图像；区域裁剪ROI同样替换（让后续节点只在该区域检测）；
+                            // 源算子都要替换"当前图像"，后续节点在这张图上处理：
+                            //   截图、区域裁剪ROI（让后续节点只在该区域检测）、相机取图。
+                            // 相机取图早先漏在这之外 —— 它抓到的帧只进了 FinalImage，
+                            // 当前图像仍是空的，于是"相机取图 → 检测算子"整条链路拿到空图。
                             // 其它节点保留原图（它们只是顺带画个标记）
-                            if (node.Kind == AutoNodeKind.Capture || node.Kind == AutoNodeKind.Roi) image = output;
-                            else result.FinalImage = output;
+                            if ((node.Kind == AutoNodeKind.Capture || node.Kind == AutoNodeKind.Roi
+                                 || node.Kind == AutoNodeKind.CameraGrab) && output != null)
+                                image = output;
+                            else if (output != null) result.FinalImage = output;
+
+                            // "原图"页签要的是**第一张**进入流程的图（用户的对照基准）。
+                            // 留在这里当场克隆：放到 finally 里去克隆的话，多轮截图后留下的
+                            // 是最后一轮的图，跟界面上"原图"两个字对不上。
+                            // 区域裁剪ROI不算（那是从原图上裁出来的局部）。
+                            if (result.InputImage == null && output != null && !output.Empty()
+                                && (node.Kind == AutoNodeKind.Capture || node.Kind == AutoNodeKind.CameraGrab))
+                                result.InputImage = output.Clone();
 
                             if (taskObj is IActionStateTask ast && ast.Skipped)
                             {
@@ -1271,7 +1292,8 @@ namespace VisionToolDemo.Vision.Automation
                 // 图像全部挂在 NodeImages 上由调用方统一释放，这里只补上"最终结果"的指向：
                 // 只有截图节点时，最后那张截图就是结果
                 result.FinalImage ??= image;
-                // 输入图留一份克隆给界面"原图"页签：克隆是为了让调用方随时 DisposeImages 都不影响它
+                // 兜底：图里没有"截图/相机取图"节点（图像从别处来的）时，仍留一份给"原图"页签。
+                // 正常路径下 InputImage 已在节点执行处填好（第一张源图），这里不会覆盖它。
                 if (result.InputImage == null && image != null && !image.Empty())
                     result.InputImage = image.Clone();
                 if (result.TotalMs == 0) { totalWatch.Stop(); result.TotalMs = totalWatch.ElapsedMilliseconds; }

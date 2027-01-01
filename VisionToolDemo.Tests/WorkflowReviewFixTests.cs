@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using OpenCvSharp;
 using VisionToolDemo.Vision.Automation;
 using VisionToolDemo.Vision.Tasks;
@@ -240,6 +241,84 @@ namespace VisionToolDemo.Tests
             Assert.False(task.Exists);
             Assert.False(task.Skipped);      // 这是正常答案，不能算"动作被跳过"
             Assert.Contains("不存在", task.LastSummary);
+        }
+
+        // ================================================================ P1-3 返回值可能是输入本身
+
+        [Fact]
+        public void VisionOp_ReturningInputUnchanged_DoesNotLeaveDisposedImage()
+        {
+            // 没有截图节点时输入是空图；"裁剪矩形"这类算子在输入为空/越界跳过/失败时
+            // 会把 srcMat 原样 return（不是独立对象）。运行器又在 finally 里释放了那张临时输入图，
+            // 于是结果里挂着一张已释放的 Mat —— 之后任何 Empty()/Clone() 都抛
+            // "Cannot access a disposed object."（表现为节点执行出错、整链中止）。
+            var g = new AutomationGraph();
+            var start = g.Add(AutoNodeKind.Start, 0, 0);
+            var op = g.Add(AutoNodeKind.VisionOp, 0, 1);
+            op.OpName = "裁剪矩形";
+            op.Params = new CropRectTask().ParamDescriptions.Select(d => d.DefaultValue).ToArray();
+            var end = g.Add(AutoNodeKind.End, 0, 2);
+            start.NextId = op.Id;
+            op.NextId = end.Id;
+
+            var r = RunGraph(g, 10);
+            try
+            {
+                Assert.True(r.Ok, "空输入下的裁剪应当被跳过而不是中止：" + r.Error);
+                Assert.DoesNotContain("disposed", r.Error ?? "");
+                // 跳过时不算有输出：结果图不能是那张已死掉的图（真实执行里会有真实截图，这里本来就该空）
+                Assert.True(r.FinalImage == null || r.FinalImage.Empty(),
+                    "跳过的裁剪不应该留下“输出图”");
+            }
+            finally
+            {
+                r.DisposeImages();
+            }
+        }
+
+        // ================================================================ P3-4 "原图"页签取第一张
+
+        [Fact]
+        public void InputImage_IsFirstCapture_NotLastCaptureNorCrop()
+        {
+            // 开始 → 截图(自定区域 120x90) → 区域裁剪(60x45) → 截图(自定区域 240x180) → 结束
+            // 界面“原图”页签是用户的对照基准，必须是**第一张**进来的图（120x90）；
+            // 修之前它取的是最后一次截图（240x180），跟“原图”两个字对不上。
+            // 裁剪结果（60x45）也不能顶替原图——那只是从原图上裁出来的局部。
+            AutomationContext.DryRun = true;
+            AutomationContext.BeginRound();
+
+            var g = new AutomationGraph();
+            var start = g.Add(AutoNodeKind.Start, 0, 0);
+            var cap1 = g.Add(AutoNodeKind.Capture, 0, 1);
+            cap1.Params = [2, 0, 0, 120, 90, 0, 0, 0];      // 区域=2 自定，120x90
+            var crop = g.Add(AutoNodeKind.Roi, 0, 2);
+            crop.Params = [0, 10, 10, 60, 45];              // 区域来源=0 固定，裁 60x45
+            var cap2 = g.Add(AutoNodeKind.Capture, 0, 3);
+            cap2.Params = [2, 0, 0, 240, 180, 0, 0, 0];     // 240x180
+            var end = g.Add(AutoNodeKind.End, 0, 4);
+
+            start.NextId = cap1.Id;
+            cap1.NextId = crop.Id;
+            crop.NextId = cap2.Id;
+            cap2.NextId = end.Id;
+
+            var r = AutomationRunner.Run(g, 30, null);
+            try
+            {
+                Assert.True(r.Ok, "运行不应失败：" + r.Error);
+                Assert.NotNull(r.InputImage);
+                Assert.Equal(120, r.InputImage.Cols);
+                Assert.Equal(90, r.InputImage.Rows);
+
+                // 结果图仍是最后一张截图，两者不能混为一谈
+                Assert.NotNull(r.FinalImage);
+                Assert.Equal(240, r.FinalImage.Cols);
+            }
+            finally
+            {
+                r.DisposeImages();
+            }
         }
     }
 }

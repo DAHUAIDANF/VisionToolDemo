@@ -142,7 +142,17 @@ namespace VisionToolDemo.Vision.Tasks
 
                 if (timeoutSec > 0 && sw.Elapsed.TotalSeconds >= timeoutSec) break;
                 if (timeoutSec <= 0 && Polls > 100000) break;      // 极端兜底，避免真的死等
-                Thread.Sleep(intervalMs);
+
+                // 真实执行期间保留"把鼠标甩到屏幕角落中止"这条出口：
+                // 等待可能长达几十秒，期间没有任何鼠标/键盘动作，光靠动作算子的自检是等不到的。
+                if (!Automation.AutomationContext.DryRun
+                    && Automation.AutomationContext.Input.IsCursorInCorner())
+                    throw new OperationCanceledException(
+                        "鼠标位于屏幕角落（失效保护）—— 已中止“等待条件”的轮询");
+
+                // 走 UiWait（界面启动时被替换成"带消息泵"的实现）：
+                // 否则一次 30 秒的等待会把整个窗口卡死 30 秒，日志不刷新、按钮点不动。
+                Automation.UiWait.Sleep(intervalMs);
             }
             sw.Stop();
             ElapsedMs = sw.ElapsedMilliseconds;

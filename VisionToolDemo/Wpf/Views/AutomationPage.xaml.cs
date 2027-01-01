@@ -1384,35 +1384,54 @@ namespace VisionToolDemo.Wpf.Views
             RunGraph(AutomationContext.DryRun, _stepLimit);
         }
 
+        /// <summary>本轮运行是否在跑：等待期间会泵消息，用户可能再点一次“运行”。</summary>
+        private bool _running;
+
         private void RunGraph(bool dry, int stepLimit = 0)
         {
+            // 运行在 UI 线程同步执行；等待条件/交互等待改成"泵消息"后，运行期间界面是活的，
+            // “运行”按钮点得动。重入会让一次运行套进另一次运行 —— 清日志、BeginRound、
+            // 结果对象全被搅在一起，日志还会串行。这里直接挡掉。
+            if (_running)
+            {
+                SetStatus("正在运行，已忽略这次点击（等这一轮跑完再点）");
+                return;
+            }
             if (!ValidateBeforeRun()) return;
             if (stepLimit <= 0) _stepLimit = 0;
 
-            LogBox.Clear();
-            AutomationContext.DryRun = dry;
-            AutomationContext.BeginRound();
-            RunRecorder.Begin();
+            _running = true;
+            try
+            {
+                LogBox.Clear();
+                AutomationContext.DryRun = dry;
+                AutomationContext.BeginRound();
+                RunRecorder.Begin();
 
-            SetStatus(dry ? "干跑中…（不会真的动鼠标键盘）" : "★真实执行中★ 把鼠标甩到屏幕角落可中止");
-            // 让状态栏先画出来，再开始同步执行（运行器在 UI 线程跑）
-            Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+                SetStatus(dry ? "干跑中…（不会真的动鼠标键盘）" : "★真实执行中★ 把鼠标甩到屏幕角落可中止");
+                // 让状态栏先画出来，再开始同步执行（运行器在 UI 线程跑）
+                Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
-            var result = AutomationRunner.Run(_graph, stepLimit > 0 ? stepLimit : 2000, AppendLog);
-            _result?.DisposeImages();
-            MatImage.ResetCache();          // 上一轮的图已释放，位图缓存不能继续引用它
-            _result = result;
+                var result = AutomationRunner.Run(_graph, stepLimit > 0 ? stepLimit : 2000, AppendLog);
+                _result?.DisposeImages();
+                MatImage.ResetCache();          // 上一轮的图已释放，位图缓存不能继续引用它
+                _result = result;
 
-            UpdateStats(result);
-            UpdatePreview(result);
-            RefreshSummaries();          // 运行不改变节点结构：轻量刷新摘要（替代全量重建画布）
+                UpdateStats(result);
+                UpdatePreview(result);
+                RefreshSummaries();          // 运行不改变节点结构：轻量刷新摘要（替代全量重建画布）
 
-            string dir = RunRecorder.Save(_graph, result, result.Lines, AutomationContext.MmPerPixel);
-            RefreshRecords();
+                string dir = RunRecorder.Save(_graph, result, result.Lines, AutomationContext.MmPerPixel);
+                RefreshRecords();
 
-            SetStatus(string.Format("{0}：{1} 步 / {2} 个动作 / {3}ms{4}   记录：{5}",
-                dry ? "干跑完成" : "真实执行完成", result.Steps, result.Actions, result.TotalMs,
-                string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error, dir));
+                SetStatus(string.Format("{0}：{1} 步 / {2} 个动作 / {3}ms{4}   记录：{5}",
+                    dry ? "干跑完成" : "真实执行完成", result.Steps, result.Actions, result.TotalMs,
+                    string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error, dir));
+            }
+            finally
+            {
+                _running = false;
+            }
         }
 
         private void AppendLog(string line)
