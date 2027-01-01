@@ -102,7 +102,8 @@ namespace VisionToolDemo.Vision.External
             {
                 string path = ConfigPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+                // 原子写：相机/PLC/OPC/MQTT 参数丢了现场要重新调一遍，停电写一半是最常见的丢配置原因
+                SafeFile.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
                 return null;
             }
             catch (Exception ex)

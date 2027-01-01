@@ -324,7 +324,7 @@ namespace VisionToolDemo.Vision.Train
                 ["fcw"] = Newtonsoft.Json.Linq.JArray.FromObject(m.FcW),
                 ["fcb"] = Newtonsoft.Json.Linq.JArray.FromObject(m.FcB),
             };
-            File.WriteAllText(path, j.ToString(Newtonsoft.Json.Formatting.None));
+            SafeFile.WriteAllText(path, j.ToString(Newtonsoft.Json.Formatting.None));
         }
 
         /// <summary>从 .vtmodel 文件加载模型检查点（与 SaveModel 配套）；损坏/格式不符时抛错提示。</summary>

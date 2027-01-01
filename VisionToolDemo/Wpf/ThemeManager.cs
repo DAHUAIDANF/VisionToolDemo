@@ -251,7 +251,9 @@ namespace VisionToolDemo.Wpf
             {
                 string path = ConfigPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, Themes[Current].Name);
+                // 原子写：产线机器断电/强制重启是常态，主题文件写一半会读不出来，
+                // 下次启动就"主题莫名其妙回到默认"。
+                VisionToolDemo.Vision.SafeFile.WriteAllText(path, Themes[Current].Name);
             }
             catch { }
         }

@@ -472,6 +472,14 @@ namespace VisionToolDemo.Wpf.Views
         private async void BtnTrain_Click(object sender, RoutedEventArgs e)
         {
             if (_training) return;
+            // 训练会覆盖断点/模型（现场跑着的链会立刻受影响），属于工程师操作
+            if (!VisionToolDemo.Vision.Production.AccessControl.IsEngineer)
+            {
+                VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", "开始训练");
+                TrainStatus.Text = "当前是「操作员」角色：训练模型需要工程师权限（到「设置」页切换角色）";
+                AppendLog("[错误] 操作员角色不允许开始训练");
+                return;
+            }
             DeepTrainer trainer;
             try { trainer = ReadTrainerSettings(); }
             catch (Exception ex) { TrainStatus.Text = "参数错误：" + ex.Message; AppendLog("[错误] " + ex.Message); return; }
@@ -757,9 +765,11 @@ namespace VisionToolDemo.Wpf.Views
             try
             {
                 string onnxPath = Path.Combine(outDir, "model.onnx");
-                byte[] bytes = TrainOnnxExporter.Export(_model, onnxPath);
-                File.WriteAllBytes(onnxPath, bytes);
-                File.WriteAllText(Path.Combine(outDir, "labels.txt"), string.Join("\n", _model.Labels) + "\n");
+                // Export 内部已经落盘（原子写），这里不再重复写一遍：
+                // 之前是"写完再覆盖写一次"，等于白写一次盘，还会在导出目录被占用时抛错。
+                TrainOnnxExporter.Export(_model, onnxPath);
+                VisionToolDemo.Vision.SafeFile.WriteAllText(
+                    Path.Combine(outDir, "labels.txt"), string.Join("\n", _model.Labels) + "\n");
                 AppendLog("[导出成功] " + onnxPath + "\n  " + Path.Combine(outDir, "labels.txt"));
                 TrainStatus.Text = "已导出：" + onnxPath;
             }
@@ -1635,7 +1645,8 @@ namespace VisionToolDemo.Wpf.Views
                         ["w"] = a.W, ["h"] = a.H, ["label"] = a.Label,
                     })),
             };
-            File.WriteAllText(annPath, j.ToString(Newtonsoft.Json.Formatting.Indented));
+            // 标注是人工一小时一小时标出来的，必须原子写：写一半就整份作废（现场最不能接受的一种丢失）
+            VisionToolDemo.Vision.SafeFile.WriteAllText(annPath, j.ToString(Newtonsoft.Json.Formatting.Indented));
             // 保存标注后即进入标注模式（后续「开始训练」按 标注.json 加载），避免用户标完却按文件夹模式训练
             _useAnnotated = true;
             _modeDir = dir;

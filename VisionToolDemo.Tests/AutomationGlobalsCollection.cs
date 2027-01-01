@@ -40,6 +40,12 @@ namespace VisionToolDemo.Tests
             typeof(CoordinateSpaceImageToScreenTests),
             typeof(DeviceCommTests),
             typeof(CommOperatorTests),
+            // 生产运维底座：AppLog/AccessControl/ShiftReport/CalibrationStore 全是进程级静态，
+            // 各用例自己 Initialize 到临时目录，并行跑会互相抢目录与去重窗口
+            typeof(AppLogTests),
+            typeof(StorageCleanupTests),
+            typeof(ProductionOpsTests),
+            typeof(LocateTaskTests),
         ];
 
         [Fact]

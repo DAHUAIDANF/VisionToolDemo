@@ -77,7 +77,8 @@ namespace VisionToolDemo.Vision.Train
             {
                 string path = ConfigPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+                // 原子写：训练参数（epoch/学习率/类别）重填一次很费时间，不能因停电变半截 JSON
+                SafeFile.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
                 return null;
             }
             catch (Exception ex)

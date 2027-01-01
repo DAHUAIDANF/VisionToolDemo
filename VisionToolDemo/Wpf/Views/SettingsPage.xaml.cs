@@ -3,6 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using VisionToolDemo.Wpf.ViewModels;
+using AccessControl = VisionToolDemo.Vision.Production.AccessControl;
+using AccessRole = VisionToolDemo.Vision.Production.AccessRole;
+using AuditLog = VisionToolDemo.Vision.Production.AuditLog;
 
 namespace VisionToolDemo.Wpf.Views
 {
@@ -23,6 +26,7 @@ namespace VisionToolDemo.Wpf.Views
             DataContext = _vm;
             ThemeManager.RegisterPage(this);
             BuildThemeCards();
+            RefreshRoleInfo();
 
             // 状态栏文字：经 ViewModel 事件 → 主窗口 SetStatus
             _vm.StatusRequested += msg => (Window.GetWindow(this) as MainWindow)?.SetStatus(msg);
@@ -99,6 +103,92 @@ namespace VisionToolDemo.Wpf.Views
                 card.BorderThickness = new Thickness(on ? 3 : 1);
                 card.ToolTip = on ? "当前主题（点击应用）" : "点击应用「" + _vm.Themes[i].Name + "」";
             }
+        }
+
+        // ================================================================ 操作权限
+
+        /// <summary>刷新角色显示（还在用出厂口令时明确提示，避免产线一直用 admin）</summary>
+        private void RefreshRoleInfo()
+        {
+            bool eng = AccessControl.IsEngineer;
+            RoleInfo.Text = "当前角色：" + AccessControl.RoleText
+                + (AccessControl.IsDefaultPassword ? "（仍在使用出厂口令 admin，请尽快修改）" : "");
+            RoleInfo.Foreground = eng
+                ? (TryFindResource("Accent") as Brush ?? RoleInfo.Foreground)
+                : (TryFindResource("Warn") as Brush ?? RoleInfo.Foreground);
+            BtnToEngineer.IsEnabled = !eng;
+            BtnToOperator.IsEnabled = eng;
+        }
+
+        private void Status(string msg) => (Window.GetWindow(this) as MainWindow)?.SetStatus(msg);
+
+        private void Say(string msg, string title = "操作权限")
+            => MessageBox.Show(Window.GetWindow(this), msg, title, MessageBoxButton.OK, MessageBoxImage.Information);
+
+        private void BtnToEngineer_Click(object sender, RoutedEventArgs e)
+        {
+            string pwd = PasswordDialog.AskPassword(Window.GetWindow(this), "切换为工程师",
+                "改参数、改算子链、换模板/配方需要工程师权限。请输入工程师口令（出厂默认 admin）。");
+            if (pwd == null) return;
+            string err = AccessControl.TrySetRole(AccessRole.Engineer, pwd);
+            if (err != null) { Say(err, "切换失败"); return; }
+            RefreshRoleInfo();
+            Status("已切换为工程师：参数与算子链可编辑");
+        }
+
+        private void BtnToOperator_Click(object sender, RoutedEventArgs e)
+        {
+            string err = AccessControl.TrySetRole(AccessRole.Operator, null);
+            if (err != null) { Say(err, "切换失败"); return; }
+            RefreshRoleInfo();
+            Status("已切换为操作员：参数与算子链只读，只可开图/运行/看结果");
+        }
+
+        private void BtnChangePwd_Click(object sender, RoutedEventArgs e)
+        {
+            string oldPwd = PasswordDialog.AskPassword(Window.GetWindow(this), "修改工程师口令（第 1 步：旧口令）",
+                "先验证旧口令，再设置新口令。出厂默认口令是 admin。");
+            if (oldPwd == null) return;
+            string newPwd = PasswordDialog.AskNewPassword(Window.GetWindow(this), "修改工程师口令（第 2 步：新口令）",
+                "新口令至少 4 位，两次必须一致。改完请记牢：忘记后只能删 %APPDATA%\\VisionToolDemo\\access.json 重置。");
+            if (newPwd == null) return;
+            string err = AccessControl.ChangePassword(oldPwd, newPwd);
+            if (err != null) { Say(err, "修改失败"); return; }
+            RefreshRoleInfo();
+            Status("工程师口令已更新（已写入审计日志）");
+            Say("口令已更新，请记牢新口令。", "完成");
+        }
+
+        private void BtnLogDir_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string dir = VisionToolDemo.Vision.AppLog.Dir;
+                System.IO.Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = dir,
+                    UseShellExecute = true,
+                });
+                Status("日志目录：" + dir);
+            }
+            catch (Exception ex) { Say("打开日志目录失败：" + ex.Message, "打开失败"); }
+        }
+
+        private void BtnOpenAudit_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string dir = AuditLog.Dir;
+                System.IO.Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = dir,
+                    UseShellExecute = true,
+                });
+                Status("审计日志目录：" + dir);
+            }
+            catch (Exception ex) { Say("打开审计目录失败：" + ex.Message, "打开失败"); }
         }
     }
 }

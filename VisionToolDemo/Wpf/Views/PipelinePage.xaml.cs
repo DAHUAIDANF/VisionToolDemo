@@ -292,6 +292,7 @@ namespace VisionToolDemo.Wpf.Views
             _btnAbort.IsEnabled = false;
             Btn("导出算子链…", () => ExportChain());
             Btn("导入算子链…", () => ImportChain());
+            Btn("班次报表…", () => ExportShiftReport());
             shell.SetToolbar(items);
 
             if (_srcMat == null || _srcMat.Empty())
@@ -581,6 +582,7 @@ namespace VisionToolDemo.Wpf.Views
                 SetStatus("先在左侧选一个算子");
                 return;
             }
+            if (!NeedEngineer("加入算子到链")) return;
             var step = new ChainStep
             {
                 OpName = item.OpName,
@@ -620,9 +622,23 @@ namespace VisionToolDemo.Wpf.Views
             return true;
         }
 
+        /// <summary>
+        /// 工程师权限闸门：改链/改参数/换配方/批量处理这些"能把线调坏"的操作必须工程师。
+        /// 返回 true = 放行。被拦时既提示又落审计（事后能查到谁在什么时候想改什么）。
+        /// 参数区本身是只读的（ChainList_SelectionChanged 里禁用），这里管按钮类入口。
+        /// </summary>
+        private bool NeedEngineer(string what)
+        {
+            if (VisionToolDemo.Vision.Production.AccessControl.IsEngineer) return true;
+            Warn("当前是「操作员」角色：" + what + " 需要工程师权限。\n到「设置」页 → 操作权限，输入口令切换成工程师。");
+            VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", what);
+            return false;
+        }
+
         private void ClearChain_Click(object sender, RoutedEventArgs e)
         {
             if (BlockedWhileRunning("清空算子链")) return;
+            if (_chain.Count > 0 && !NeedEngineer("清空算子链")) return;
             foreach (var s in _chain) { s.Output?.Dispose(); s.Template?.Dispose(); s.Input = null; }
             _chain.Clear();
             _editing = null;
@@ -640,6 +656,7 @@ namespace VisionToolDemo.Wpf.Views
         {
             if (BlockedWhileRunning("调整步骤顺序")) return;
             if (_editing == null) { SetStatus("先在链里选中一步"); return; }
+            if (!NeedEngineer("调整步骤顺序")) return;
             int i = _chain.IndexOf(_editing);
             int j = i + delta;
             if (i < 0 || j < 0 || j >= _chain.Count) return;
@@ -652,6 +669,7 @@ namespace VisionToolDemo.Wpf.Views
         {
             if (BlockedWhileRunning("移除步骤")) return;
             if (_editing == null) { SetStatus("先在链里选中一步"); return; }
+            if (!NeedEngineer("移除步骤")) return;
             _editing.Output?.Dispose();
             _editing.Template?.Dispose();
             _chain.Remove(_editing);
@@ -679,6 +697,12 @@ namespace VisionToolDemo.Wpf.Views
             BuildTemplateRow(step, task);
             BuildModelRow(step, task);
             BuildTrackRow(step, task);
+            // 操作员角色：参数/模板/模型区**只读**（显示保留，现场能看到当前设置，但改不动）。
+            // 产线上操作员误改曝光/阈值/模板，几分钟就能让整条线判错，事后还查不出是谁改的。
+            bool eng = VisionToolDemo.Vision.Production.AccessControl.IsEngineer;
+            ParamHost.IsEnabled = eng;
+            TemplateHost.IsEnabled = eng;
+            ModelHost.IsEnabled = eng;
             RenderView();
             SetStatus(string.Format("正在编辑链里第 {0} 步：{1}", _chain.IndexOf(step) + 1, step.OpName));
         }
@@ -1386,6 +1410,8 @@ namespace VisionToolDemo.Wpf.Views
             if (outcome.NgStep >= 0)
             {
                 _ngStep = outcome.NgStep;
+                // NG 也要计入班次：良率就是靠"每张图都记一条"算出来的
+                RecordShift(false, totalWatch.ElapsedMilliseconds);
                 // 失败必须落到结果面板：否则界面永久停在“运行中…”，看不出这一轮已 NG
                 ResultStats.Text = string.Format("NG · 第 {0} 步失败（{1}）", outcome.NgStep + 1, outcome.ErrorStep);
                 if (TryFindResource("Warn") is System.Windows.Media.Brush warnBrush) ResultStats.Foreground = warnBrush;
@@ -1395,6 +1421,8 @@ namespace VisionToolDemo.Wpf.Views
                 return;
             }
 
+            // 走完整条链（没中止、没失败步）算一次有效产出：计入班次统计
+            RecordShift(true, totalWatch.ElapsedMilliseconds);
             ShowResultPanel(totalWatch.ElapsedMilliseconds);
             _showSource = false;
             TabResult.IsChecked = true;
@@ -3141,16 +3169,59 @@ namespace VisionToolDemo.Wpf.Views
             if (dlg.ShowDialog() != true) return;
             try
             {
-                System.IO.File.WriteAllText(dlg.FileName, OperatorChain.ToJson(BuildChainData()));
+                VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName, OperatorChain.ToJson(BuildChainData()));
+                VisionToolDemo.Vision.Production.AuditLog.Write("导出算子链", dlg.FileName + " / " + _chain.Count + " 步");
                 SetStatus("算子链已导出：" + dlg.FileName +
                           "（可在「批量处理…」里选它，也可交给无人值守跑同名图）");
             }
             catch (Exception ex) { Warn("导出失败：" + ex.Message); }
         }
 
+        /// <summary>
+        /// 班次统计：每跑完一张图记一条（落盘 运行记录\班次-yyyyMMdd.csv）。
+        /// 关掉软件也不丢，交接班能导出"这一班跑了多少、良率多少、节拍稳不稳"。
+        /// 统计本身失败只写日志，绝不影响判定与结果展示。
+        /// </summary>
+        private void RecordShift(bool ok, long ms)
+        {
+            try
+            {
+                var names = new System.Text.StringBuilder();
+                for (int i = 0; i < _chain.Count; i++)
+                {
+                    if (i > 0) names.Append(" → ");
+                    names.Append(_chain[i].OpName);
+                }
+                VisionToolDemo.Vision.Production.ShiftReport.Record(ok, ms, _chain.Count, names.ToString());
+            }
+            catch (Exception ex)
+            {
+                VisionToolDemo.Vision.AppLog.Warn("班次统计失败（不影响运行）", ex);
+            }
+        }
+
+        /// <summary>导出当天班次报表（HTML：总数/OK/NG/良率/平均与最大节拍 + 按小时明细）</summary>
+        private void ExportShiftReport()
+        {
+            try
+            {
+                string path = VisionToolDemo.Vision.Production.ShiftReport.ExportHtml(DateTime.Now, out string err);
+                if (path == null)
+                {
+                    Warn("生成班次报表失败：" + (err ?? "今天还没有运行记录"));
+                    return;
+                }
+                VisionToolDemo.Vision.Production.AuditLog.Write("导出班次报表", path);
+                SetStatus("班次报表已生成：" + path);
+                Warn("班次报表已生成（可直接发质量/生产）：\n" + path);
+            }
+            catch (Exception ex) { Warn("导出班次报表失败：" + ex.Message); }
+        }
+
         private void ImportChain()
         {
             if (BlockedWhileRunning("导入算子链")) return;
+            if (!NeedEngineer("导入算子链（会替换当前链）")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "导入算子链",
@@ -3161,6 +3232,7 @@ namespace VisionToolDemo.Wpf.Views
             {
                 var data = OperatorChain.FromJson(System.IO.File.ReadAllText(dlg.FileName));
                 ApplyChainData(data);
+                VisionToolDemo.Vision.Production.AuditLog.Write("导入算子链", dlg.FileName + " / " + data.Count + " 步");
                 SetStatus(string.Format("已导入算子链：{0} 步（模板随文件一起来）", data.Count));
             }
             catch (Exception ex) { Warn("导入失败：" + ex.Message); }

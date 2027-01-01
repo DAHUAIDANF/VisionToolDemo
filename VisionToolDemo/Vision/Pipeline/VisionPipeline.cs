@@ -262,11 +262,9 @@ namespace VisionToolDemo.Vision.Pipeline
                 });
             }
             string json = JsonConvert.SerializeObject(modelList, Formatting.Indented);
-            // 先写同目录临时文件再替换：写到一半崩溃/磁盘满不会损坏已有的流水线文件
-            string tmp = filePath + ".tmp";
-            File.WriteAllText(tmp, json);
-            if (File.Exists(filePath)) File.Replace(tmp, filePath, null);
-            else File.Move(tmp, filePath);
+            // 原子写（同目录临时文件 → 刷盘 → 替换）：写到一半崩溃/磁盘满不会损坏已有的流水线文件。
+            // 统一走 SafeFile，避免每个模块各写一套临时文件逻辑（还漏了 Flush(true)）。
+            SafeFile.WriteAllText(filePath, json);
         }
 
         /// <summary>

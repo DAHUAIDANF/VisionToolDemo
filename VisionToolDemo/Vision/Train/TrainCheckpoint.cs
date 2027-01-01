@@ -84,8 +84,9 @@ namespace VisionToolDemo.Vision.Train
                 if (File.Exists(metaPath)) File.Delete(metaPath);
                 DeepTrainer.SaveModel(model, modelPath + ".tmp");
                 File.Move(modelPath + ".tmp", modelPath, true);
-                File.WriteAllText(metaPath + ".tmp", JsonConvert.SerializeObject(meta, Formatting.Indented));
-                File.Move(metaPath + ".tmp", metaPath, true);
+                // 元信息用原子写：半截 JSON 会让 TryLoad 读到坏断点（这里配合"先删旧元信息"，
+                // 顺序不变——中途失败仍然是"没有断点"，不会出现新权重配旧元信息）
+                SafeFile.WriteAllText(metaPath, JsonConvert.SerializeObject(meta, Formatting.Indented));
                 return null;
             }
             catch (Exception ex)

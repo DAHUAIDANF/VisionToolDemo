@@ -30,7 +30,8 @@ namespace VisionToolDemo.Vision.Train
             string dir = Path.GetDirectoryName(onnxPath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                 Directory.CreateDirectory(dir);
-            File.WriteAllBytes(onnxPath, bytes);
+            // 原子写：ONNX 是交付给推理侧的文件，写一半会让对方加载失败且难查
+            SafeFile.WriteAllBytes(onnxPath, bytes);
             return bytes;
         }
 

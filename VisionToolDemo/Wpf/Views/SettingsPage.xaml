@@ -31,6 +31,27 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="操作权限（谁能改参数/改链）" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal">
+                        <TextBlock x:Name="RoleInfo" Style="{StaticResource DimText}" VerticalAlignment="Center"
+                                   Margin="0,0,14,0" Text="当前角色：工程师" />
+                        <Button x:Name="BtnToEngineer" Content="切换为工程师" Style="{StaticResource PrimaryButton}"
+                                Click="BtnToEngineer_Click" ToolTip="输口令才能成为工程师（出厂默认 admin）" />
+                        <Button x:Name="BtnToOperator" Content="切换为操作员" Style="{StaticResource FlatButton}"
+                                Margin="8,0,0,0" Click="BtnToOperator_Click"
+                                ToolTip="操作员只能开图、运行、看结果；参数/算子链/模板/配方全部只读" />
+                        <Button x:Name="BtnChangePwd" Content="修改工程师口令" Style="{StaticResource FlatButton}"
+                                Margin="8,0,0,0" Click="BtnChangePwd_Click" ToolTip="需先输旧口令；新口令至少 4 位" />
+                        <Button x:Name="BtnOpenAudit" Content="打开审计日志" Style="{StaticResource FlatButton}"
+                                Margin="8,0,0,0" Click="BtnOpenAudit_Click" ToolTip="谁在什么时候改了什么（audit-yyyyMMdd.log）" />
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource FaintText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="产线上操作员误改曝光/阈值/模板，几分钟就能让整条线判错，事后还查不出是谁改的：所以这里把「改参数/改链/换模板/换配方/批量处理」收归工程师，其它人只能运行看结果。换角色、改口令、保存配方、导出入算子链都会写审计日志。" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="自检（出问题时先跑这两个）" Style="{StaticResource SectionHeader}" />
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Button x:Name="BtnCoordTest" Content="坐标系自检（截图 vs 屏幕）" Style="{StaticResource PrimaryButton}" Command="{Binding CoordTestCommand}" />
@@ -46,6 +67,8 @@
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="BtnShotDir" Content="打开截图目录" Style="{StaticResource FlatButton}" Command="{Binding OpenShotDirCommand}" />
                 <Button x:Name="BtnRecDir" Content="打开运行记录目录" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Command="{Binding OpenRecDirCommand}" />
+                <Button x:Name="BtnLogDir" Content="打开日志目录" Style="{StaticResource FlatButton}" Margin="8,0,0,0"
+                        Click="BtnLogDir_Click" ToolTip="app-yyyyMMdd.log：未捕获异常、相机掉线、存储清理与磁盘告警都在这里" />
             </StackPanel>
             <TextBlock x:Name="DirInfo" Style="{StaticResource FaintText}" Margin="0,10,0,0" Text="{Binding DirInfoText}" />
         </StackPanel>

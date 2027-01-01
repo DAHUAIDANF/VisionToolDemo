@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
+using VisionToolDemo.Vision.Production;
 
 namespace VisionToolDemo
 {
@@ -34,6 +36,10 @@ namespace VisionToolDemo
 
             // DPI 感知在 app.manifest 里已声明 PerMonitorV2，无需代码再设（WPF 无 WinForms 的 SetHighDpiMode）
 
+            // 生产运维底座（日志/权限/审计/存储清理）必须在任何业务代码之前起来：
+            // 界面还没画出来就可能已经出错（相机、串口、权限配置），那些失败必须留证据。
+            InitProduction();
+
             if (TryGetArgValue(args, "--run", out string graphPath))
             {
                 AttachToConsole();
@@ -62,21 +68,57 @@ namespace VisionToolDemo
             //    这里拦截后弹窗说明原因并保持程序继续运行，至少用户能看见是哪一步出的问题。
             app.DispatcherUnhandledException += (_, e) =>
             {
+                // 弹窗只出现一次，人一关就没有证据；先落盘再弹（现场排障全靠这条）
+                AppLog.Error("界面线程未处理异常：" + e.Exception.Message, e.Exception);
                 System.Windows.MessageBox.Show(
                     "程序遇到未处理异常（已阻止退出，可继续操作）：\n" + e.Exception.Message
-                    + "\n\n--- 堆栈 ---\n" + e.Exception.StackTrace,
+                    + "\n\n--- 堆栈 ---\n" + e.Exception.StackTrace
+                    + "\n\n详细日志：" + AppLog.Dir,
                     "VisionTool", System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Warning);
                 e.Handled = true;
             };
             // 后台 Task 未观察异常在 .NET 里默认不终止进程，但也可能被 GC 时抛成
             // UnobservedTaskException；吞掉避免任何后台路径把进程带崩。
-            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                AppLog.Error("后台任务未观察异常：" + e.Exception.Message, e.Exception);
+                e.SetObserved();
+            };
+            // AppDomain 级兜底：非 UI 线程（相机回调、批量线程、串口）抛出的异常不走上面的通道，
+            // 这里至少把原因写进日志，否则现场只能看到进程突然没了。
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                AppLog.Error("进程级未处理异常：" + (e.ExceptionObject as Exception)?.Message,
+                    e.ExceptionObject as Exception);
 
             app.Run(new VisionToolDemo.Wpf.MainWindow());
         }
 
         // ================================================================ 无界面运行
+
+        /// <summary>
+        /// 生产运维底座初始化。顺序有依赖：日志最先起来（后面几个的失败都要写进日志），
+        /// 权限读配置时会写审计，审计目录跟随日志目录。
+        ///
+        /// 无界面 --run 模式也走这里：计划任务里跑失败时，日志是唯一证据。
+        /// </summary>
+        private static void InitProduction()
+        {
+            try
+            {
+                AppLog.Initialize();
+                AccessControl.Initialize();
+                AuditLog.Initialize();
+                // 存储回收放后台线程：产线机器装一次跑几年，运行记录/截图只增不减会把盘塞满，
+                // 盘一满就表现为"配置存不上、结果图存不出"这类莫名其妙的报错。
+                StorageCleanup.CleanupAtStartup(RunRecorder.RootDir, AutomationContext.SaveImageDir);
+            }
+            catch (Exception ex)
+            {
+                // 底座自己不能把程序带崩：只尽力记一笔，然后照常启动
+                AppLog.Error("生产运维底座初始化失败（程序继续启动）", ex);
+            }
+        }
 
         /// <summary>
         /// 无界面跑节点图。退出码：0 = 正常（且判定不是 NG）、1 = 运行失败、2 = 判定 NG。

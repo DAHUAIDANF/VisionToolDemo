@@ -325,7 +325,8 @@ namespace VisionToolDemo.Wpf.Views
                 Directory.CreateDirectory(dir);
                 string file = System.IO.Path.Combine(dir,
                     "自动备份_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
-                File.WriteAllText(file, AutomationGraphIO.Export(_graph), new System.Text.UTF8Encoding(false));
+                VisionToolDemo.Vision.SafeFile.WriteAllText(file,
+                    AutomationGraphIO.Export(_graph), new System.Text.UTF8Encoding(false));
                 // 只保留最近 20 份，避免无限累积
                 var old = Directory.GetFiles(dir, "自动备份_*.json")
                     .OrderByDescending(f => f).Skip(20).ToArray();
@@ -1660,7 +1661,8 @@ namespace VisionToolDemo.Wpf.Views
                 FileName = "工作流.autograph.json",
             };
             if (dlg.ShowDialog() != true) return;
-            System.IO.File.WriteAllText(dlg.FileName, ExportJson());
+            VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName, ExportJson());
+            VisionToolDemo.Vision.Production.AuditLog.Write("保存节点图", dlg.FileName + " / " + _graph.Nodes.Count + " 个节点");
             SetStatus("已保存：" + dlg.FileName);
         }
 
@@ -1816,13 +1818,21 @@ namespace VisionToolDemo.Wpf.Views
                     s3 = _graph.GetNodeString(n.Id, 3),
                 };
             }
-            System.IO.File.WriteAllText(dlg.FileName,
+            VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName,
                 Newtonsoft.Json.JsonConvert.SerializeObject(data, Newtonsoft.Json.Formatting.Indented));
+            VisionToolDemo.Vision.Production.AuditLog.Write("保存配方", dlg.FileName);
             SetStatus("配方已保存：" + dlg.FileName);
         }
 
         private void ApplyRecipe()
         {
+            // 套用配方会批量覆盖节点参数：这是"把线调坏"的入口，必须工程师
+            if (!VisionToolDemo.Vision.Production.AccessControl.IsEngineer)
+            {
+                VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", "套用配方");
+                SetStatus("当前是「操作员」角色：套用配方需要工程师权限（到「设置」页切换）");
+                return;
+            }
             var dlg = new OpenFileDialog { Title = "套用配方", Filter = "配方 (*.recipe.json)|*.recipe.json|JSON|*.json|所有文件|*.*" };
             if (dlg.ShowDialog() != true) return;
             try
