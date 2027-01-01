@@ -74,6 +74,27 @@ namespace VisionToolDemo.Vision.Train
         /// <summary>上一次加载实际解码了几张图（诊断/测试用：同一张图的多个标注框只该解码一次）</summary>
         public int LastLoadImageDecodes { get; private set; }
 
+        /// <summary>
+        /// 每 N 轮存一次断点（0=不存）。回调在训练线程里同步触发、传的是克隆过权重的快照，
+        /// 所以调用方可以直接序列化落盘：既不会和训练线程抢同一批权重数组，也不会卡界面线程。
+        /// </summary>
+        public int CheckpointEvery = 0;
+
+        /// <summary>断点回调：(本次已跑完的轮数, 权重快照)。</summary>
+        public Action<int, TrainedModel> OnCheckpoint;
+
+        /// <summary>
+        /// 轮号偏移：续训时日志/进度条要显示"累计第几轮"（40/100），而不是"本次第几轮"（1/60）。
+        /// 只影响日志与回调里的轮号，训练本身按本次的 Epochs 跑。
+        /// </summary>
+        public int EpochOffset = 0;
+
+        /// <summary>
+        /// 上一次 Train 是否"正常跑完"：跑满轮数或提前收敛=true；用户点停止打断=false。
+        /// 页面据此决定把结果当"训练完成"还是"断点（下次接着跑）"。
+        /// </summary>
+        public bool LastRunCompleted { get; private set; }
+
         /// <summary>请求停止：加载阶段每张图检查一次（立即生效），训练阶段每批检查一次</summary>
         public volatile bool StopRequested;
 
@@ -432,6 +453,7 @@ namespace VisionToolDemo.Vision.Train
             int S = InputSide;
             int D = 16 * (S / 4) * (S / 4);
             int N = Samples.Count;
+            LastRunCompleted = false;   // 只有"跑满轮数/提前收敛"才会翻成 true，停止/异常一律保持 false
 
             // 初始化权重：默认 He 初始化卷积 / Xavier 全连接（小随机）；
             // seed 模型结构一致（输入边长/类别数/全连接维度都对得上）时复制其权重=继续训练
@@ -470,11 +492,25 @@ namespace VisionToolDemo.Vision.Train
 
             float lastLoss = 0f, lastAcc = 0f;
             int finalEpoch = 0;
+            // 断点快照：克隆当前全部权重。训练线程里调用，克隆完就与后续训练脱钩，
+            // 调用方拿去序列化/写盘不会再和训练抢同一批数组。
+            TrainedModel Snap(int ep, float acc, float loss) => new TrainedModel
+            {
+                Labels = new List<string>(Labels),
+                InputSide = S,
+                Conv1W = (float[])c1w.Clone(), Conv1B = (float[])c1b.Clone(),
+                Conv2W = (float[])c2w.Clone(), Conv2B = (float[])c2b.Clone(),
+                FcW = (float[])fcw.Clone(), FcB = (float[])fcb.Clone(),
+                FinalEpoch = ep, TrainAcc = acc, FinalLoss = loss,
+            };
             for (int ep = 1; ep <= Epochs; ep++)
             {
+                // 轮号一律换算成"累计第几轮"：续训时用户看到的应该是 40/100，而不是本次的 1/60
+                int epAbs = ep + EpochOffset;
+                int totalAbs = Epochs + EpochOffset;
                 if (StopRequested)
                 {
-                    Log?.Invoke($"已停止（用户请求），保存第 {ep - 1} 轮结果");
+                    Log?.Invoke($"已停止（用户请求），保存第 {epAbs - 1} 轮结果");
                     break;
                 }
                 // 学习率余弦衰减：lr_ep = lr * (1+cos(pi*(ep-1)/(Epochs-1)))/2，
@@ -521,25 +557,34 @@ namespace VisionToolDemo.Vision.Train
                     adam.Step(grads);
                     steps++;
                     seen += cnt;
-                    OnBatch?.Invoke(ep, steps, totalBatches);   // 轮内进度（大样本时进度条不再长时间不动）
+                    OnBatch?.Invoke(epAbs, steps, totalBatches);   // 轮内进度（大样本时进度条不再长时间不动）
                 }
                 lastLoss = lossSum / Math.Max(1, steps);
                 // 分母用"实际看过的样本数"：半轮被停下时不能拿 N 当分母（会把准确率算低一截）
                 lastAcc = (float)correct / Math.Max(1, seen);
-                finalEpoch = ep;
-                Log?.Invoke($"轮 {ep}/{Epochs}  loss={lastLoss:F4}  训练准确率={lastAcc:P0}");
-                OnEpoch?.Invoke(ep, lastLoss, lastAcc);   // 训练监控（进度条/损失/准确率曲线）
+                finalEpoch = epAbs;
+                Log?.Invoke($"轮 {epAbs}/{totalAbs}  loss={lastLoss:F4}  训练准确率={lastAcc:P0}");
+                OnEpoch?.Invoke(epAbs, lastLoss, lastAcc);   // 训练监控（进度条/损失/准确率曲线）
+                // 断点：每 CheckpointEvery 轮存一次（最后一轮不存，反正马上要返回最终模型）。
+                // 在训练线程里直接回调，快照里的权重是克隆的，落盘不会和后面的训练抢数组。
+                if (CheckpointEvery > 0 && ep % CheckpointEvery == 0 && ep < Epochs)
+                {
+                    try { OnCheckpoint?.Invoke(epAbs, Snap(epAbs, lastAcc, lastLoss)); }
+                    catch { /* 存断点失败不能打断训练 */ }
+                }
                 if (stoppedMidEpoch)
                 {
-                    Log?.Invoke($"已停止（用户请求）：第 {ep} 轮跑了 {steps}/{totalBatches} 批，保存当前结果");
+                    Log?.Invoke($"已停止（用户请求）：第 {epAbs} 轮跑了 {steps}/{totalBatches} 批，保存当前结果");
                     break;
                 }
                 // 提前结束要求"既分对又分得稳"：acc=100% 但 loss 还高（置信度低）就继续训
                 if (lastAcc >= 0.999f && lastLoss < 0.2f && ep >= 3)
                 {
                     Log?.Invoke("训练集已 100% 收敛且损失很低，提前结束");
+                    LastRunCompleted = true;
                     break;
                 }
+                if (ep == Epochs) LastRunCompleted = true;
             }
 
             // 训练收尾：对训练集全量前向，统计混淆矩阵 Confusion[真实][预测]（界面 5 混淆矩阵卡片用）

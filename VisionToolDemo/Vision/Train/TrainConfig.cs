@@ -34,6 +34,9 @@ namespace VisionToolDemo.Vision.Train
         /// <summary>上次是否处于"标注训练集"模式</summary>
         public bool UseAnnotated { get; set; }
 
+        /// <summary>中断后自动续训：同一个训练集下次点「开始训练」从断点接着跑（默认开）</summary>
+        public bool AutoResume { get; set; } = true;
+
         /// <summary>测试用：把配置指向临时文件（生产环境保持 null）</summary>
         public static string ConfigPathOverride { get; set; }
 

@@ -20,22 +20,47 @@ namespace VisionToolDemo.Wpf.Views
     /// 流程：选训练集目录（子文件夹=类别）→ 扫描统计 → 调参数 → 训练（后台线程可停止）
     /// → 验证单张图 → 导出 ONNX（供「深度学习推理」算子直接加载）。
     /// </summary>
-    /// <summary>文件路径 → 缩略图（标注图片列表用；按短边解码避免大图占内存）</summary>
+    /// <summary>
+    /// 文件路径 → 缩略图（标注图片列表用）。
+    /// 只按 44px 高解码（不是解整张原图），并按"路径+修改时间"缓存最近 200 张：
+    /// 列表开了虚拟化后，来回滚动会把同一个缩略图反复要一遍，没有缓存就等于每次都重解码。
+    /// </summary>
     public sealed class FileToImageConverter : System.Windows.Data.IValueConverter
     {
+        private const int ThumbHeight = 44;
+        private const int CacheCapacity = 200;
+
+        private static readonly Vision.Train.LruCache<string, System.Windows.Media.Imaging.BitmapImage> Cache
+            = new(CacheCapacity);
+
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
             var path = value as string;
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            if (string.IsNullOrEmpty(path)) return null;
+            string key = path;
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists) return null;
+                // 缓存键带修改时间：同名文件被覆盖后不会拿到旧缩略图
+                key = path + "|" + fi.LastWriteTimeUtc.Ticks;
+            }
+            catch { return null; }
+
+            if (Cache.TryGet(key, out var cached)) return cached;
             try
             {
                 var bmp = new System.Windows.Media.Imaging.BitmapImage();
                 bmp.BeginInit();
                 bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                bmp.DecodePixelWidth = 120;   // 缩略图，避免原图全尺寸解码
-                bmp.UriSource = new Uri(path);
-                bmp.EndInit();
+                bmp.DecodePixelHeight = ThumbHeight;
+                using (var fs = File.OpenRead(path))
+                {
+                    bmp.StreamSource = fs;   // 用流读：不长期占用文件句柄
+                    bmp.EndInit();
+                }
                 bmp.Freeze();
+                Cache.Set(key, bmp);
                 return bmp;
             }
             catch { return null; }
@@ -79,6 +104,23 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>日志缓冲：高频日志攒起来由定时器一次写入，避免每行整串重设 TextBox</summary>
         private readonly System.Text.StringBuilder _logBuf = new();
         private System.Windows.Threading.DispatcherTimer _logTimer;
+
+        /// <summary>本次训练会话的日志文件（每次点「开始训练」换一个新文件；落盘失败时为 null）</summary>
+        private Vision.Train.TrainLogFile _logFile;
+
+        /// <summary>中断后自动续训开关（配置持久化）</summary>
+        private bool _autoResume = true;
+
+        /// <summary>上次未完成的训练断点（打开页面时读一次）</summary>
+        private Vision.Train.TrainCheckpoint _ckpt;
+        private DeepTrainer.TrainedModel _ckptModel;
+
+        /// <summary>续训起点：这次训练是"从第几轮接着跑"（0=从头开始），断点里记录的完成轮数要加上它</summary>
+        private int _resumeBase;
+
+        /// <summary>本次训练用的目录/模式（训练中被用户改了控件也不会让断点记到别的训练集上）</summary>
+        private string _runDir = "";
+        private bool _runAnnotated;
 
         /// <summary>当前目录已标注的全部条目（内存态；「保存标注」写 标注.json）</summary>
         private readonly List<AnnotItem> _annotItems = [];
@@ -166,12 +208,16 @@ namespace VisionToolDemo.Wpf.Views
             _logTimer.Start();
 
             ApplyTrainConfig(Vision.Train.TrainConfig.Load());   // 恢复上次的训练参数
+            LoadCheckpointHint();                                // 有未完成训练就在状态栏提示
             // 页面是导航宿主里的 UserControl：切走会 Unloaded、切回来会再次 Loaded。
             // 日志定时器必须在 Loaded 时重新起来（只在构造里 Start 的话，切一次页面日志就不刷了）。
             Loaded += (_, _) => _logTimer?.Start();
             Unloaded += (_, _) =>
             {
                 _logTimer?.Stop();
+                FlushLog();              // 定时器停了缓冲区会攒着，先把界面刷完
+                _logFile?.Flush();       // 文件不关：训练可能还在跑，关了后面那段日志就写不进去了；
+                                         // 下次点「开始训练」会换新文件并把旧的关掉
                 SaveTrainConfig();   // 离开页面时把当前参数记下来
             };
         }
@@ -186,6 +232,8 @@ namespace VisionToolDemo.Wpf.Views
             BatchBox.Text = cfg.Batch.ToString();
             SeedBox.Text = cfg.Seed.ToString();
             AugCheck.IsChecked = cfg.Augment;
+            AutoResumeCheck.IsChecked = cfg.AutoResume;
+            _autoResume = cfg.AutoResume;
             if (!string.IsNullOrWhiteSpace(cfg.Dir) && Directory.Exists(cfg.Dir)) TrainDirBox.Text = cfg.Dir;
             // 上次是标注模式也只在"标注.json 真在"时才恢复：
             // 否则下次点「开始训练」会直接报"没有 标注.json"，而用户根本不知道是配置带来的。
@@ -202,6 +250,7 @@ namespace VisionToolDemo.Wpf.Views
                 Dir = TrainDirBox.Text.Trim(),
                 Augment = AugCheck.IsChecked == true,
                 UseAnnotated = _useAnnotated,
+                AutoResume = AutoResumeCheck.IsChecked == true,
             };
             // 数字框里可能是手输的非法值：能解析就记，解析不了保留上一次的值
             var old = Vision.Train.TrainConfig.Load();
@@ -214,9 +263,85 @@ namespace VisionToolDemo.Wpf.Views
             cfg.Save();
         }
 
+        // ============================== 日志落盘 / 断点续训 ==============================
+
+        /// <summary>
+        /// 打开页面时看一眼有没有未完成的训练断点：有就在状态栏写清楚"第几轮/共几轮、点开始即续训"。
+        /// 只提示、不自动开训（偷偷跑十几分钟不是用户想要的行为）。
+        /// </summary>
+        private void LoadCheckpointHint()
+        {
+            try
+            {
+                _ckptModel = null;
+                _ckpt = Vision.Train.TrainCheckpoint.TryLoad(out DeepTrainer.TrainedModel model);
+                if (_ckpt == null || !_autoResume) return;
+                _ckptModel = model;
+                TrainStatus.Text = string.Format("上次训练未完成（第 {0}/{1} 轮）：点「开始训练」自动接着跑（不想续训就取消勾选「中断后自动续训」）",
+                    _ckpt.DoneEpochs, _ckpt.TargetEpochs);
+            }
+            catch { _ckpt = null; _ckptModel = null; }
+        }
+
+        /// <summary>换一个日志文件（每次点「开始训练」一个文件，方便对上"那次训练"）</summary>
+        private void StartLogFile()
+        {
+            _logFile?.Dispose();
+            _logFile = Vision.Train.TrainLogFile.TryCreate(DateTime.Now);
+            LogFileInfo.Text = _logFile == null
+                ? "日志文件写入失败（只能看界面日志）"
+                : "日志文件：" + Path.GetFileName(_logFile.Path);
+        }
+
+        /// <summary>打开日志目录（没生成过就先建出来，点开是空的也比点不开强）</summary>
+        private void BtnOpenLogDir_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string dir = Vision.Train.TrainLogFile.Folder;
+                Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = "\"" + dir + "\"",
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex)
+            {
+                AppendLog("[错误] 打开日志目录失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 存一份训练断点（元信息里记的是"累计轮数"：这次续训的起点 + 本次已跑轮数）。
+        /// 失败只写日志，不打断训练。
+        /// </summary>
+        private void SaveCheckpoint(DeepTrainer.TrainedModel model, DeepTrainer trainer, string dir, bool annotated, int doneThisRun)
+        {
+            if (model == null || trainer == null) return;
+            var meta = new Vision.Train.TrainCheckpoint
+            {
+                Dir = dir,
+                Mode = annotated ? "annot" : "folder",
+                Labels = new List<string>(model.Labels ?? trainer.Labels),
+                InputSide = model.InputSide,
+                TargetEpochs = _resumeBase + trainer.Epochs,
+                DoneEpochs = doneThisRun,   // 累计轮号（trainer.EpochOffset 已经算进去了）
+                SampleCount = trainer.Samples.Count,
+            };
+            string err = Vision.Train.TrainCheckpoint.Save(model, meta);
+            if (err != null)
+            {
+                AppendLog("[警告] " + err);
+                return;
+            }
+            _ckpt = meta;
+            _ckptModel = model;
+        }
+
         /// <summary>顶栏主题色点：颜色取各主题强调色，当前主题用粗边框高亮（与全软件统一）</summary>
-        private void InitThemeDots()
-            => ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
+        private void InitThemeDots()            => ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
 
         /// <summary>主题色点点击：应用主题并刷新高亮</summary>
         private void ThemeDot_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -330,10 +455,15 @@ namespace VisionToolDemo.Wpf.Views
             string dir = TrainDirBox.Text.Trim();
             bool annotated = _useAnnotated;
             SaveTrainConfig();      // 参数校验通过了就记下来，下次打开还是这套
+            _autoResume = AutoResumeCheck.IsChecked == true;
             _trainer = trainer;
             _training = true;
             Vm.IsTrainRunning = true;
             Vm.IsModelReady = false;
+            _resumeBase = 0;
+            _runDir = dir;
+            _runAnnotated = annotated;
+            StartLogFile();          // 本次训练另起一个日志文件（旧的关掉）
             // _model 保持（加载过 .vtmodel 时=继续训练的种子）；首次训练为空=从头开始
             AppendLog(annotated
                 ? "==== 加载标注训练集：" + dir + " ===="
@@ -377,27 +507,59 @@ namespace VisionToolDemo.Wpf.Views
                 return;
             }
 
-            TrainStatus.Text = "训练中…（轮数 " + trainer.Epochs + "，学习率 " + trainer.Lr + "）";
+            // ===== 断点续训判定 =====
+            // 类别/样本数要等数据集加载完才知道，所以匹配放在加载之后：
+            // 目录、加载方式、输入边长、标签集、样本数五项全对才算"同一个训练集"，
+            // 否则拿别的数据的权重接着练没有任何意义。
+            DeepTrainer.TrainedModel seed = _model;   // 手动「加载模型继续训练」优先，用户显式选择压过自动续训
+            if (seed == null && _autoResume && _ckpt != null && _ckptModel != null)
+            {
+                string why = _ckpt.Mismatch(dir, annotated ? "annot" : "folder",
+                    trainer.InputSide, trainer.Labels, trainer.Samples.Count);
+                if (why == null)
+                {
+                    _resumeBase = Math.Min(_ckpt.DoneEpochs, trainer.Epochs);
+                    int remain = Math.Max(1, trainer.Epochs - _resumeBase);
+                    seed = _ckptModel;
+                    trainer.Epochs = remain;
+                    trainer.EpochOffset = _resumeBase;   // 进度条/日志按累计轮号显示：40/100 而不是 1/60
+                    AppendLog(string.Format("发现未完成训练（断点第 {0}/{1} 轮）：从断点续训，本次跑 {2} 轮，累计到 {3} 轮",
+                        _ckpt.DoneEpochs, _ckpt.TargetEpochs, trainer.Epochs, _resumeBase + trainer.Epochs));
+                }
+                else
+                {
+                    AppendLog("[提示] 上次断点不能用（" + why + "），本次从头训练");
+                }
+            }
+            else if (seed != null && !_autoResume)
+            {
+                AppendLog("[提示] 本次以「加载模型继续训练」选的权重为起点（已关闭自动续训）");
+            }
+
+            TrainStatus.Text = _resumeBase > 0
+                ? string.Format("训练中…（续训：从第 {0} 轮起，本次跑 {1} 轮）", _resumeBase + 1, trainer.Epochs)
+                : "训练中…（轮数 " + trainer.Epochs + "，学习率 " + trainer.Lr + "）";
             // 训练监控初始化：清空曲线、进度条按总轮数、摘要重置、开始计时
+            int totalEpochs = trainer.Epochs + trainer.EpochOffset;
             _lossHist.Clear();
             _accHist.Clear();
             ChartLoss.Children.Clear();
             ChartAcc.Children.Clear();
-            TrainProgress.Maximum = trainer.Epochs;
-            TrainProgress.Value = 0;
-            ProgText.Text = "0/" + trainer.Epochs;
+            TrainProgress.Maximum = totalEpochs;
+            TrainProgress.Value = trainer.EpochOffset;
+            ProgText.Text = trainer.EpochOffset + "/" + totalEpochs;
             SumAcc.Text = "训练中…";
             SumLoss.Text = "—";
             SumTime.Text = "—";
             SumData.Text = "—";
             _trainWatch.Restart();
-            // 每轮回调：进度条 + loss/acc 曲线实时刷新
+            // 每轮回调：进度条 + loss/acc 曲线实时刷新（轮号已是累计值）
             trainer.OnEpoch = (ep, loss, acc) => Ui(() =>
             {
                 _lossHist.Add(loss);
                 _accHist.Add(acc);
                 TrainProgress.Value = ep;
-                ProgText.Text = ep + "/" + trainer.Epochs;
+                ProgText.Text = ep + "/" + totalEpochs;
                 DrawChart(ChartLoss, _lossHist, Color.FromRgb(240, 101, 67));   // 红橙=loss
                 DrawChart(ChartAcc, _accHist, Color.FromRgb(52, 168, 83));      // 绿=acc
             });
@@ -407,17 +569,23 @@ namespace VisionToolDemo.Wpf.Views
             {
                 int every = Math.Max(1, total / 20);
                 if (done != total && done % every != 0) return;
-                Ui(() => ProgText.Text = string.Format("{0}/{1} · 批 {2}/{3}", ep, trainer.Epochs, done, total));
+                Ui(() => ProgText.Text = string.Format("{0}/{1} · 批 {2}/{3}", ep, totalEpochs, done, total));
             };
             AppendLog("==== 开始训练：类别 " + string.Join("/", trainer.Labels)
                 + "，样本 " + trainer.Samples.Count + "，边长 " + trainer.InputSide + " ====");
+
+            // 断点：每若干轮把权重快照存到 %APPDATA%\VisionToolDemo\resume（训练线程里回调，权重已克隆）。
+            // 存的不只是"应急"，点过停止也算断点，下次接着跑不用从第 1 轮重来。
+            trainer.CheckpointEvery = Math.Max(1, Math.Min(20, Math.Max(1, trainer.Epochs / 5)));
+            trainer.OnCheckpoint = (ep, snap) => SaveCheckpoint(snap, trainer, dir, annotated, ep);
+            AppendLog("断点：每 " + trainer.CheckpointEvery + " 轮保存一次（" + Vision.Train.TrainCheckpoint.Folder + "）");
 
             _trainTask = Task.Run(() =>
             {
                 try
                 {
-                    // 传 _model 作种子：加载过模型 = 以它权重继续训练；null = 从头初始化
-                    var model = trainer.Train(_model);
+                    // seed：手动加载的模型 > 自动续训的断点 > null（从头初始化）
+                    var model = trainer.Train(seed);
                     return model;
                 }
                 catch (Exception ex)
@@ -460,6 +628,32 @@ namespace VisionToolDemo.Wpf.Views
                 BuildConfusion(model.Confusion, model.Labels);
                 AppendLog(string.Format("==== 训练完成：第 {0} 轮，准确率 {1:P0}，loss {2:F4} ====",
                     model.FinalEpoch, model.TrainAcc, model.FinalLoss));
+
+                // 断点收尾：正常跑完（含提前收敛）就把断点清掉，下次重新练；
+                // 被停止/半轮打断就把这次的权重留成断点，下次「开始训练」接着跑。
+                bool completed = _trainer == null || _trainer.LastRunCompleted;
+                if (completed)
+                {
+                    Vision.Train.TrainCheckpoint.Clear();
+                    _ckpt = null;
+                    _ckptModel = null;
+                }
+                else if (model.FinalEpoch < 1)
+                {
+                    // 第一轮都没跑完就停了：没东西可续，别写一个"第 0 轮"的假断点
+                    TrainStatus.Text = "已停止（还没跑完一轮，未生成断点）";
+                    AppendLog("[提示] 已停止：还没跑完一轮，不生成续训断点");
+                }
+                else
+                {
+                    SaveCheckpoint(model, _trainer, _runDir, _runAnnotated, model.FinalEpoch);
+                    // model.FinalEpoch 已是累计轮号（trainer.EpochOffset 算在里面），不再叠加起点
+                    int total = _resumeBase + (_trainer?.Epochs ?? model.FinalEpoch);
+                    TrainStatus.Text = string.Format("已停止：第 {0}/{1} 轮（断点已保存，下次点「开始训练」接着跑）",
+                        model.FinalEpoch, total);
+                    AppendLog("[提示] 已保存训练断点（第 " + model.FinalEpoch + "/" + total
+                        + " 轮），下次对同一训练集点「开始训练」会自动续训");
+                }
             }
             else
             {
@@ -1074,14 +1268,35 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>上一张图片（缩略图条联动）</summary>
         private void BtnPrevAnnot_Click(object sender, RoutedEventArgs e)
         {
-            if (AnnotImgList.SelectedIndex > 0) AnnotImgList.SelectedIndex--;
+            if (AnnotImgList.SelectedIndex > 0)
+            {
+                AnnotImgList.SelectedIndex--;
+                ScrollAnnotSelIntoView();
+            }
         }
 
         /// <summary>下一张图片（缩略图条联动）</summary>
         private void BtnNextAnnot_Click(object sender, RoutedEventArgs e)
         {
             int n = AnnotImgList.Items.Count;
-            if (n > 0 && AnnotImgList.SelectedIndex < n - 1) AnnotImgList.SelectedIndex++;
+            if (n > 0 && AnnotImgList.SelectedIndex < n - 1)
+            {
+                AnnotImgList.SelectedIndex++;
+                ScrollAnnotSelIntoView();
+            }
+        }
+
+        /// <summary>
+        /// 把当前选中缩略图滚进可视区。缩略图条是虚拟化的（不虚拟化时上千张图会全部实例化+解码），
+        /// 虚拟化之后不主动滚动，"上一张/下一张"翻到可视区外用户就看不到自己选的是哪张了。
+        /// </summary>
+        private void ScrollAnnotSelIntoView()
+        {
+            try
+            {
+                if (AnnotImgList.SelectedItem != null) AnnotImgList.ScrollIntoView(AnnotImgList.SelectedItem);
+            }
+            catch { }
         }
 
         /// <summary>视图切换：适应窗口 ↔ 1:1 实际像素（Image 对齐与坐标换算联动）</summary>
@@ -1615,13 +1830,15 @@ namespace VisionToolDemo.Wpf.Views
         }
 
         /// <summary>
-        /// 追加日志：只进缓冲（O(1)），由 200ms 的定时器合并写进 TextBox。
+        /// 追加日志：进内存缓冲（O(1)，由 200ms 定时器合并写进 TextBox）+ 同时写日志文件。
         /// 以前每行都整串重设一次（最多 6 万字符）并 ScrollToEnd —— 训练到后期日志变长后，
         /// 每行都要重排整个 TextBox，日志面板本身成了卡顿来源。
         /// </summary>
         private void AppendLog(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
+            EnsureLogFile();          // 还没开日志文件就开一个（异常早于训练开始也能留下来）
+            _logFile?.Write(text);    // 落盘：内部攒够一批才真正写，失败静默不影响界面
             lock (_logBuf)
             {
                 _logBuf.Append(text).Append(Environment.NewLine);
@@ -1631,9 +1848,21 @@ namespace VisionToolDemo.Wpf.Views
             }
         }
 
+        /// <summary>没有活动日志文件就开一个（只在界面线程建，训练线程只往里写）</summary>
+        private void EnsureLogFile()
+        {
+            if (_logFile != null) return;
+            if (!Dispatcher.CheckAccess()) return;
+            _logFile = Vision.Train.TrainLogFile.TryCreate(DateTime.Now);
+            LogFileInfo.Text = _logFile == null
+                ? "日志文件写入失败（只能看界面日志）"
+                : "日志文件：" + Path.GetFileName(_logFile.Path);
+        }
+
         /// <summary>把缓冲的日志一次写进界面（自带换行，滚动由 LogText 变更订阅统一做）</summary>
         private void FlushLog()
         {
+            _logFile?.Flush();   // 文件缓冲顺带刷一下（写失败也只丢一批，不抛）
             string block;
             lock (_logBuf)
             {

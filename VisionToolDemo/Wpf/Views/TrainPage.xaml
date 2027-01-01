@@ -146,12 +146,20 @@
                                     <TextBlock x:Name="AnnotDraftInfo" Style="{StaticResource FaintText}" Text="未框选" />
                                 </StackPanel>
                             </Grid>
-                            <!-- 图片缩略图条（点选进入标注） -->
-                            <ListBox x:Name="AnnotImgList" Height="80" Margin="0,6,0,0"
+                            <!-- 图片缩略图条（点选进入标注）；横向虚拟化：上千张图只实例化看得见的十几个缩略图 -->
+                            <ListBox x:Name="AnnotImgList" Height="84" Margin="0,6,0,0"
                                      SelectionChanged="AnnotImgList_SelectionChanged"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="True"
                                      ToolTip="点选图片进入标注；在预览区拖框框住目标">
                                 <ListBox.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel Orientation="Horizontal"
+                                                                VirtualizingPanel.IsVirtualizing="True"
+                                                                VirtualizingPanel.VirtualizationMode="Recycling"
+                                                                VirtualizingPanel.ScrollUnit="Pixel" />
+                                    </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -217,6 +225,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="88" />
@@ -247,6 +256,12 @@
                                        HorizontalAlignment="Left" FontSize="11">
                                 <Run Text="学习率余弦衰减：开（60 轮实测 acc 72% → 91%）" />
                             </TextBlock>
+                            <CheckBox x:Name="AutoResumeCheck" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="4"
+                                      Margin="0,8,0,0" VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                                      HorizontalContentAlignment="Left" IsChecked="True"
+                                      ToolTip="每若干轮把权重快照存到 %APPDATA%\VisionToolDemo\resume：点过停止、软件崩了或直接关机，下次对同一训练集点「开始训练」会自动从断点接着跑（目录/加载方式/边长/标签/样本数一致才认）">
+                                <TextBlock Text="中断后自动续训（同一训练集从断点接着跑，不必从头再来）" TextWrapping="Wrap" />
+                            </CheckBox>
                         </Grid>
                     </Border>
                 </StackPanel>
@@ -309,9 +324,21 @@
                     <!-- 6. 训练日志 -->
                     <TextBlock Text="6 训练日志" Style="{StaticResource SectionHeader}" />
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                        <TextBox x:Name="TrainLog" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Text="{Binding LogText}"
-                                 Height="190" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                 FontFamily="{StaticResource MonoFont}" Background="{DynamicResource InputBg}" />
+                        <StackPanel>
+                            <!-- 日志同时落盘：界面这份是"最近 4 万字"的滚动窗口，翻旧日志得去文件里找 -->
+                            <DockPanel Margin="0,0,0,6">
+                                <Button x:Name="BtnOpenLogDir" DockPanel.Dock="Right" Content="打开日志目录"
+                                        Style="{StaticResource FlatButton}" Height="26" Margin="8,0,0,0"
+                                        Click="BtnOpenLogDir_Click"
+                                        ToolTip="日志文件：%APPDATA%\VisionToolDemo\logs\train-日期-时间.log（每次训练一个文件）" />
+                                <TextBlock x:Name="LogFileInfo" Style="{StaticResource FaintText}" FontSize="11"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Text="日志同时写入文件（训练开始后生成）" />
+                            </DockPanel>
+                            <TextBox x:Name="TrainLog" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Text="{Binding LogText}"
+                                     Height="190" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                     FontFamily="{StaticResource MonoFont}" Background="{DynamicResource InputBg}" />
+                        </StackPanel>
                     </Border>
 
                     <!-- 说明 -->
