@@ -22,7 +22,8 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 var list = new List<ResultItem>(3);
                 list.Add(R.Text("模式", HasManualLines ? "手动标定" : "自动检测"));
-                list.Add(R.Text("结果", LastSummary));
+                bool ok = !double.IsNaN(MeasuredAngle);
+                list.Add(R.Num("夹角", MeasuredAngle, "°", 2, ok ? ResultState.Ok : ResultState.Ng));
                 return list;
             }
         }
@@ -83,9 +84,13 @@ namespace VisionToolDemo.Vision.Tasks
 
         public void ClearManualLines() { HasManualLines = false; }
 
+        /// <summary>实测夹角（度）。失败时为 NaN，用来和"真的算出 0°"区分</summary>
+        public double MeasuredAngle { get; private set; } = double.NaN;
+
         public Mat Execute(Mat srcMat, int[] paramValues)
         {
             LastSummary = "";
+            MeasuredAngle = double.NaN;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
 
@@ -100,6 +105,7 @@ namespace VisionToolDemo.Vision.Tasks
                 double deg = AcuteDiff(a1, a2);
                 double len1 = SegLen(new LineSegmentPoint(ManualLine1P1, ManualLine1P2));
                 double len2 = SegLen(new LineSegmentPoint(ManualLine2P1, ManualLine2P2));
+                MeasuredAngle = deg;
                 LastSummary = string.Format("两线夹角(手动): {0:F1}° (线1 {1:F0}px 线2 {2:F0}px)",
                     deg, len1, len2);
                 return dst;
@@ -148,6 +154,7 @@ namespace VisionToolDemo.Vision.Tasks
                     .First();
 
                 Cv2.Line(dst, c1.Rep.P1, c1.Rep.P2, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                MeasuredAngle = AcuteDiff(DirAngle(c1.Rep), DirAngle(c2.Rep));
                 Cv2.Line(dst, c2.Rep.P1, c2.Rep.P2, Scalar.Orange, 2, LineTypes.AntiAlias);
 
                 double deg = AcuteDiff(c1.Angle, c2.Angle);

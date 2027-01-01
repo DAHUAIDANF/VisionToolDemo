@@ -10,7 +10,7 @@ namespace VisionToolDemo.Vision.Tasks
     /// 适合圆孔/圆销/瓶口定位测量，配合 ROI 框选使用。
     /// 参数：阈值、前景极性（0=亮为前景 1=暗为前景）。
     /// </summary>
-    public class CircleFitTask : IVisionTask, IResultReporter
+    public class CircleFitTask : IVisionTask, IResultReporter, IStructuredResult
     {
         public string TaskName => "圆拟合";
 
@@ -43,9 +43,37 @@ namespace VisionToolDemo.Vision.Tasks
         { ManualPoints.Clear(); ManualPoints.AddRange(pts); HasManualPoints = true; }
         public void ClearManualPoints() { HasManualPoints = false; ManualPoints.Clear(); }
 
+        /// <summary>已拟合圆（每次 Execute 起始重置；FitOk=false 时数值无意义）</summary>
+        public bool FitOk { get; private set; }
+        public double FitCx { get; private set; }
+        public double FitCy { get; private set; }
+        public double FitR { get; private set; }
+        public int FitPts { get; private set; }
+
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(5);
+                list.Add(R.Flag("拟合成功", FitOk));
+                if (!FitOk)
+                {
+                    list.Add(R.Text("说明", LastSummary.Length > 0 ? LastSummary : "未拟合出圆"));
+                    return list;
+                }
+                var st = ResultState.Ok;
+                list.Add(R.At("圆心X", FitCx, FitCx, FitCy, "px", 2, st));
+                list.Add(R.At("圆心Y", FitCy, FitCx, FitCy, "px", 2, st));
+                list.Add(R.Num("半径", FitR, "px", 2, st));
+                list.Add(R.Int("点数", FitPts, "个"));
+                return list;
+            }
+        }
+
         public Mat Execute(Mat srcMat, int[] paramValues)
         {
             LastSummary = "";
+            FitOk = false; FitCx = 0; FitCy = 0; FitR = 0; FitPts = 0;
             if (srcMat == null || srcMat.Empty())
                 return new Mat();
 
@@ -64,6 +92,7 @@ namespace VisionToolDemo.Vision.Tasks
                 var mc2 = new Point((int)Math.Round(mc.Cx), (int)Math.Round(mc.Cy));
                 Cv2.Line(dst, mc2.X - 6, mc2.Y, mc2.X + 6, mc2.Y, Scalar.Red, 1, LineTypes.AntiAlias);
                 Cv2.Line(dst, mc2.X, mc2.Y - 6, mc2.X, mc2.Y + 6, Scalar.Red, 1, LineTypes.AntiAlias);
+                FitOk = true; FitCx = mc.Cx; FitCy = mc.Cy; FitR = mc.R; FitPts = ManualPoints.Count;
                 LastSummary = string.Format("圆拟合(手动): 圆心({0:F1},{1:F1}) 半径{2:F1} 点数{3}",
                     mc.Cx, mc.Cy, mc.R, ManualPoints.Count);
                 return dst;
@@ -106,6 +135,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Line(dst, cx - 6, cy, cx + 6, cy, Scalar.Red, 1, LineTypes.AntiAlias);
                 Cv2.Line(dst, cx, cy - 6, cx, cy + 6, Scalar.Red, 1, LineTypes.AntiAlias);
 
+                FitOk = true; FitCx = ell.Center.X; FitCy = ell.Center.Y; FitR = Math.Max(ell.Size.Width, ell.Size.Height) / 2.0; FitPts = best.Length;
                 LastSummary = string.Format(
                     "圆拟合: 圆心({0:F1},{1:F1}) 长轴{2:F1} 短轴{3:F1} 倾角{4:F1}°",
                     ell.Center.X, ell.Center.Y, ell.Size.Width, ell.Size.Height, ell.Angle);

@@ -1,6 +1,7 @@
 using System;
 using Newtonsoft.Json;
 using OpenCvSharp;
+using System.Collections.Generic;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -11,8 +12,30 @@ namespace VisionToolDemo.Vision.Tasks
     /// 显示分工：扫描带矩形（黄）+ 方向箭头（青）由 UI 层叠加在原图上；
     /// 本任务在结果图上只标注找到的边缘线（绿升/橙降）。
     /// </summary>
-    public class CaliperTask : IVisionTask, IResultReporter, IStatefulTask, ILineCaliper
+    public class CaliperTask : IVisionTask, IResultReporter, IStatefulTask, ILineCaliper, IStructuredResult
     {
+
+        /// <summary>结构化结果：两条实测边缘位置。位置是沿卡尺方向的偏移量，不是图像坐标，故不画十字线。</summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(4);
+                list.Add(R.Flag("已画卡尺", HasCaliper));
+                if (!HasCaliper)
+                {
+                    list.Add(R.Text("说明", "还没有画卡尺"));
+                    return list;
+                }
+                bool riseOk = !double.IsNaN(EdgeRise);
+                bool fallOk = !double.IsNaN(EdgeFall);
+                list.Add(R.Num("上升沿", EdgeRise, "px", 2, riseOk ? ResultState.Ok : ResultState.Ng));
+                list.Add(R.Num("下降沿", EdgeFall, "px", 2, fallOk ? ResultState.Ok : ResultState.Ng));
+                if (riseOk && fallOk)
+                    list.Add(R.Num("边缘距离", Math.Abs(EdgeFall - EdgeRise), "px", 2));
+                return list;
+            }
+        }
         public string TaskName => "直线卡尺";
 
         /// <summary>卡尺线段真实像素坐标（UI层画线后赋值），OpenCvSharp 坐标系</summary>
@@ -23,6 +46,12 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>最近一次 Execute 的结果摘要（找到的边缘位置，未画卡尺时为空）</summary>
         public string LastSummary { get; private set; } = "";
+
+        /// <summary>上升沿位置（沿卡尺方向的像素偏移，相对卡尺中心线；未检出为 NaN）</summary>
+        public double EdgeRise { get; private set; } = double.NaN;
+
+        /// <summary>下降沿位置（同上）</summary>
+        public double EdgeFall { get; private set; } = double.NaN;
 
         /// <summary>UI层画线后调用，同时设置起止点并标记卡尺有效</summary>
         public void SetCaliper(Point start, Point end)
@@ -93,6 +122,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             LastSummary = "";
+            EdgeRise = double.NaN;
+            EdgeFall = double.NaN;
             if (!HasCaliper)
                 return dst; // 未画卡尺时只返回原图
 
@@ -161,6 +192,8 @@ namespace VisionToolDemo.Vision.Tasks
             // 摘要：边缘位置相对带中心的偏移（px）
             if (hasRise || hasFall)
             {
+                EdgeRise = hasRise ? bestRise - halfLength : double.NaN;
+                EdgeFall = hasFall ? bestFall - halfLength : double.NaN;
                 string riseTxt = hasRise ? $"{bestRise - halfLength}px" : "—";
                 string fallTxt = hasFall ? $"{bestFall - halfLength}px" : "—";
                 LastSummary = $"直线卡尺: 上升沿 {riseTxt} 下降沿 {fallTxt}";
