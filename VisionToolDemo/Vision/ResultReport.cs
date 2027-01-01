@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+
+namespace VisionToolDemo.Vision
+{
+    /// <summary>结果面板的一行（把"某步的某个结果项"拍平成一行，供 DataGrid 直接绑定）</summary>
+    public sealed class ResultRow
+    {
+        public int Step { get; set; }
+        public string OpName { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Value { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public ResultState State { get; set; } = ResultState.Info;
+        public long StepMs { get; set; }
+
+        /// <summary>面板显示用：OK / NG / —</summary>
+        public string StateText => State == ResultState.Ok ? "OK" : (State == ResultState.Ng ? "NG" : "—");
+
+        /// <summary>NG 行要标红。放在这里而不是 XAML 触发器里，是为了五套主题都走同一套判断</summary>
+        public bool IsNg => State == ResultState.Ng;
+
+        public string Where => $"{Step}. {OpName}";
+    }
+
+    /// <summary>
+    /// 一次运行的结果汇总：逐项行 + OK/NG 计数 + 节拍（本次/平均）。
+    ///
+    /// 为什么要单独这一层：界面要的是"拍平的行"和"统计数字"，而链的结果是
+    /// 按步骤嵌套的（每步一个 ChainStepResult，里面又有一组 ResultItem）。
+    /// 直接在 XAML 里嵌套绑定 DataGrid 会很难维护，也不好测；放这里纯计算，能写单测。
+    ///
+    /// 判定口径（现场最关心的）：只要**任何一步失败或任何一项 NG**，整次就是 NG。
+    /// 不能因为"最后一步成功"就判 OK —— 中间某步没定位到、后面照样能出图，是最典型的漏判。
+    /// </summary>
+    public sealed class ResultReport
+    {
+        public List<ResultRow> Rows { get; } = new();
+        public int OkCount { get; private set; }
+        public int NgCount { get; private set; }
+        public int StepCount { get; private set; }
+        public int FailedSteps { get; private set; }
+        public long LastMs { get; private set; }
+        public double AvgMs { get; private set; }
+        public bool HasNg => NgCount > 0 || FailedSteps > 0;
+
+        public string VerdictText => StepCount == 0 ? "—" : (HasNg ? "NG" : "OK");
+
+        public string StatsText =>
+            $"{VerdictText}  ·  {LastMs} ms  ·  平均 {AvgMs:F0} ms  ·  OK {OkCount} / NG {NgCount}";
+
+        public static ResultReport Build(IEnumerable<ChainStepResult> results, double avgMs = double.NaN)
+        {
+            var rep = new ResultReport();
+            if (results == null) return rep;
+
+            var list = new List<ChainStepResult>();
+            foreach (var r in results) if (r != null) list.Add(r);
+            rep.StepCount = list.Count;
+
+            long sum = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var st = list[i];
+                sum += st.Ms;
+                if (!st.Ok) rep.FailedSteps++;
+
+                var items = st.Results;
+                if (items == null || items.Count == 0)
+                {
+                    // 没有任何结果项也要留一行，否则界面上"某步消失了"，看不出是没跑还是没结果
+                    rep.Rows.Add(new ResultRow
+                    {
+                        Step = i + 1,
+                        OpName = st.OpName,
+                        Name = "（无结果项）",
+                        Value = st.Summary,
+                        State = st.Ok ? ResultState.Info : ResultState.Ng,
+                        StepMs = st.Ms,
+                    });
+                    continue;
+                }
+
+                for (int k = 0; k < items.Count; k++)
+                {
+                    var it = items[k];
+                    if (it == null) continue;
+                    var state = it.State;
+                    // 步骤失败时，它吐出的"OK"不能算 OK —— 整步已判失败
+                    if (!st.Ok && state == ResultState.Ok) state = ResultState.Ng;
+
+                    if (state == ResultState.Ok) rep.OkCount++;
+                    else if (state == ResultState.Ng) rep.NgCount++;
+
+                    rep.Rows.Add(new ResultRow
+                    {
+                        Step = i + 1,
+                        OpName = st.OpName,
+                        Name = it.Name,
+                        Value = it.Value,
+                        Unit = it.Unit,
+                        State = state,
+                        StepMs = st.Ms,
+                    });
+                }
+            }
+
+            var last = list.Count > 0 ? list[list.Count - 1] : null;
+            rep.LastMs = last?.Ms ?? 0;
+            rep.AvgMs = double.IsNaN(avgMs) ? (list.Count > 0 ? sum / (double)list.Count : 0) : avgMs;
+            if (double.IsNaN(rep.AvgMs) || double.IsInfinity(rep.AvgMs)) rep.AvgMs = 0;
+            return rep;
+        }
+    }
+}
