@@ -151,8 +151,9 @@ namespace VisionToolDemo.Vision
             swAll.Stop();
             progress?.Invoke(files.Count, files.Count, "");
 
-            report = BuildReport(inputDir, outRoot, chain, rows, swAll.ElapsedMilliseconds,
-                WriteCsv(rows, inputDir));
+            string csvPath = WriteCsv(rows, inputDir);
+            string xlsxPath = WriteXlsx(rows, inputDir);
+            report = BuildReport(inputDir, outRoot, chain, rows, swAll.ElapsedMilliseconds, csvPath, xlsxPath);
             try
             {
                 reportPath = Path.Combine(inputDir, ReportFileName);
@@ -226,13 +227,14 @@ namespace VisionToolDemo.Vision
         }
 
         private static string BuildReport(string inputDir, string outputDir,
-            IList<ChainStepData> chain, List<BatchRow> rows, long totalMs, string csvPath)
+            IList<ChainStepData> chain, List<BatchRow> rows, long totalMs, string csvPath, string xlsxPath)
         {
             var sb = new StringBuilder();
             sb.AppendLine("批量处理报告  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("输入目录：" + inputDir);
             sb.AppendLine("输出目录：" + outputDir);
-            if (!string.IsNullOrEmpty(csvPath)) sb.AppendLine("结果表：" + csvPath);
+            if (!string.IsNullOrEmpty(xlsxPath)) sb.AppendLine("结果表(XLSX)：" + xlsxPath);
+            if (!string.IsNullOrEmpty(csvPath)) sb.AppendLine("结果表(CSV)：" + csvPath);
             sb.AppendLine("算子链：" + string.Join(" → ", chain.Select(s => s.OpName)));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
                 "共 {0} 个文件：判定 OK {1}，NG {2}，无判定 {3}；运行成败 成功 {4} / 失败 {5}；总耗时 {6}ms",
@@ -266,6 +268,81 @@ namespace VisionToolDemo.Vision
         }
 
         public const string CsvFileName = "批量结果.csv";
+
+        public const string XlsxFileName = "批量结果.xlsx";
+
+        /// <summary>
+        /// 生成工作簿（两张表：明细 + 判定汇总）。
+        ///
+        /// 为什么两张表：明细是"每个数值从哪来"的可追证，一图多行的长表透视即得任意宽表；
+        /// 判定汇总才是班长/质检真正先看的那一眼（这张图合格没有、几项 NG、节拍多少）。
+        /// 只有明细没有汇总，等于把 3 万行长表丢给现场自己数。
+        /// </summary>
+        public static XlsxWriter.Sheet[] BuildWorkbook(IList<BatchRow> rows)
+        {
+            var list = (rows ?? Array.Empty<BatchRow>()).Where(r => r != null).ToList();
+
+            var detail = new XlsxWriter.Sheet("明细");
+            detail.Add("文件", "判定", "节拍ms", "步骤", "算子", "项目", "值", "单位", "状态", "原因");
+            foreach (var r in list)
+            {
+                bool any = false;
+                var steps = r.Steps ?? new List<ChainStepResult>();
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    if (st == null) continue;
+                    foreach (var it in st.Results ?? new List<ResultItem>())
+                    {
+                        if (it == null) continue;
+                        any = true;
+                        detail.Add(r.File, r.Verdict, r.Ms.ToString(CultureInfo.InvariantCulture),
+                            (si + 1).ToString(CultureInfo.InvariantCulture), st.OpName,
+                            it.Name, it.Value, it.Unit, it.StateText, r.Error ?? "");
+                    }
+                }
+                if (!any)
+                    detail.Add(r.File, r.Verdict, r.Ms.ToString(CultureInfo.InvariantCulture),
+                        "", "", "（无结果项）", r.Summary ?? "", "", "", r.Error ?? "");
+            }
+
+            var summary = new XlsxWriter.Sheet("判定汇总");
+            summary.Add("文件", "判定", "步骤数", "OK项", "NG项", "节拍ms", "结果图", "原因");
+            foreach (var r in list)
+            {
+                summary.Add(r.File, r.Verdict,
+                    ((r.Steps?.Count) ?? 0).ToString(CultureInfo.InvariantCulture),
+                    r.OkCount.ToString(CultureInfo.InvariantCulture),
+                    r.NgCount.ToString(CultureInfo.InvariantCulture),
+                    r.Ms.ToString(CultureInfo.InvariantCulture),
+                    r.OutPath ?? "", r.Error ?? "");
+            }
+
+            // 合计行放在最后：现场要的是"这批良率/节拍"，不该让他自己拉公式（也不该另开一张表）
+            int okFiles = list.Count(r => r.Verdict == "OK");
+            int ngFiles = list.Count(r => r.Verdict == "NG");
+            long totalMs = list.Sum(r => r.Ms);
+            summary.Add("合计（" + list.Count.ToString(CultureInfo.InvariantCulture) + " 个文件）",
+                string.Format(CultureInfo.InvariantCulture, "OK {0} / NG {1} / 无判定 {2}",
+                    okFiles, ngFiles, list.Count - okFiles - ngFiles),
+                "", list.Sum(r => r.OkCount).ToString(CultureInfo.InvariantCulture),
+                list.Sum(r => r.NgCount).ToString(CultureInfo.InvariantCulture),
+                totalMs.ToString(CultureInfo.InvariantCulture), "", "");
+
+            return new[] { detail, summary };
+        }
+
+        /// <summary>写 xlsx，返回路径；失败返回空串（报表写不出去不能把整批判成失败）</summary>
+        public static string WriteXlsx(IList<BatchRow> rows, string dir)
+        {
+            try
+            {
+                string path = Path.Combine(dir, XlsxFileName);
+                XlsxWriter.Write(path, BuildWorkbook(rows));
+                return path;
+            }
+            catch { return ""; }
+        }
 
         /// <summary>
         /// 把结构化结果导出成 CSV（长表：一行一个结果项）。

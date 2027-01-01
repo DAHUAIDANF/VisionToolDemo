@@ -68,7 +68,25 @@ namespace VisionToolDemo.Tests
                 // 判定只有 OK/NG/— 三种，且这一列必须跟结果面板同源（这里不空）
                 Assert.All(rows, r => Assert.Contains(r.Verdict, new[] { "OK", "NG", "—" }));
                 Assert.Contains("批量处理报告", report);
-                Assert.Contains("结果表：", report);
+                Assert.Contains("结果表(XLSX)：", report);
+                Assert.Contains("结果表(CSV)：", report);
+
+                // xlsx 同样要真落盘，且必须是能解开的 zip（解不开＝Excel 打不开）
+                string xlsxPath = Path.Combine(dir, BatchProcessor.XlsxFileName);
+                Assert.True(File.Exists(xlsxPath), "xlsx 没生成：" + xlsxPath);
+                using (var zip = System.IO.Compression.ZipFile.OpenRead(xlsxPath))
+                {
+                    Assert.Contains(zip.Entries, e => e.FullName == "xl/worksheets/sheet1.xml");
+                    Assert.Contains(zip.Entries, e => e.FullName == "xl/worksheets/sheet2.xml");
+                }
+                Assert.Contains("结果表(XLSX)：", report);
+
+                // 留一份给外部验证（openpyxl 读一遍）——测试目录本身会被删掉
+                try
+                {
+                    File.Copy(xlsxPath, Path.Combine(Path.GetTempPath(), "vt-last-batch.xlsx"), true);
+                }
+                catch { }
             }
             finally
             {

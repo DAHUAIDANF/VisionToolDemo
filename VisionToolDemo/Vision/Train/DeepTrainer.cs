@@ -270,35 +270,13 @@ namespace VisionToolDemo.Vision.Train
             }
         }
 
-        /// <summary>任意 Mat（彩色）→ RGB float（side×side，0~1，NCHW）。标注框区域样本复用。</summary>
+        /// <summary>
+        /// 任意 Mat（彩色）→ RGB float（side×side，0~1，NCHW）。标注框区域样本复用。
+        /// 实现走 DeepPreprocess（stretch=true）：训练、验证、算子推理共用同一段预处理，
+        /// 否则"验证 95.7% / 算子 52.5%"这种两处结果打架会反复出现。
+        /// </summary>
         public static float[] MatToRgb(Mat mat, int side)
-        {
-            if (mat == null || mat.Empty() || side <= 0) return null;
-            using var resized = new Mat();
-            Cv2.Resize(mat, resized, new OpenCvSharp.Size(side, side), 0, 0, InterpolationFlags.Area);
-            float[] rgb = new float[side * side * 3];
-            unsafe
-            {
-                byte* p = (byte*)resized.Data;
-                int step = (int)resized.Step();
-                int idx = 0;
-                for (int y = 0; y < side; y++)
-                {
-                    byte* row = p + y * step;
-                    for (int x = 0; x < side; x++)
-                    {
-                        int b = row[x * 3 + 0];
-                        int g = row[x * 3 + 1];
-                        int r = row[x * 3 + 2];
-                        rgb[idx] = r / 255f;
-                        rgb[idx + side * side] = g / 255f;
-                        rgb[idx + side * side * 2] = b / 255f;
-                        idx++;
-                    }
-                }
-            }
-            return rgb;
-        }
+            => DeepPreprocess.ToNchwRgb(mat, side, true, out _);
 
         /// <summary>数据增强：随机平移（图内 ±S/8 像素）+ 亮度/对比抖动 + 水平翻转。
         /// 在像素空间做（NCHW 平面布局），越界区填 0（黑边），增强强度固定、确定性由 rnd 控制。</summary>

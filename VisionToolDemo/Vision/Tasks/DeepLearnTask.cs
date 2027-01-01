@@ -9,6 +9,7 @@ using System.Drawing.Imaging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Train;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -360,9 +361,10 @@ namespace VisionToolDemo.Vision.Tasks
                     }
                     else
                     {
-                        // 预处理：letterbox（等比缩放 + 灰边填充到正方形）→ BGR→RGB → 归一化 0~1 → NCHW
+                        // 预处理：分类走拉伸（与训练一致），检测走 letterbox（框坐标要靠 padRatio 映射回原图）
+                        // —— 分类用 letterbox 会让非方图有 1/4 输入变成灰边常数，判定直接翻转
                         float padRatio = 1f;
-                        float[] input = BuildInput(inferSrc, inputSide, out padRatio);
+                        float[] input = BuildInput(inferSrc, inputSide, out padRatio, stretch: taskType == 0);
                         if (input == null)
                         {
                             LastSummary = "深度学习推理: 输入预处理失败";
@@ -439,50 +441,14 @@ namespace VisionToolDemo.Vision.Tasks
         // ============================== 预处理 ==============================
 
         /// <summary>
-        /// letterbox 预处理：原图等比缩放后灰边填充到 inputSide×inputSide 正方形，
-        /// 输出 [inputSide*inputSide*3] 的 RGB float 数组（0~1 归一化，NCHW 顺序）。
-        /// padRatio = 原图边长 / 输入边长（检测后映射回原图坐标用）。
+        /// 预处理：转成模型输入 [inputSide*inputSide*3] 的 RGB float（0~1，NCHW）。
+        /// stretch=true 整图拉伸（与训练页 DeepTrainer.MatRgb 同一套，自研分类模型必须用它）；
+        /// stretch=false letterbox 等比 + 114 灰边（YOLO 检测/分割要它，坐标映射才不歪）。
+        /// 具体实现见 DeepPreprocess —— 两处各写一份是本项目踩过的坑：
+        /// 同一张人脸验证页 yes 95.7%、算子 no 52.5%，就是拉伸与灰边两种输入造成的。
         /// </summary>
-        private static float[] BuildInput(Mat src, int inputSide, out float padRatio)
-        {
-            padRatio = 1f;
-            if (src == null || src.Empty() || inputSide <= 0)
-                return null;
-            float scale = Math.Min((float)inputSide / src.Cols, (float)inputSide / src.Rows);
-            int nw = Math.Max(1, (int)Math.Round(src.Cols * scale));
-            int nh = Math.Max(1, (int)Math.Round(src.Rows * scale));
-            padRatio = 1f / scale;   // 原图边长/输入边长：框坐标乘它回到原图
-
-            using Mat resized = new Mat();
-            Cv2.Resize(src, resized, new OpenCvSharp.Size(nw, nh), 0, 0, InterpolationFlags.Linear);
-            using Mat canvas = new Mat(inputSide, inputSide, MatType.CV_8UC3, new Scalar(114, 114, 114));
-            resized.CopyTo(canvas[new OpenCvSharp.Rect(0, 0, nw, nh)]);
-
-            // BGR → RGB float NCHW：OpenCV Mat 按行连续，直接按 BGR 顺序读出再重排
-            float[] data = new float[inputSide * inputSide * 3];
-            unsafe
-            {
-                byte* p = (byte*)canvas.Data;
-                int step = (int)canvas.Step();
-                int idx = 0;
-                for (int y = 0; y < inputSide; y++)
-                {
-                    byte* row = p + y * step;
-                    for (int x = 0; x < inputSide; x++)
-                    {
-                        int b = row[x * 3 + 0];
-                        int g = row[x * 3 + 1];
-                        int r = row[x * 3 + 2];
-                        // NCHW：R 平面 / G 平面 / B 平面
-                        data[idx] = r / 255f;
-                        data[idx + inputSide * inputSide] = g / 255f;
-                        data[idx + inputSide * inputSide * 2] = b / 255f;
-                        idx++;
-                    }
-                }
-            }
-            return data;
-        }
+        private static float[] BuildInput(Mat src, int inputSide, out float padRatio, bool stretch = false)
+            => DeepPreprocess.ToNchwRgb(src, inputSide, stretch, out padRatio);
 
         /// <summary>
         /// 按模型输入声明的元素类型构建 DenseTensor：float32 / double / uint8 / int8 自动匹配，

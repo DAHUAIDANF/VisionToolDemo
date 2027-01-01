@@ -28,6 +28,7 @@ namespace VisionToolDemo.Wpf
         private readonly List<ChainStepData> _currentChain;
         private readonly RawImageParams _rawParams;
         private string _reportPath = "";
+        private string _xlsxPath = "";
 
         /// <summary>currentChain = 视觉页当前那条链（可以直接批量跑它）</summary>
         public BatchWindow(List<ChainStepData> currentChain, RawImageParams rawParams)
@@ -69,10 +70,11 @@ namespace VisionToolDemo.Wpf
             bottom.Children.Add(_bar);
             bottom.Children.Add(_status);
             bottom.Children.Add(_summary);
+            var openSheet = Ui.Btn("打开结果表", OpenSheet);
             var openReport = Ui.Btn("打开报告所在目录", OpenReportDir);
             var close = Ui.Btn("关闭", () => Close());
             var start = Ui.Btn("开始批量处理", Start, true);
-            var bar = Ui.Bar(start, openReport, close);
+            var bar = Ui.Bar(start, openSheet, openReport, close);
             DockPanel.SetDock(bottom, Dock.Bottom);
             panel.Children.Add(bottom);
             panel.Children.Add(bottom.Children.Count > 0 ? new Border { Height = 0 } : new Border());
@@ -168,20 +170,45 @@ namespace VisionToolDemo.Wpf
                 out string report, out string reportPath);
 
             _reportPath = reportPath;
+            // xlsx 路径是确定的（固定文件名、写在输入目录），不必改 Run 的签名去多传一个 out
+            _xlsxPath = Path.Combine(inDir, BatchProcessor.XlsxFileName);
             _bar.Value = _bar.Maximum;
-            int ok = rows.Count(r => r.Ok);
-            _status.Text = string.Format("完成：共 {0} 个，成功 {1}，失败 {2}{3}",
-                rows.Count, ok, rows.Count - ok,
+            _status.Text = string.Format("完成：共 {0} 个，判定 OK {1} / NG {2}{3}",
+                rows.Count,
+                rows.Count(r => r.Verdict == "OK"),
+                rows.Count(r => r.Verdict == "NG"),
                 reportPath.Length > 0 ? "   报告：" + reportPath : "   （报告写入失败）");
             _summary.Text = report.Length > 4000 ? report.Substring(0, 4000) + "…" : report;
 
+            // 列表也走判定口径：判定是结论，运行成败只是"跑没跑成"，两件事不能混成同一个 OK
             foreach (var r in rows)
                 _list.Items.Add(string.Format(CultureInfo.InvariantCulture,
-                    "[{0}] {1}  {2}ms{3}{4}", r.Ok ? "OK" : "NG", r.File, r.Ms,
-                    r.Summary.Length > 0 ? "  " + r.Summary : "",
+                    "[{0}] {1}  {2}ms  OK {3} / NG {4}{5}{6}",
+                    r.Verdict, r.File, r.Ms, r.OkCount, r.NgCount,
+                    r.Ok ? "" : "  ⚠ 运行失败",
                     r.Error.Length > 0 ? "  ⚠ " + r.Error : ""));
 
             if (rows.Count == 0 && report.Length > 0) Ui.Warn(report);
+        }
+
+        private void OpenSheet()
+        {
+            try
+            {
+                // 优先 xlsx（两张表：明细 + 判定汇总）；没有就退回 CSV —— 至少让人能打开看到东西
+                string path = File.Exists(_xlsxPath)
+                    ? _xlsxPath
+                    : Path.Combine(_inDir.Text.Trim(), BatchProcessor.CsvFileName);
+
+                if (!File.Exists(path)) { Ui.Warn("还没有结果表：先跑一次批量处理"); return; }
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = path,
+                    UseShellExecute = true,   // 交给系统默认程序（装了 Excel 就用 Excel 打开）
+                });
+            }
+            catch (Exception ex) { Ui.Error("打不开结果表：" + ex.Message); }
         }
 
         private void OpenReportDir()
