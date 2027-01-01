@@ -13,29 +13,32 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "d直径",
+                ParamName = "直径",
                 Min = 1,
                 Max = 15,
                 DefaultValue = 5,
                 DisplayFormat = "d:{0}",
+                Tip = "取值范围 1~15，默认 5；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "sigmaColor",
+                ParamName = "颜色容差",
                 Min = 1,
                 Max = 150,
                 DefaultValue = 75,
                 DisplayFormat = "sigmaC:{0}",
+                Tip = "取值范围 1~150，默认 75；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "sigmaSpace",
+                ParamName = "空间容差",
                 Min = 1,
                 Max = 150,
                 DefaultValue = 75,
                 DisplayFormat = "sigmaS:{0}",
+                Tip = "取值范围 1~150，默认 75；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

@@ -20,6 +20,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 127,
                 DisplayFormat = "thresh:{0}",
+                Tip = "整幅图按这条线分前景/背景，亮度高于它算前景。Otsu 自动值通常落在 100~160。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -29,15 +30,17 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5000,
                 DefaultValue = 30,
                 DisplayFormat = "minArea:{0}",
+                Tip = "小于该面积的轮廓按噪声丢掉，避免灰尘、毛刺被判成缺陷。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "拟合精度epsilon",
+                ParamName = "拟合精度",
                 Min = 1,
                 Max = 50,
                 DefaultValue = 5,
                 DisplayFormat = "epsilon:{0}",
+                Tip = "取值范围 1~50，默认 5；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

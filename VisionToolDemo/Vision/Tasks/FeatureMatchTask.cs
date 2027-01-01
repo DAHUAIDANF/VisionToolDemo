@@ -67,8 +67,8 @@ namespace VisionToolDemo.Vision.Tasks
 
                 if (Found)
                 {
-                    list.Add(R.At("中心X", MatchCenter.X, Nx(MatchCenter.X), Ny(MatchCenter.Y), "px", 1));
-                    list.Add(R.At("中心Y", MatchCenter.Y, Nx(MatchCenter.X), Ny(MatchCenter.Y), "px", 1));
+                    list.Add(R.At("中心横坐标", MatchCenter.X, Nx(MatchCenter.X), Ny(MatchCenter.Y), "px", 1));
+                    list.Add(R.At("中心纵坐标", MatchCenter.Y, Nx(MatchCenter.X), Ny(MatchCenter.Y), "px", 1));
                 }
                 list.Add(R.Text("说明", LastSummary));
                 return list;

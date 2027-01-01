@@ -17,6 +17,7 @@ public class ErodeTask : IVisionTask
                 Max = 21,
                 DefaultValue = 3,
                 DisplayFormat = "核:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -26,6 +27,7 @@ public class ErodeTask : IVisionTask
                 Max = 10,
                 DefaultValue = 1,
                 DisplayFormat = "迭代:{0}",
+                Tip = "迭代越多结果越稳、越慢；现场一般 5~20 次就收敛。",
                 ForceOdd = false
             }
         };

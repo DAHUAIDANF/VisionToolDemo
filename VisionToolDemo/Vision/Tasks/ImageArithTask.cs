@@ -45,15 +45,17 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "操作数:{0}", Group = "运算", Tip = "0常量：用一个固定值参与运算。" +
                 "1图：与参考图逐像素运算（需要先在界面上设置参考图）。" },
             new TaskParamDesc { ParamName = "常量值", Min = 0, Max = 255, DefaultValue = 128,
-                DisplayFormat = "常量:{0}", Group = "运算" },
-            new TaskParamDesc { ParamName = "增益x100", Min = 1, Max = 1000, DefaultValue = 100,
+                DisplayFormat = "常量:{0}",
+                Tip = "取值范围 0~255，默认 128；先按默认值跑通，再按实测结果微调。", Group = "运算" },
+            new TaskParamDesc { ParamName = "增益（×100）", Min = 1, Max = 1000, DefaultValue = 100,
                 DisplayFormat = "增益:{0}", Group = "后处理", Tip = "结果整体乘以该系数。100 = 1.0x。" +
                 "绝对差结果通常很暗，增益 300~500 能放大缺陷便于观察。" },
             new TaskParamDesc { ParamName = "偏移", Min = -255, Max = 255, DefaultValue = 0,
                 DisplayFormat = "偏移:{0}", Group = "后处理", Tip = "结果整体加上该值。" +
                 "做减法/绝对差时配合偏移把结果抬到中灰，避免负值被截断成黑色。" },
             new TaskParamDesc { ParamName = "输出 0灰度1伪彩", Min = 0, Max = 1, DefaultValue = 0,
-                DisplayFormat = "输出:{0}", Group = "输出" },
+                DisplayFormat = "输出:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。", Group = "输出" },
         ];
 
         public string SaveState()

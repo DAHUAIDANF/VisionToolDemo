@@ -122,7 +122,7 @@ namespace VisionToolDemo.Tests
             Assert.Equal("二值阈值", ps[0].ParamName);            // 老的八项位置不动
             Assert.Equal("最大面积", ps[7].ParamName);
             Assert.Equal("缺陷数上限", ps[8].ParamName);
-            Assert.Equal("面积占比上限x1000", ps[9].ParamName);
+            Assert.Equal("面积占比上限（×1000）", ps[9].ParamName);
             Assert.Equal(0, ps[8].DefaultValue);
             Assert.Equal(0, ps[9].DefaultValue);
         }
@@ -240,7 +240,7 @@ namespace VisionToolDemo.Tests
             Assert.Equal("检测 0暗划伤1亮划伤", ps[0].ParamName);
             Assert.Equal("输出叠加图", ps[8].ParamName);
             Assert.Equal("划伤数上限", ps[9].ParamName);
-            Assert.Equal("面积占比上限x1000", ps[10].ParamName);
+            Assert.Equal("面积占比上限（×1000）", ps[10].ParamName);
             Assert.Equal(0, ps[9].DefaultValue);
             Assert.Equal(0, ps[10].DefaultValue);
         }
@@ -315,7 +315,7 @@ namespace VisionToolDemo.Tests
             Assert.Equal("检测 0亮点1暗点2两者", ps[0].ParamName);
             Assert.Equal("重置累积 0否1是", ps[7].ParamName);
             Assert.Equal("缺陷数上限", ps[8].ParamName);
-            Assert.Equal("面积占比上限x1000", ps[9].ParamName);
+            Assert.Equal("面积占比上限（×1000）", ps[9].ParamName);
         }
 
         [Fact]

@@ -37,8 +37,8 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Num("角度", Angle, "°", 1));
                 if (MatchCount > 0)
                 {
-                    list.Add(R.At("中心X", Center.X, Nx(Center.X), Ny(Center.Y), "px", 1));
-                    list.Add(R.At("中心Y", Center.Y, Nx(Center.X), Ny(Center.Y), "px", 1));
+                    list.Add(R.At("中心横坐标", Center.X, Nx(Center.X), Ny(Center.Y), "px", 1));
+                    list.Add(R.At("中心纵坐标", Center.Y, Nx(Center.X), Ny(Center.Y), "px", 1));
                 }
                 list.Add(R.Text("说明", LastSummary));
                 return list;
@@ -96,6 +96,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 180,
                 DefaultValue = 30,
                 DisplayFormat = "±{0}°",
+                Tip = "取值范围 0~180，默认 30；先按默认值跑通，再按实测结果微调。",
                 Group = "形状匹配"
             },
             new TaskParamDesc
@@ -105,6 +106,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 30,
                 DefaultValue = 5,
                 DisplayFormat = "步长:{0}°",
+                Tip = "采样间隔（像素）；越小越精细，耗时按反比增加。",
                 Group = "形状匹配"
             },
             new TaskParamDesc
@@ -127,6 +129,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 50,
                 DefaultValue = 1,
                 DisplayFormat = "top:{0}",
+                Tip = "高于这个值的结果按异常处理。",
                 Group = "形状匹配"
             },
             new TaskParamDesc
@@ -137,6 +140,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 20,
                 DisplayFormat = "nms:{0}px",
+                Tip = "检测半径的上下限，按工件实际最小/最大半径填，别贴着实际值卡。",
                 Group = "形状匹配"
             },
             // —— 新增参数必须追加在**末尾**（参数按下标存进流水线 JSON，中间插入会错位）——

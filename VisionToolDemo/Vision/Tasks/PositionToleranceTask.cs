@@ -29,7 +29,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "理想中心X%",
+                ParamName = "理想中心横坐标（%）",
                 Min = 0,
                 Max = 100,
                 DefaultValue = 50,
@@ -38,7 +38,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "理想中心Y%",
+                ParamName = "理想中心纵坐标（%）",
                 Min = 0,
                 Max = 100,
                 DefaultValue = 50,
@@ -47,7 +47,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "比例尺 mm/px",
+                ParamName = "比例尺（毫米/像素）",
                 Min = 0,
                 Max = 1000,
                 DefaultValue = 0,

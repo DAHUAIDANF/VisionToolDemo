@@ -24,7 +24,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 2000,
                 DefaultValue = 0,
-                DisplayFormat = "W:{0}"
+                DisplayFormat = "W:{0}",
+                Tip = "取值范围 0~2000，默认 0；先按默认值跑通，再按实测结果微调。"
             },
             new TaskParamDesc
             {
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 2000,
                 DefaultValue = 0,
-                DisplayFormat = "H:{0}"
+                DisplayFormat = "H:{0}",
+                Tip = "取值范围 0~2000，默认 0；先按默认值跑通，再按实测结果微调。"
             }
         };
 

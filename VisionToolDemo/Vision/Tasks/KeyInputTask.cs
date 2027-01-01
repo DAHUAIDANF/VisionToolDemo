@@ -50,7 +50,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "槽:{0}", Group = "键盘",
                 Tip = "本节点没填内容时取第几个全局槽（自动化面板里填，共 4 个文本槽 + 4 个按键槽）。\n" +
                 "在“自动化（节点）”页面里，直接在该节点的“输入内容”里填就能覆盖它。" },
-            new TaskParamDesc { ParamName = "动作后等待ms", Min = 0, Max = 10000, DefaultValue = 200,
+            new TaskParamDesc { ParamName = "动作后等待（毫秒）", Min = 0, Max = 10000, DefaultValue = 200,
                 DisplayFormat = "等待:{0}ms", Group = "键盘",
                 Tip = "发送完成后等待多久。输入较长文本或触发耗时操作时调大。" },
             // 以下是"完善键盘输入"新增的常用能力，一律追加在末尾（参数按索引保存）
@@ -60,7 +60,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "先清空字段 0否1是", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "先清空:{0}", Group = "键盘",
                 Tip = "1 = 先 Ctrl+A 再 Delete，把输入框里原有内容清掉再输入（覆盖式填写）。" },
-            new TaskParamDesc { ParamName = "每键间隔ms", Min = 0, Max = 2000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "每键间隔（毫秒）", Min = 0, Max = 2000, DefaultValue = 0,
                 DisplayFormat = "键间隔:{0}ms", Group = "键盘",
                 Tip = "每个字符/每次按键之间额外等待多久。0 = 尽快发。\n" +
                 "有些程序会丢太快的合成输入（尤其远程桌面），填 20~50 通常就稳了。" },

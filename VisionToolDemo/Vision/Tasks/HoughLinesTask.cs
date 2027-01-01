@@ -21,6 +21,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 300,
                 DefaultValue = 80,
                 DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             }
         };

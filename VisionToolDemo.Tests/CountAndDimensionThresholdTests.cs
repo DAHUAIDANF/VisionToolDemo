@@ -104,7 +104,7 @@ namespace VisionToolDemo.Tests
             var ps = new ColorDeltaETask().ParamDescriptions;
 
             Assert.Equal(7, ps.Length);
-            Assert.Equal("取样中心X%", ps[0].ParamName);      // 老的六项位置不动
+            Assert.Equal("取样中心横坐标（%）", ps[0].ParamName);      // 老的六项位置不动
             Assert.Equal("去噪核", ps[5].ParamName);
             Assert.Equal("匹配率下限%", ps[6].ParamName);
             Assert.Equal(0, ps[6].DefaultValue);
@@ -166,7 +166,7 @@ namespace VisionToolDemo.Tests
             Assert.Equal("检测带宽", ps[1].ParamName);
             Assert.Equal("尺寸下限", ps[2].ParamName);
             Assert.Equal("尺寸上限", ps[3].ParamName);
-            Assert.Equal("像素当量um", ps[4].ParamName);
+            Assert.Equal("像素当量（微米）", ps[4].ParamName);
             Assert.Equal(0, ps[2].DefaultValue);
             Assert.Equal(0, ps[4].DefaultValue);
             Assert.Equal(0, ps[3].DefaultValue);

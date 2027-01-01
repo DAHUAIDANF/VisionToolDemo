@@ -30,7 +30,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "分析圆心X%",
+                ParamName = "分析圆心横坐标（%）",
                 Min = 0, Max = 100, DefaultValue = 50,
                 DisplayFormat = "cx:{0}%",
                 Group = "定位",
@@ -38,9 +38,10 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "分析圆心Y%",
+                ParamName = "分析圆心纵坐标（%）",
                 Min = 0, Max = 100, DefaultValue = 50,
                 DisplayFormat = "cy:{0}%",
+                Tip = "取值范围 0~100，默认 50；先按默认值跑通，再按实测结果微调。",
                 Group = "定位"
             },
             new TaskParamDesc

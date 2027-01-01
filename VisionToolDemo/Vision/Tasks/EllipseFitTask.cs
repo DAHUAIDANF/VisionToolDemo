@@ -55,7 +55,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             list.Add(R.Int("椭圆个数", EllipseCount, "个"));
             if (EllipseCount <= 0) return;
-            list.Add(R.Num("最佳RMS", BestRms, "px", 3));
+            list.Add(R.Num("拟合均方根", BestRms, "px", 3));
             list.Add(R.Num("长轴", Best.Semimajor * 2, "px", 2));
             list.Add(R.Num("短轴", Best.Semiminor * 2, "px", 2));
             list.Add(R.Num("轴比", Best.AxisRatio, "", 4));
@@ -81,7 +81,8 @@ namespace VisionToolDemo.Vision.Tasks
                 "  （线较粗时亚像素会同时取到内外两条边，拟合结果即中心线，" +
                 "此时 RMS 约等于半个线宽，属正常。）" },
             new TaskParamDesc { ParamName = "阈值", Min = 1, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "取样" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "取样" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "极性:{0}", Group = "取样",
                 Tip = "轮廓模式：0 亮前景（亮椭圆/白块），1 暗前景（暗孔/黑块）。\n" +
@@ -115,7 +116,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Tip = "参与拟合的最大点数，超出时按等间隔抽稀。\n" +
                 "拟合本身很便宜（8MP 上约 0.5ms），但点数过多会增加取样与转换开销；\n" +
                 "4000 点对椭圆拟合已远超需要（几十个点就足以定形）。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算",
                 Tip = "每个像素代表多少微米。设 0 只输出像素单位；设了则同时输出 mm。" },
         ];

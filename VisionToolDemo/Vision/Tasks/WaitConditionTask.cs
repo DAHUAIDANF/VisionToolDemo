@@ -49,7 +49,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "超时秒 0=不限", Min = 0, Max = 3600, DefaultValue = 30,
                 DisplayFormat = "超时:{0}s", Group = "等待",
                 Tip = "等不到就超时。0 = 一直等（慎用）。" },
-            new TaskParamDesc { ParamName = "轮询间隔ms", Min = 100, Max = 10000, DefaultValue = 500,
+            new TaskParamDesc { ParamName = "轮询间隔（毫秒）", Min = 100, Max = 10000, DefaultValue = 500,
                 DisplayFormat = "间隔:{0}ms", Group = "等待",
                 Tip = "每隔多久检查一次。太密会吃 CPU（模板匹配每次都要抓屏+匹配），100~1000 比较合适。" },
             new TaskParamDesc { ParamName = "截图区域 0全屏1主屏", Min = 0, Max = 1, DefaultValue = 1,

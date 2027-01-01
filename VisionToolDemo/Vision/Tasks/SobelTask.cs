@@ -14,20 +14,22 @@ public class SobelTask : IVisionTask
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "dx",
+                ParamName = "横向导数阶次",
                 Min = 1,   // dx=0 且 dy=0 时 OpenCV 抛 "dx+dy>0" 断言，Min 从 1 起
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "dx:{0}",
+                Tip = "取值范围 1~2，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "dy",
+                ParamName = "纵向导数阶次",
                 Min = 1,
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "dy:{0}",
+                Tip = "取值范围 1~2，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -37,6 +39,7 @@ public class SobelTask : IVisionTask
                 Max = 7,
                 DefaultValue = 3,
                 DisplayFormat = "ksize:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             }
         };

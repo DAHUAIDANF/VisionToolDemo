@@ -18,15 +18,17 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 21,
                 DefaultValue = 5,
                 DisplayFormat = "核:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             },
             new TaskParamDesc
             {
-                ParamName = "锐化强度x10",
+                ParamName = "锐化强度（×10）",
                 Min = 5,
                 Max = 30,
                 DefaultValue = 15,
                 DisplayFormat = "强度:{0:F1}",
+                Tip = "越大效果越明显，也越容易把噪声一起放大。",
                 ForceOdd = false
             }
         };

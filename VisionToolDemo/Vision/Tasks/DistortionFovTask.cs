@@ -61,7 +61,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "方格边长mm",
+                ParamName = "方格边长（毫米）",
                 Min = 1, Max = 1000, DefaultValue = 10,
                 DisplayFormat = "sq:{0}mm",
                 Group = "标定板",

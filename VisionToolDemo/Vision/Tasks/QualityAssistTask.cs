@@ -31,7 +31,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "模式 0CLAHE 1位深 2光斑 3阈值 4建议",
+                ParamName = "质检模式（0局部增强 1位深 2光斑 3阈值 4建议）",
                 Min = 0, Max = 4, DefaultValue = 0,
                 DisplayFormat = "mode:{0}",
                 Group = "功能",
@@ -40,7 +40,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "CLAHE限幅x10",
+                ParamName = "局部增强限幅（×10）",
                 Min = 1, Max = 100, DefaultValue = 20,
                 DisplayFormat = "clip:{0}",
                 Group = "CLAHE",
@@ -48,7 +48,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "CLAHE网格",
+                ParamName = "局部增强网格",
                 Min = 2, Max = 32, DefaultValue = 8,
                 DisplayFormat = "tile:{0}",
                 Group = "CLAHE",

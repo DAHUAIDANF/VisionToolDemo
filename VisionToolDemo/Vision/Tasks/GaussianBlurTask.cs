@@ -13,11 +13,12 @@ public class GaussianBlurTask : IVisionTask
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "Kernel",
+                ParamName = "核大小",
                 Min = 1,
                 Max = 21,
                 DefaultValue = 5,
                 DisplayFormat = "核大小：{0}x{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             }
         };

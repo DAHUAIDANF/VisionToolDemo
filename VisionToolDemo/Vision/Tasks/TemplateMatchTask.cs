@@ -37,8 +37,8 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Int("命中(去重)", DistinctCount, "个"));
                 list.Add(R.Int("原始命中", MatchCount, "个"));
                 if (BestScale > 0) list.Add(R.Int("模板倍率", BestScale, "%"));
-                list.Add(R.At("中心X", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
-                list.Add(R.At("中心Y", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                list.Add(R.At("中心横坐标", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                list.Add(R.At("中心纵坐标", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
                 if (BestBox.Width > 0) list.Add(R.Text("框尺寸", BestBox.Width + "x" + BestBox.Height));
                 list.Add(R.Int("搜索档数", ScalesTried, "档"));
                 return list;
@@ -119,6 +119,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 80,
                 DisplayFormat = "matchThresh:{0}%",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc

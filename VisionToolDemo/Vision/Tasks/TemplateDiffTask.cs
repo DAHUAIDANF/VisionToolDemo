@@ -37,7 +37,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 255,
                 DefaultValue = 40,
-                DisplayFormat = "阈值:{0}"
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             },
             new TaskParamDesc
             {
@@ -46,6 +47,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 21,
                 DefaultValue = 3,
                 DisplayFormat = "腐蚀:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -54,7 +56,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 20000,
                 DefaultValue = 50,
-                DisplayFormat = "MinArea:{0}"
+                DisplayFormat = "MinArea:{0}",
+                Tip = "低于这个值的结果按无效或噪声处理。"
             }
         };
 

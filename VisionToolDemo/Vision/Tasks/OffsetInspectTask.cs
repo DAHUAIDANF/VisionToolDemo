@@ -56,9 +56,11 @@ namespace VisionToolDemo.Vision.Tasks
                 "同时量测偏移（需要先在界面上设置参考图）。" +
                 "1基准位置：不依赖参考图，只量目标质心相对标定位置的偏移。" },
             new TaskParamDesc { ParamName = "阈值", Min = 0, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "二值化" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "二值化" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 1, DefaultValue = 0,
-                DisplayFormat = "极性:{0}", Group = "二值化" },
+                DisplayFormat = "极性:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。", Group = "二值化" },
             new TaskParamDesc { ParamName = "差分门限", Min = 1, Max = 255, DefaultValue = 25,
                 DisplayFormat = "门限:{0}", Group = "检测", Tip = "当前图与参考图灰度差超过多少算异物。" +
                 "太低会因噪声/照明波动误报，太高会漏掉浅色异物。20~35 常用。" },
@@ -66,17 +68,20 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "配准:{0}", Group = "检测", Tip = "差分前先做相位相关配准补偿整体偏移。" +
                 "**建议开启**：否则工件放偏几个像素就会让整条轮廓都被当成异物。" },
             new TaskParamDesc { ParamName = "最小异物面积", Min = 1, Max = 100000, DefaultValue = 25,
-                DisplayFormat = "面积>={0}", Group = "筛选" },
+                DisplayFormat = "面积>={0}",
+                Tip = "低于这个值的结果按无效或噪声处理。", Group = "筛选" },
             new TaskParamDesc { ParamName = "最小异物长度", Min = 1, Max = 5000, DefaultValue = 5,
                 DisplayFormat = "长度>={0}", Group = "筛选", Tip = "外接框对角线小于此值的检出丢弃，" +
                 "用于过滤孤立噪声点。" },
-            new TaskParamDesc { ParamName = "偏位公差px", Min = 0, Max = 100000, DefaultValue = 5,
-                DisplayFormat = "偏位<={0}px", Group = "判定" },
+            new TaskParamDesc { ParamName = "偏位公差（像素）", Min = 0, Max = 100000, DefaultValue = 5,
+                DisplayFormat = "偏位<={0}px",
+                Tip = "判定线：实测值越过它判 NG；填 0 表示这一项不做判定。", Group = "判定" },
             new TaskParamDesc { ParamName = "异物面积公差%", Min = 0, Max = 100, DefaultValue = 100,
                 DisplayFormat = "异物<={0}%", Group = "判定", Tip = "异物总面积占图面的百分比上限。" +
                 "100 表示只报告不判定。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
-                DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
         ];
 
         private static void DrawCrossAt(Mat dst, double x, double y, Scalar color, int arm)

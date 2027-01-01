@@ -23,7 +23,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 500,
                 DefaultValue = 100,
-                DisplayFormat = "Max:{0}"
+                DisplayFormat = "Max:{0}",
+                Tip = "高于这个值的结果按异常处理。"
             },
             new TaskParamDesc
             {
@@ -31,7 +32,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 100,
                 DefaultValue = 10,
-                DisplayFormat = "质量:{0}%"
+                DisplayFormat = "质量:{0}%",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             },
             new TaskParamDesc
             {
@@ -39,7 +41,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 100,
                 DefaultValue = 10,
-                DisplayFormat = "间距:{0}"
+                DisplayFormat = "间距:{0}",
+                Tip = "低于这个值的结果按无效或噪声处理。"
             }
         };
 

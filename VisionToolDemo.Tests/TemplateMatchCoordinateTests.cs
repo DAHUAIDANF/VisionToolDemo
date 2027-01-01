@@ -56,9 +56,9 @@ namespace VisionToolDemo.Tests
             double expectY = target.Y + target.Height / 2.0;
 
             Assert.True(Math.Abs(task.BestCenter.X - expectX) <= 1.5,
-                $"中心X = {task.BestCenter.X:F2}，期望 {expectX:F2}（{task.LastSummary}）");
+                $"中心横坐标 = {task.BestCenter.X:F2}，期望 {expectX:F2}（{task.LastSummary}）");
             Assert.True(Math.Abs(task.BestCenter.Y - expectY) <= 1.5,
-                $"中心Y = {task.BestCenter.Y:F2}，期望 {expectY:F2}（{task.LastSummary}）");
+                $"中心纵坐标 = {task.BestCenter.Y:F2}，期望 {expectY:F2}（{task.LastSummary}）");
 
             // 框必须在图内：越界的框在界面上会画到图像外面去
             Assert.True(task.BestBox.X >= 0 && task.BestBox.Y >= 0, "框左上角越界");
@@ -75,8 +75,8 @@ namespace VisionToolDemo.Tests
             using Mat output = task.Execute(img, Defaults(task));
 
             var items = task.LastResultItems;
-            var cx = items.First(i => i.Name == "中心X");
-            var cy = items.First(i => i.Name == "中心Y");
+            var cx = items.First(i => i.Name == "中心横坐标");
+            var cy = items.First(i => i.Name == "中心纵坐标");
 
             Assert.Equal(task.BestCenter.X.ToString("F1"), cx.Value);
             Assert.Equal(task.BestCenter.Y.ToString("F1"), cy.Value);

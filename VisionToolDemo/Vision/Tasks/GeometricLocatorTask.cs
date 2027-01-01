@@ -46,6 +46,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 60,
                 DisplayFormat = "阈值:{0}%",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -56,6 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 180,
                 DefaultValue = 45,
                 DisplayFormat = "±{0}°",
+                Tip = "取值范围 0~180，默认 45；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -66,6 +68,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 10,
                 DefaultValue = 3,
                 DisplayFormat = "步长:{0}°",
+                Tip = "采样间隔（像素）；越小越精细，耗时按反比增加。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -76,6 +79,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 400,
                 DefaultValue = 100,
                 DisplayFormat = "缩放:{0}%",
+                Tip = "取值范围 10~400，默认 100；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

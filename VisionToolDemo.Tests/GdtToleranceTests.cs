@@ -65,12 +65,12 @@ namespace VisionToolDemo.Tests
         public void 长度类公差参数追加在末尾且默认不判(string kind)
         {
             var ps = Params(kind);
-            Assert.Equal("公差上限px", ps[ps.Length - 2].ParamName);
-            Assert.Equal("公差上限um", ps[ps.Length - 1].ParamName);
+            Assert.Equal("公差上限（像素）", ps[ps.Length - 2].ParamName);
+            Assert.Equal("公差上限（微米）", ps[ps.Length - 1].ParamName);
             Assert.Equal(0, ps[ps.Length - 2].DefaultValue);
             Assert.Equal(0, ps[ps.Length - 1].DefaultValue);
             // 老参数位置不动：第一项仍是取样相关
-            Assert.NotEqual("公差上限px", ps[0].ParamName);
+            Assert.NotEqual("公差上限（像素）", ps[0].ParamName);
         }
 
         [Theory]
@@ -79,7 +79,7 @@ namespace VisionToolDemo.Tests
         public void 角度类公差参数单位是001度(string kind)
         {
             var ps = Params(kind);
-            Assert.Equal("角度公差x100", ps[ps.Length - 1].ParamName);
+            Assert.Equal("角度公差（0.01度）", ps[ps.Length - 1].ParamName);
             Assert.Equal(0, ps[ps.Length - 1].DefaultValue);
         }
 
@@ -328,7 +328,7 @@ namespace VisionToolDemo.Tests
             var task = new EllipseFitTask();
             var items = task.LastResultItems;                          // 未执行：EllipseCount=0
             Assert.Contains(items, i => i.Name == "椭圆个数" && i.Value == "0");
-            Assert.DoesNotContain(items, i => i.Name == "最佳RMS");     // 没椭圆就别报 RMS
+            Assert.DoesNotContain(items, i => i.Name == "拟合均方根");     // 没椭圆就别报 RMS
         }
     }
 }

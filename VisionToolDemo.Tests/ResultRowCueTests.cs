@@ -25,7 +25,7 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 带坐标的结果项_行上能拿到位置()
         {
-            var withPos = R.At("中心X", 28.0, 0.4375, 0.289, "px", 1);
+            var withPos = R.At("中心横坐标", 28.0, 0.4375, 0.289, "px", 1);
             var rep = ResultReport.Build(new[] { Step(withPos) });
 
             var row = rep.Rows.Single();

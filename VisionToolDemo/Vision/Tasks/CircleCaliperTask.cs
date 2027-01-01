@@ -26,8 +26,8 @@ namespace VisionToolDemo.Vision.Tasks
                 if (FitOk)
                 {
                     var st = HasCircle ? ResultState.Ok : ResultState.Ng;
-                    list.Add(R.At("圆心X", FitCenter.X, FitCenter.X, FitCenter.Y, "px", 2, st));
-                    list.Add(R.At("圆心Y", FitCenter.Y, FitCenter.X, FitCenter.Y, "px", 2, st));
+                    list.Add(R.At("圆心横坐标", FitCenter.X, FitCenter.X, FitCenter.Y, "px", 2, st));
+                    list.Add(R.At("圆心纵坐标", FitCenter.Y, FitCenter.X, FitCenter.Y, "px", 2, st));
                     list.Add(R.Num("半径", FitRadius, "px", 2, st));
                     list.Add(R.Int("边缘点", FitPointCount, "个"));
                 }
@@ -105,6 +105,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 30,
                 DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -114,6 +115,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 600,
                 DefaultValue = 100,
                 DisplayFormat = "带宽:{0}",
+                Tip = "取值范围 1~600，默认 100；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

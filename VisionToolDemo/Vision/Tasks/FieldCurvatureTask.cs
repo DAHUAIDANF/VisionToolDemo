@@ -51,7 +51,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "度量 0梯度能量1SFR",
+                ParamName = "清晰度度量（0梯度能量 1空间频率响应）",
                 Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "metric:{0}",
                 Group = "度量",

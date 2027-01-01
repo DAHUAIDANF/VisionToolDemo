@@ -13,11 +13,12 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "Gamma x10",
+                ParamName = "伽马（×10）",
                 Min = 1,
                 Max = 40,
                 DefaultValue = 10,
                 DisplayFormat = "gamma:{0:F1}",
+                Tip = "取值范围 1~40，默认 10；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

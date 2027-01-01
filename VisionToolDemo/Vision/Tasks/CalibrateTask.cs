@@ -32,7 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "方式:{0}", Group = "标定",
                 Tip = "1（默认）= 由「已知像素长度 + 实际长度」算出比例尺；\n" +
                       "0 = 直接填 mm/像素。" },
-            new TaskParamDesc { ParamName = "实际长度 ×0.001mm", Min = 0, Max = 1000000, DefaultValue = 10000,
+            new TaskParamDesc { ParamName = "实际长度（千分之一毫米）", Min = 0, Max = 1000000, DefaultValue = 10000,
                 DisplayFormat = "实际长度:{0}", Group = "标定",
                 Tip = "方式=1 时的已知真实长度，单位 0.001mm。\n" +
                       "例：标准块 10mm → 填 10000（=10mm）。" },

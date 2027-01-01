@@ -19,7 +19,7 @@ namespace VisionToolDemo.Tests
         {
             var steps = new List<ChainStepResult>
             {
-                new ChainStepResult { OpName = "定位", Ms = 12, Ok = true, Results = { Ok("中心X", "100"), Info("耗时", "12") } },
+                new ChainStepResult { OpName = "定位", Ms = 12, Ok = true, Results = { Ok("中心横坐标", "100"), Info("耗时", "12") } },
                 new ChainStepResult { OpName = "测量", Ms = 8, Ok = true, Results = { Ok("半径", "50") } },
             };
 

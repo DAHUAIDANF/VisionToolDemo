@@ -20,6 +20,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 127,
                 DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -29,6 +30,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5000,
                 DefaultValue = 50,
                 DisplayFormat = "最小面积:{0}",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。",
                 ForceOdd = false
             }
         };

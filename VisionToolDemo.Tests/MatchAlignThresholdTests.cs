@@ -169,8 +169,8 @@ namespace VisionToolDemo.Tests
             var task = new SubPixelCircleTask();
             task.Execute(img, new[] { 127, 5, 0 });
 
-            var cx = task.LastResultItems.First(i => i.Name == "圆心X");
-            var cy = task.LastResultItems.First(i => i.Name == "圆心Y");
+            var cx = task.LastResultItems.First(i => i.Name == "圆心横坐标");
+            var cy = task.LastResultItems.First(i => i.Name == "圆心纵坐标");
 
             Assert.InRange(cx.X, 0.0, 1.0);                     // 归一化坐标，界面直接乘宽度
             Assert.InRange(cy.Y, 0.0, 1.0);

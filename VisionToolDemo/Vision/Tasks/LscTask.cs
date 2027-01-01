@@ -48,6 +48,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 301,
                 DefaultValue = 51,
                 DisplayFormat = "核:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -59,6 +60,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 0,
                 DisplayFormat = "目标:{0}",
+                Tip = "取值范围 0~255，默认 0；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -69,6 +71,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 100,
                 DisplayFormat = "强度:{0}%",
+                Tip = "越大效果越明显，也越容易把噪声一起放大。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -79,6 +82,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 16,
                 DefaultValue = 8,
                 DisplayFormat = "增益≤{0}x",
+                Tip = "取值范围 1~16，默认 8；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

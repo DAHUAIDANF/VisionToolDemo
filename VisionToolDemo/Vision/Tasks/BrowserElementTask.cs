@@ -38,7 +38,7 @@ namespace VisionToolDemo.Vision.Tasks
 
         public TaskParamDesc[] ParamDescriptions =>
         [
-            new TaskParamDesc { ParamName = "定位 0UIA控件1OCR内置2OCR-Tesseract", Min = 0, Max = 2, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "定位方式（0界面控件 1内置识别 2外部识别）", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "定位:{0}", Group = "浏览器",
                 Tip = "0 UIA控件 = 读浏览器辅助功能树，按控件名称/ID 找真实按钮、输入框（Edge 最佳，Chrome 需开辅助功能）；\n" +
                       "1 OCR内置 = 截图二值化找文字位置（不依赖浏览器设置，只认数字/大写/常用符号）；\n" +

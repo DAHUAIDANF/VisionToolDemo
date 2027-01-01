@@ -24,7 +24,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 1,
                 DefaultValue = 0,
-                DisplayFormat = "前景:{0}"
+                DisplayFormat = "前景:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。"
             },
             new TaskParamDesc
             {
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 100000,
                 DefaultValue = 100,
-                DisplayFormat = "MinArea:{0}"
+                DisplayFormat = "MinArea:{0}",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。"
             },
             new TaskParamDesc
             {
@@ -40,7 +42,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 10,
                 Max = 99,
                 DefaultValue = 30,
-                DisplayFormat = "圆度≥{0}%"
+                DisplayFormat = "圆度≥{0}%",
+                Tip = "取值范围 10~99，默认 30；先按默认值跑通，再按实测结果微调。"
             }
         };
 

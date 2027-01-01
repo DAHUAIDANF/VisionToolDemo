@@ -156,7 +156,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 // NMS 的 IoU 阈值（%，仅目标检测用）：重叠超过此比例的重复框被抑制
-                ParamName = "NMS IoU",
+                ParamName = "重叠抑制门限",
                 Min = 10,
                 Max = 95,
                 DefaultValue = 45,
@@ -168,7 +168,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 // 分类模式在图上显示的前 N 类（默认 5，可调 1~10）
-                ParamName = "显示前N类",
+                ParamName = "显示类别数",
                 Min = 1,
                 Max = 10,
                 DefaultValue = 5,

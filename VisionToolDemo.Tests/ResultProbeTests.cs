@@ -43,8 +43,8 @@ namespace VisionToolDemo.Tests
             Assert.Contains("拟合半径", names);      // FitR
             Assert.Contains("分数", names);          // Score
             Assert.Contains("个数", names);          // Count
-            Assert.Contains("中心X", names);          // Point2f Center
-            Assert.Contains("中心Y", names);
+            Assert.Contains("中心横坐标", names);          // Point2f Center
+            Assert.Contains("中心纵坐标", names);
 
             Assert.DoesNotContain("ShowDebug", names);   // 布尔调试开关
             Assert.DoesNotContain("TemplateMat", names); // 矩阵
@@ -72,15 +72,15 @@ namespace VisionToolDemo.Tests
 
             Assert.Equal("123.456", items.First(i => i.Name == "拟合半径").Value);
             Assert.Equal("7", items.First(i => i.Name == "个数").Value);
-            Assert.Equal("px", items.First(i => i.Name == "中心X").Unit);
-            Assert.Equal("12.5", items.First(i => i.Name == "中心X").Value);
+            Assert.Equal("px", items.First(i => i.Name == "中心横坐标").Unit);
+            Assert.Equal("12.5", items.First(i => i.Name == "中心横坐标").Value);
         }
 
         [Fact]
         public void 字段名能整词翻译才翻_有一个词不认识就原样()
         {
             Assert.Equal("拟合半径", ResultProbe.Label("FitR"));
-            Assert.Equal("拟合中心X", ResultProbe.Label("FitCx"));
+            Assert.Equal("拟合中心横坐标", ResultProbe.Label("FitCx"));
             Assert.Equal("斑点个数", ResultProbe.Label("BlobCount"));
             Assert.Equal("相似度分数", ResultProbe.Label("NCCScore"));
 
@@ -93,9 +93,9 @@ namespace VisionToolDemo.Tests
         public void 带序号的字段名_词翻序号留()
         {
             // 几何算子的典型命名：Line1P1X = 第1条线第1个点的 X
-            Assert.Equal("线1点1X", ResultProbe.Label("Line1P1X"));
-            Assert.Equal("线2点2Y", ResultProbe.Label("Line2P2Y"));
-            Assert.Equal("测量点X", ResultProbe.Label("MeasurePointX"));
+            Assert.Equal("线1点1横坐标", ResultProbe.Label("Line1P1X"));
+            Assert.Equal("线2点2纵坐标", ResultProbe.Label("Line2P2Y"));
+            Assert.Equal("测量点横坐标", ResultProbe.Label("MeasurePointX"));
 
             // 词不认识时仍然整条原样（序号规则不绕过这条底线）
             Assert.Equal("Zork1Value", ResultProbe.Label("Zork1Value"));
@@ -105,19 +105,19 @@ namespace VisionToolDemo.Tests
         public void 成对的XY认成位置_图外的不认()
         {
             var inside = ResultProbe.Probe(new CoordsTask { FitCx = 32, FitCy = 16 }, 64, 64);
-            var cx = inside.First(i => i.Name == "拟合中心X");
+            var cx = inside.First(i => i.Name == "拟合中心横坐标");
             Assert.Equal(0.5, cx.X, 6);
             Assert.Equal(0.25, cx.Y, 6);
             // 成对的两行指向同一个位置：点哪一行都在同一个点上
-            Assert.Equal(0.5, inside.First(i => i.Name == "拟合中心Y").X, 6);
+            Assert.Equal(0.5, inside.First(i => i.Name == "拟合中心纵坐标").X, 6);
 
             // 跑出图像范围的"坐标"不是坐标（半径/角度被误认的情形也靠这条挡住）
             var outside = ResultProbe.Probe(new CoordsTask { FitCx = 500, FitCy = 16 }, 64, 64);
-            Assert.True(double.IsNaN(outside.First(i => i.Name == "拟合中心X").X));
+            Assert.True(double.IsNaN(outside.First(i => i.Name == "拟合中心横坐标").X));
 
             // 不知道输入尺寸就不给位置：绝不猜
             var unknown = ResultProbe.Probe(new CoordsTask { FitCx = 32, FitCy = 16 });
-            Assert.True(double.IsNaN(unknown.First(i => i.Name == "拟合中心X").X));
+            Assert.True(double.IsNaN(unknown.First(i => i.Name == "拟合中心横坐标").X));
         }
 
         private sealed class CoordsTask : IVisionTask

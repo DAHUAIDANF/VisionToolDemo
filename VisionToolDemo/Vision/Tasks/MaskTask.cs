@@ -71,6 +71,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 3,
                 DefaultValue = 1,
                 DisplayFormat = "模式:{0}",
+                Tip = "取值范围 1~3，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -80,6 +81,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 50,
                 DefaultValue = 0,
                 DisplayFormat = "羽化:{0}px",
+                Tip = "取值范围 0~50，默认 0；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -90,6 +92,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 30,
                 DisplayFormat = "线宽:{0}px",
+                Tip = "取值范围 2~200，默认 30；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

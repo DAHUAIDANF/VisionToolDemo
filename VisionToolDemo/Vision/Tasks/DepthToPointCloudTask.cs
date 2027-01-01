@@ -18,7 +18,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "深度比例x100",
+                ParamName = "深度比例（×100）",
                 Min = 1,
                 Max = 10000,
                 DefaultValue = 100,
@@ -27,7 +27,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "fx",
+                ParamName = "横向焦距",
                 Min = 100,
                 Max = 20000,
                 DefaultValue = 1000,
@@ -36,7 +36,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "fy",
+                ParamName = "纵向焦距",
                 Min = 100,
                 Max = 20000,
                 DefaultValue = 1000,
@@ -45,7 +45,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "cx",
+                ParamName = "主点横坐标",
                 Min = -1,
                 Max = 20000,
                 DefaultValue = -1,
@@ -54,7 +54,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "cy",
+                ParamName = "主点纵坐标",
                 Min = -1,
                 Max = 20000,
                 DefaultValue = -1,

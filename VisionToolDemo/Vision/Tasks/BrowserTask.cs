@@ -29,7 +29,7 @@ namespace VisionToolDemo.Vision.Tasks
 
         public TaskParamDesc[] ParamDescriptions =>
         [
-            new TaskParamDesc { ParamName = "浏览器 0自动1Chrome2Edge3Firefox", Min = 0, Max = 3, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "浏览器（0自动 1谷歌 2微软 3火狐）", Min = 0, Max = 3, DefaultValue = 0,
                 DisplayFormat = "浏览器:{0}", Group = "浏览器",
                 Tip = "0 自动 = 用下面「进程关键字」匹配，留空则按 chrome/msedge/firefox 顺序找第一个；\n" +
                       "1 Chrome / 2 Edge / 3 Firefox = 按该浏览器进程名识别。" },

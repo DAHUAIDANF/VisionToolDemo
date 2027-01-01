@@ -31,8 +31,8 @@ namespace VisionToolDemo.Vision.Tasks
                     return list;
                 }
 
-                list.Add(R.Num("ΔX", ShiftX, "px", 2));
-                list.Add(R.Num("ΔY", ShiftY, "px", 2));
+                list.Add(R.Num("横向位移", ShiftX, "px", 2));
+                list.Add(R.Num("纵向位移", ShiftY, "px", 2));
                 var st = MaxShiftPx > 0 ? (ShiftOk ? ResultState.Ok : ResultState.Ng) : ResultState.Info;
                 list.Add(R.Num("位移", ShiftMagnitude, "px", 2, st));
                 if (MaxShiftPx > 0) list.Add(R.Int("位移上限", MaxShiftPx, "px"));

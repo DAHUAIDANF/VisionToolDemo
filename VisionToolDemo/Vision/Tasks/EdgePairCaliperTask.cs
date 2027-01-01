@@ -79,6 +79,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 20,
                 DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "卡尺"
             },
             new TaskParamDesc
@@ -89,6 +90,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 300,
                 DefaultValue = 30,
                 DisplayFormat = "平滑:{0}px",
+                Tip = "取值范围 0~300，默认 30；先按默认值跑通，再按实测结果微调。",
                 Group = "卡尺"
             },
             new TaskParamDesc

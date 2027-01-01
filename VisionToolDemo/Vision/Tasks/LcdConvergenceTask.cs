@@ -57,7 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 // 参数框架只支持 int，故像素尺寸以"微米"为单位取整（0.1um 级精度对本项无意义）
-                ParamName = "像素尺寸um",
+                ParamName = "像素尺寸（微米）",
                 Min = 1, Max = 1000, DefaultValue = 100,
                 DisplayFormat = "px:{0}um",
                 Group = "换算",
@@ -65,7 +65,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "观测距离mm",
+                ParamName = "观测距离（毫米）",
                 Min = 1, Max = 100000, DefaultValue = 500,
                 DisplayFormat = "d:{0}mm",
                 Group = "换算",

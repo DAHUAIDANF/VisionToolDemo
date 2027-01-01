@@ -22,7 +22,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 3,
                 Max = 30,
                 DefaultValue = 10,
-                DisplayFormat = "强度:{0}"
+                DisplayFormat = "强度:{0}",
+                Tip = "越大效果越明显，也越容易把噪声一起放大。"
             },
             new TaskParamDesc
             {
@@ -31,6 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 15,
                 DefaultValue = 7,
                 DisplayFormat = "模板:{0}",
+                Tip = "取值范围 3~15，默认 7；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -40,6 +42,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 35,
                 DefaultValue = 21,
                 DisplayFormat = "搜索:{0}",
+                Tip = "取值范围 7~35，默认 21；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = true
             }
         };

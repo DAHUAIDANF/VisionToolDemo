@@ -46,7 +46,7 @@ namespace VisionToolDemo.Vision.Tasks
                 };
                 list.Add(R.Text("判定", text, st));
                 list.Add(R.Num("条纹能量", PeakRatio * 100, "%", 2));
-                list.Add(R.Num("Mura低频", LowFreqRatio * 100, "%", 2));
+                list.Add(R.Num("低频起伏", LowFreqRatio * 100, "%", 2));
                 list.Add(R.Num("粗糙度", Roughness, "", 2));
                 if (double.IsFinite(PeakPeriod))
                 {
@@ -91,13 +91,14 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "条纹峰门限%", Min = 1, Max = 100, DefaultValue = 8,
                 DisplayFormat = "峰门限:{0}%", Group = "判定", Tip = "径向谱尖峰能量占总能量的百分比门限。" +
                 "超过即判有周期条纹。干净图通常 <3%，明显条纹 >15%。" },
-            new TaskParamDesc { ParamName = "Mura门限%", Min = 1, Max = 100, DefaultValue = 60,
+            new TaskParamDesc { ParamName = "亮斑门限（%）", Min = 1, Max = 100, DefaultValue = 60,
                 DisplayFormat = "Mura门限:{0}%", Group = "判定", Tip = "低频能量占总能量的百分比门限。" +
                 "超过即判有 Mura。均匀图通常 <40%。" },
             new TaskParamDesc { ParamName = "低频截止%", Min = 1, Max = 100, DefaultValue = 12,
                 DisplayFormat = "低频<{0}%", Group = "判定", Tip = "低于 Nyquist 的这个比例算低频。" },
             new TaskParamDesc { ParamName = "显示 0频谱1结果", Min = 0, Max = 1, DefaultValue = 0,
-                DisplayFormat = "显示:{0}", Group = "输出" },
+                DisplayFormat = "显示:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。", Group = "输出" },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)
@@ -278,7 +279,7 @@ namespace VisionToolDemo.Vision.Tasks
                 _ => "NG-条纹+Mura",
             };
             LastSummary = string.Format(
-                "Mura条纹检测: {0}  (条纹能量 {1:F2}%, Mura低频 {2:F2}%, 粗糙度 {3:F2}, 周期 {4}, 点数 {5})",
+                "Mura条纹检测: {0}  (条纹能量 {1:F2}%, 低频起伏 {2:F2}%, 粗糙度 {3:F2}, 周期 {4}, 点数 {5})",
                 verdictText, PeakRatio * 100, LowFreqRatio * 100, Roughness,
                 double.IsFinite(PeakPeriod) ? string.Format("{0:F1}px/{1:F1}deg", PeakPeriod, PeakAngle) : "无",
                 size);

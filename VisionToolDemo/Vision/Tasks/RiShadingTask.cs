@@ -66,7 +66,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "FOV度",
+                ParamName = "视场角（度）",
                 Min = 5, Max = 180, DefaultValue = 60,
                 DisplayFormat = "fov:{0}°",
                 Group = "分析",

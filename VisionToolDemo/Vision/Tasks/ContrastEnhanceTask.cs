@@ -13,11 +13,12 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "ClipLimit x10",
+                ParamName = "对比度限幅（×10）",
                 Min = 1,
                 Max = 100,
                 DefaultValue = 20,
                 DisplayFormat = "clip:{0:F1}",
+                Tip = "取值范围 1~100，默认 20；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -27,6 +28,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 16,
                 DefaultValue = 8,
                 DisplayFormat = "tiles:{0}",
+                Tip = "取值范围 2~16，默认 8；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

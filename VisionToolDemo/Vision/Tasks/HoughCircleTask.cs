@@ -16,11 +16,12 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "dp",
+                ParamName = "累加器分辨率",
                 Min = 1,
                 Max = 5,
                 DefaultValue = 1,
                 DisplayFormat = "dp:{0}",
+                Tip = "取值范围 1~5，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -30,15 +31,17 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 20,
                 DisplayFormat = "minDist:{0}",
+                Tip = "低于这个值的结果按无效或噪声处理。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "Canny高阈值",
+                ParamName = "边缘高阈值",
                 Min = 1,
                 Max = 255,
                 DefaultValue = 100,
                 DisplayFormat = "cannyThresh:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -48,6 +51,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 30,
                 DisplayFormat = "accumThresh:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -57,6 +61,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 5,
                 DisplayFormat = "minR:{0}",
+                Tip = "检测半径的上下限，按工件实际最小/最大半径填，别贴着实际值卡。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -66,6 +71,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 300,
                 DefaultValue = 100,
                 DisplayFormat = "maxR:{0}",
+                Tip = "检测半径的上下限，按工件实际最小/最大半径填，别贴着实际值卡。",
                 ForceOdd = false
             }
         };

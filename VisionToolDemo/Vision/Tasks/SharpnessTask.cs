@@ -23,7 +23,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 255,
                 DefaultValue = 15,
-                DisplayFormat = "Tenengrad阈值:{0}"
+                DisplayFormat = "Tenengrad阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             }
         };
 

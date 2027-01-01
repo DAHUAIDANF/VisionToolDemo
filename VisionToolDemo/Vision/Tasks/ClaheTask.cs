@@ -23,7 +23,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 40,
                 DefaultValue = 4,
-                DisplayFormat = "clip:{0}"
+                DisplayFormat = "clip:{0}",
+                Tip = "取值范围 1~40，默认 4；先按默认值跑通，再按实测结果微调。"
             },
             new TaskParamDesc
             {
@@ -31,7 +32,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 2,
                 Max = 32,
                 DefaultValue = 8,
-                DisplayFormat = "网格:{0}"
+                DisplayFormat = "网格:{0}",
+                Tip = "取值范围 2~32，默认 8；先按默认值跑通，再按实测结果微调。"
             }
         };
 

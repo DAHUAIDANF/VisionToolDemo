@@ -18,6 +18,7 @@ public class MedianBlurTask : IVisionTask
                 Max = 31,
                 DefaultValue = 5,
                 DisplayFormat = "核:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             }
         };

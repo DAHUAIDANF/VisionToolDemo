@@ -32,9 +32,11 @@ namespace VisionToolDemo.Vision.Tasks
         public override TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc { ParamName = "阈值", Min = 0, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "取样" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "取样" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 1, DefaultValue = 1,
-                DisplayFormat = "极性:{0}", Group = "取样" },
+                DisplayFormat = "极性:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。", Group = "取样" },
             new TaskParamDesc { ParamName = "特征点 0质心1圆心2外接圆心", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "特征:{0}", Group = "取样", Tip = "用目标的哪个点代表它。圆孔用 1 圆心。" },
             new TaskParamDesc { ParamName = "分割位置%", Min = 1, Max = 99, DefaultValue = 50,
@@ -42,8 +44,9 @@ namespace VisionToolDemo.Vision.Tasks
                 "顶点取左半区目标，两条边各取右半区的上/下目标 —— 即目标应是" +
                 "左1右2 的 V 形/折线布局。" },
             new TaskParamDesc { ParamName = "最小面积%", Min = 0, Max = 100, DefaultValue = 0,
-                DisplayFormat = "面积:{0}%", Group = "取样" },
-            new TaskParamDesc { ParamName = "角度公差x100", Min = 0, Max = 4500, DefaultValue = 0,
+                DisplayFormat = "面积:{0}%",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。", Group = "取样" },
+            new TaskParamDesc { ParamName = "角度公差（0.01度）", Min = 0, Max = 4500, DefaultValue = 0,
                 DisplayFormat = "公差:{0}x100deg", Group = "判定", Tip = "以 0.01° 为单位填：200 = ±2.00°。" +
                 "判的是「与90偏差」的绝对值 —— 直角工件用它；0=不判。" },
         ];
@@ -60,8 +63,8 @@ namespace VisionToolDemo.Vision.Tasks
             // 角度公差挂在"与90偏差"这一行上（面板 公差/余量 两列直接读，不用再单开一行公差）
             var dev = R.Num("与90偏差", DeviationFrom90, "deg", 3, AngleTolState);
             list.Add(AttachLimit(dev, DeviationFrom90, AngleTolDeg, "deg", 3));
-            list.Add(R.Num("臂A", ArmA, "px", 1));
-            list.Add(R.Num("臂B", ArmB, "px", 1));
+            list.Add(R.Num("臂一", ArmA, "px", 1));
+            list.Add(R.Num("臂二", ArmB, "px", 1));
             if (!double.IsNaN(AngleDeg))
                 list.Add(R.Text("顶点", string.Format("{0:F1},{1:F2}", Vertex.X, Vertex.Y)));
         }

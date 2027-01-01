@@ -16,7 +16,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "Canny阈值",
+                ParamName = "边缘阈值",
                 Min = 0,
                 Max = 255,
                 DefaultValue = 127,

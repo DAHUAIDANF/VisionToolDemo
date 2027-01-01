@@ -25,8 +25,8 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Num("匹配分数", BestScore, "%", 1, st));
                 if (Found)
                 {
-                    list.Add(R.At("中心X", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
-                    list.Add(R.At("中心Y", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                    list.Add(R.At("中心横坐标", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
+                    list.Add(R.At("中心纵坐标", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
                 }
                 if (BestScalePct > 0) list.Add(R.Int("最佳倍率", BestScalePct, "%"));
                 list.Add(R.Text("说明", LastSummary));

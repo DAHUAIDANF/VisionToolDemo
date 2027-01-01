@@ -34,10 +34,10 @@ namespace VisionToolDemo.Vision.Tasks
                 Tip = "0 固定坐标：X/Y/宽/高 是像素；\n" +
                       "1 按比例‰：四个值都是千分比（简单说就是「百分之几的 10 倍」），\n" +
                       "  例如 X=500 表示从宽度的一半开始。换分辨率/换相机时不用改参数。" },
-            new TaskParamDesc { ParamName = "X 左侧", Min = 0, Max = 20000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "左边界横坐标", Min = 0, Max = 20000, DefaultValue = 0,
                 DisplayFormat = "X:{0}", Group = "裁剪",
                 Tip = "裁剪区左上角的横坐标（相对当前输入图）。0 = 最左。" },
-            new TaskParamDesc { ParamName = "Y 上侧", Min = 0, Max = 20000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "上边界纵坐标", Min = 0, Max = 20000, DefaultValue = 0,
                 DisplayFormat = "Y:{0}", Group = "裁剪",
                 Tip = "裁剪区左上角的纵坐标。0 = 最上。" +
                       "\n注意：如果结果总是上下偏一截，先确认这个值（或用视觉页选区自动填）。" },

@@ -32,6 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 3,
                 DefaultValue = 0,
                 DisplayFormat = "mode:{0}",
+                Tip = "取值范围 0~3，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "形态学"
             },
             new TaskParamDesc
@@ -41,15 +42,17 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 127,
                 DisplayFormat = "thr:{0}",
+                Tip = "整幅图按这条线分前景/背景，亮度高于它算前景。Otsu 自动值通常落在 100~160。",
                 Group = "二值化"
             },
             new TaskParamDesc
             {
-                ParamName = "自动阈值 0手动1Otsu",
+                ParamName = "自动阈值（0手动 1自动）",
                 Min = 0,
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "otsu:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "二值化"
             },
             new TaskParamDesc
@@ -61,6 +64,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 21,
                 DefaultValue = 3,
                 DisplayFormat = "ksize:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true,
                 Group = "形态学"
             },
@@ -71,6 +75,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "pol:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。",
                 Group = "形态学"
             },
             new TaskParamDesc
@@ -80,6 +85,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 500,
                 DefaultValue = 100,
                 DisplayFormat = "iter≤{0}",
+                Tip = "迭代越多结果越稳、越慢；现场一般 5~20 次就收敛。",
                 Group = "形态学"
             }
         };

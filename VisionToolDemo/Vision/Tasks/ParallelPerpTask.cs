@@ -49,23 +49,28 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "判定:{0}", Group = "判定", Tip = "0平行：理想夹角 0°。" +
                 "1垂直：理想夹角 90°。偏差 = 实测夹角 − 理想夹角。" },
             new TaskParamDesc { ParamName = "取样方式 0轮廓1边缘", Min = 0, Max = 1, DefaultValue = 0,
-                DisplayFormat = "取样:{0}", Group = "取样" },
+                DisplayFormat = "取样:{0}",
+                Tip = "0=沿轮廓取样，1=沿边缘梯度取样；边缘干净的工件用 1 更准。", Group = "取样" },
             new TaskParamDesc { ParamName = "阈值", Min = 1, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "取样" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "取样" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "极性:{0}", Group = "取样", Tip = PolarityTip },
             new TaskParamDesc { ParamName = "扫描步长", Min = 1, Max = 50, DefaultValue = 1,
-                DisplayFormat = "步长:{0}px", Group = "取样" },
+                DisplayFormat = "步长:{0}px",
+                Tip = "卡尺每前进这么多像素取一条灰度剖面；越小越准，耗时按反比增加。", Group = "取样" },
             new TaskParamDesc { ParamName = "最大轮廓数", Min = 2, Max = 20, DefaultValue = 2,
                 DisplayFormat = "轮廓:{0}", Group = "取样", Tip = "至少 2：两条边各需要一个轮廓。" },
             new TaskParamDesc { ParamName = "最小面积%", Min = 0, Max = 100, DefaultValue = 0,
-                DisplayFormat = "面积:{0}%", Group = "取样" },
+                DisplayFormat = "面积:{0}%",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。", Group = "取样" },
             new TaskParamDesc { ParamName = "区域分割轴 0上下1左右", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "分割:{0}", Group = "取样", Tip = "0上下分：适合近水平的线对。" +
                 "1左右分：适合近竖直的线对。分错会让两条线被切成同一组。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
-                DisplayFormat = "当量:{0}um", Group = "换算" },
-            new TaskParamDesc { ParamName = "角度公差x100", Min = 0, Max = 4500, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
+            new TaskParamDesc { ParamName = "角度公差（0.01度）", Min = 0, Max = 4500, DefaultValue = 0,
                 DisplayFormat = "公差:{0}x100deg", Group = "判定", Tip = "以 0.01° 为单位填：30 = ±0.30°。" +
                 "判的是「偏差」的绝对值（实测夹角 − 理想 0°/90°）；0=不判。" },
         ];
@@ -89,8 +94,8 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Num("包容带", ToleranceWidth, "px", 1));
                 list.Add(R.Num("平均间距", MeanGap, "px", 1));
             }
-            list.Add(R.Num("直线度A", StraightnessA, "px", 2));
-            list.Add(R.Num("直线度B", StraightnessB, "px", 2));
+            list.Add(R.Num("直线度一", StraightnessA, "px", 2));
+            list.Add(R.Num("直线度二", StraightnessB, "px", 2));
         }
 
         /// <summary>

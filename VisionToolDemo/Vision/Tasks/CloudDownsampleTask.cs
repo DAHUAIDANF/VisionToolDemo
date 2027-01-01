@@ -19,7 +19,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "体素尺寸x100",
+                ParamName = "体素尺寸（×100）",
                 Min = 1,
                 Max = 2000,
                 DefaultValue = 100,

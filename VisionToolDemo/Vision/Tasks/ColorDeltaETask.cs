@@ -36,7 +36,7 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(MatchMinPct > 0
                     ? R.NumMin("匹配率", MatchFraction, MatchMinPct, "%", 2, MatchState)
                     : R.Num("匹配率", MatchFraction, "%", 2, MatchState));
-                list.Add(R.Text("参考Lab", string.Format("({0},{1},{2})", LastReferenceLab.Item0, LastReferenceLab.Item1, LastReferenceLab.Item2)));
+                list.Add(R.Text("参考色度", string.Format("({0},{1},{2})", LastReferenceLab.Item0, LastReferenceLab.Item1, LastReferenceLab.Item2)));
                 return list;
             }
         }
@@ -69,20 +69,22 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 // 参考色取样区的中心与大小（相对图像百分比，避免写死像素）
-                ParamName = "取样中心X%",
+                ParamName = "取样中心横坐标（%）",
                 Min = 0,
                 Max = 100,
                 DefaultValue = 50,
                 DisplayFormat = "cx:{0}%",
+                Tip = "取值范围 0~100，默认 50；先按默认值跑通，再按实测结果微调。",
                 Group = "取样"
             },
             new TaskParamDesc
             {
-                ParamName = "取样中心Y%",
+                ParamName = "取样中心纵坐标（%）",
                 Min = 0,
                 Max = 100,
                 DefaultValue = 50,
                 DisplayFormat = "cy:{0}%",
+                Tip = "取值范围 0~100，默认 50；先按默认值跑通，再按实测结果微调。",
                 Group = "取样"
             },
             new TaskParamDesc
@@ -92,16 +94,18 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 10,
                 DisplayFormat = "size:{0}%",
+                Tip = "取值范围 2~100，默认 10；先按默认值跑通，再按实测结果微调。",
                 Group = "取样"
             },
             new TaskParamDesc
             {
                 // CIEDE2000 色差阈值：≈2.3 刚可察觉，5~10 为"明显不同色"
-                ParamName = "ΔE阈值x10",
+                ParamName = "色差阈值（×10）",
                 Min = 5,
                 Max = 500,
                 DefaultValue = 80,
                 DisplayFormat = "ΔE≤{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "色差"
             },
             new TaskParamDesc
@@ -112,6 +116,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "out:{0}",
+                Tip = "取值范围 0~2，默认 1；先按默认值跑通，再按实测结果微调。",
                 Group = "色差"
             },
             new TaskParamDesc
@@ -122,6 +127,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 15,
                 DefaultValue = 3,
                 DisplayFormat = "denoise:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true,
                 Group = "色差"
             },

@@ -20,19 +20,21 @@ namespace VisionToolDemo.Vision.Tasks
         [
             new TaskParamDesc
             {
-                ParamName = "Canny低阈值",
+                ParamName = "边缘低阈值",
                 Min = 1,
                 Max = 500,
                 DefaultValue = 80,
-                DisplayFormat = "低:{0}"
+                DisplayFormat = "低:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             },
             new TaskParamDesc
             {
-                ParamName = "Canny高阈值",
+                ParamName = "边缘高阈值",
                 Min = 1,
                 Max = 1000,
                 DefaultValue = 180,
-                DisplayFormat = "高:{0}"
+                DisplayFormat = "高:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             }
         ];
 

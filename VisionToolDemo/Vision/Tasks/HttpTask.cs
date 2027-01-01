@@ -33,13 +33,13 @@ namespace VisionToolDemo.Vision.Tasks
 
         public TaskParamDesc[] ParamDescriptions =>
         [
-            new TaskParamDesc { ParamName = "方法 0GET1POST2PUT", Min = 0, Max = 2, DefaultValue = 1,
+            new TaskParamDesc { ParamName = "请求方法（0读取 1提交 2更新）", Min = 0, Max = 2, DefaultValue = 1,
                 DisplayFormat = "方法:{0}", Group = "通讯",
                 Tip = "POST（默认）用于上报结果；GET 用于取参数/探活。" },
             new TaskParamDesc { ParamName = "超时秒", Min = 1, Max = 600, DefaultValue = 15,
                 DisplayFormat = "超时:{0}s", Group = "通讯",
                 Tip = "网络不通时不要让整条流程卡死。" },
-            new TaskParamDesc { ParamName = "正文类型 0JSON1文本2表单", Min = 0, Max = 2, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "正文类型（0结构化 1文本 2表单）", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "正文:{0}", Group = "通讯",
                 Tip = "0 JSON（application/json）/ 1 纯文本 / 2 表单（application/x-www-form-urlencoded）。" },
             new TaskParamDesc { ParamName = "响应截断字符数", Min = 0, Max = 100000, DefaultValue = 1000,

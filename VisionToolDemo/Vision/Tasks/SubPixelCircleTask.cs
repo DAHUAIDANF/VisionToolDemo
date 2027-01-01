@@ -28,8 +28,8 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.Int("检出个数", CircleCount, "个", CircleCount > 0 ? ResultState.Ok : ResultState.Ng));
                 if (Found)
                 {
-                    list.Add(R.At("圆心X", Center.X, Nx(Center.X), Ny(Center.Y), "px", 2));
-                    list.Add(R.At("圆心Y", Center.Y, Nx(Center.X), Ny(Center.Y), "px", 2));
+                    list.Add(R.At("圆心横坐标", Center.X, Nx(Center.X), Ny(Center.Y), "px", 2));
+                    list.Add(R.At("圆心纵坐标", Center.Y, Nx(Center.X), Ny(Center.Y), "px", 2));
                     list.Add(R.Num("半径", Radius, "px", 2));
                     var errState = MaxFitErrorPct > 0
                         ? (FitOk ? ResultState.Ok : ResultState.Ng)

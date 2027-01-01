@@ -20,6 +20,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 100,
                 DisplayFormat = "缩放:{0}%",
+                Tip = "取值范围 10~200，默认 100；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

@@ -83,16 +83,17 @@ namespace VisionToolDemo.Vision.Tasks
 
         public TaskParamDesc[] ParamDescriptions =>
         [
-            new TaskParamDesc { ParamName = "识别引擎 0内置1Tesseract", Min = 0, Max = 1, DefaultValue = 1,
+            new TaskParamDesc { ParamName = "识别引擎（0内置 1外部）", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "引擎:{0}", Group = "引擎", Tip = "1Tesseract（默认优先）：调用 Tesseract 引擎，" +
                 "能识别中英文与任意字体（多行/任意排版），语言包在程序目录 tessdata 下；缺失时自动回退内置引擎并在结果里说明。\n" +
                 "0内置：自带矢量字模，零依赖、离线可用，对 0/O、1/I、8/B 这类易混字符更稳（工业喷码首选）。" +
                 "支持多行文本，自动按行分组识别。" },
-            new TaskParamDesc { ParamName = "Tesseract语言 0英1中英", Min = 0, Max = 1, DefaultValue = 1,
+            new TaskParamDesc { ParamName = "识别语言（0英文 1中英）", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "语言:{0}", Group = "引擎", Tip = "0=eng（英文+数字，最快）。" +
                 "1=eng+chi_sim（中英混排，需要 chi_sim.traineddata）。" },
             new TaskParamDesc { ParamName = "阈值", Min = 0, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "二值化" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "二值化" },
             new TaskParamDesc { ParamName = "极性 0亮字1暗字", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "极性:{0}", Group = "二值化", Tip = "0亮字：黑底白字。1暗字：白底黑字（打印标签常见）。" },
             new TaskParamDesc { ParamName = "分割方式 0连通域1投影", Min = 0, Max = 1, DefaultValue = 0,
@@ -101,7 +102,8 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "最小字高", Min = 2, Max = 2000, DefaultValue = 8,
                 DisplayFormat = "字高>={0}", Group = "分割", Tip = "小于此高度的连通块当噪点丢弃。" },
             new TaskParamDesc { ParamName = "最小字宽", Min = 1, Max = 2000, DefaultValue = 2,
-                DisplayFormat = "字宽>={0}", Group = "分割" },
+                DisplayFormat = "字宽>={0}",
+                Tip = "低于这个值的结果按无效或噪声处理。", Group = "分割" },
             new TaskParamDesc { ParamName = "最大字宽", Min = 2, Max = 4000, DefaultValue = 2000,
                 DisplayFormat = "字宽<={0}", Group = "分割", Tip = "大于此宽度视为多个字符粘连，" +
                 "会按宽度比例再切。设很大即关闭该保护。" },
@@ -115,7 +117,8 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "核:{0}", Group = "后处理", Tip = "识别前做一次开运算去毛刺。" +
                 "0 关闭。喷码有飞点/毛刺时设 3~5 能提升切分质量。" },
             new TaskParamDesc { ParamName = "显示 0框1文本", Min = 0, Max = 1, DefaultValue = 0,
-                DisplayFormat = "显示:{0}", Group = "输出" },
+                DisplayFormat = "显示:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。", Group = "输出" },
             // 新增参数一律追加到末尾：参数在流水线 JSON 里按索引保存，插中间会让老图错位。
             new TaskParamDesc { ParamName = "多行识别 0单行1自动分行", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "多行:{0}", Group = "分割",

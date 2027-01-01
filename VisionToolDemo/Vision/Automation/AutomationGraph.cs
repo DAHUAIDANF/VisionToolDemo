@@ -151,7 +151,7 @@ namespace VisionToolDemo.Vision.Automation
             ],
             AutoNodeKind.Expression =>
             [
-                ("表达式", "如 {中心X} + 20、拼接(\"订单 \", {订单号})。支持四则/比较/逻辑与常用函数", true),
+                ("表达式", "如 {中心横坐标} + 20、拼接(\"订单 \", {订单号})。支持四则/比较/逻辑与常用函数", true),
                 ("结果变量名", "算出来的值写进这个变量（留空只记日志）", false),
             ],
             AutoNodeKind.WaitCondition =>

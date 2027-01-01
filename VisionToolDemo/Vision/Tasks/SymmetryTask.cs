@@ -55,7 +55,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "比例尺 mm/px",
+                ParamName = "比例尺（毫米/像素）",
                 Min = 0,
                 Max = 1000,
                 DefaultValue = 0,

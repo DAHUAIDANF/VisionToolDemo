@@ -24,6 +24,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 301,
                 DefaultValue = 51,
                 DisplayFormat = "核:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 50,
                 Max = 300,
                 DefaultValue = 100,
-                DisplayFormat = "增益:{0}%"
+                DisplayFormat = "增益:{0}%",
+                Tip = "取值范围 50~300，默认 100；先按默认值跑通，再按实测结果微调。"
             }
         };
 

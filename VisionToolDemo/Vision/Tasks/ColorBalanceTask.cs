@@ -19,21 +19,21 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "R增益",
+                ParamName = "红色增益",
                 Min = 50, Max = 200, DefaultValue = 100,
                 DisplayFormat = "R:{0}%",
                 Tip = "红色通道增益（100=不变）"
             },
             new TaskParamDesc
             {
-                ParamName = "G增益",
+                ParamName = "绿色增益",
                 Min = 50, Max = 200, DefaultValue = 100,
                 DisplayFormat = "G:{0}%",
                 Tip = "绿色通道增益（100=不变）"
             },
             new TaskParamDesc
             {
-                ParamName = "B增益",
+                ParamName = "蓝色增益",
                 Min = 50, Max = 200, DefaultValue = 100,
                 DisplayFormat = "B:{0}%",
                 Tip = "蓝色通道增益（100=不变）"

@@ -48,7 +48,7 @@ namespace VisionToolDemo.Vision
             { "Edge", "边缘" }, { "Contour", "轮廓" }, { "Rect", "矩形" }, { "Roi", "ROI" },
             { "Tpl", "模板" }, { "Template", "模板" }, { "Match", "匹配" }, { "Score", "分数" },
             { "Ncc", "相似度" }, { "NCC", "相似度" }, { "Ssim", "相似度" }, { "SSIM", "相似度" }, { "Angle", "角度" }, { "Radius", "半径" },
-            { "Center", "中心" }, { "Cx", "中心X" }, { "Cy", "中心Y" }, { "X", "X" }, { "Y", "Y" },
+            { "Center", "中心" }, { "Cx", "中心横坐标" }, { "Cy", "中心纵坐标" }, { "X", "横坐标" }, { "Y", "纵坐标" },
             { "R", "半径" }, { "D", "直径" }, { "W", "宽" }, { "H", "高" }, { "Width", "宽" },
             { "Height", "高" }, { "Area", "面积" }, { "Perimeter", "周长" }, { "Len", "长度" },
             { "Length", "长度" }, { "Count", "个数" }, { "Num", "数量" }, { "Index", "序号" },
@@ -197,12 +197,15 @@ namespace VisionToolDemo.Vision
                 string raw = rows[i].Raw;
                 if (raw.Length < 2) continue;
 
-                char last = raw[raw.Length - 1];
-                if (last != 'X' && last != 'x') continue;
-
-                char wantY = last == 'X' ? 'Y' : 'y';
-                string baseName = raw.Substring(0, raw.Length - 1);
-                string yName = baseName + wantY;
+                string yName;
+                if (raw.EndsWith("横坐标", StringComparison.Ordinal))
+                    yName = raw.Substring(0, raw.Length - 3) + "纵坐标";
+                else
+                {
+                    char last = raw[raw.Length - 1];
+                    if (last != 'X' && last != 'x') continue;   // 兼容旧命名（FitCx/Line1P1X）
+                    yName = raw.Substring(0, raw.Length - 1) + (last == 'X' ? 'Y' : 'y');
+                }
 
                 int j = -1;
                 for (int k = 0; k < rows.Count; k++)
@@ -280,22 +283,22 @@ namespace VisionToolDemo.Vision
                 return;
             }
 
-            // 坐标点：拆成两项，才能各自带单位并让人对得上界面的 x/y
+            // 坐标点：拆成两项，才能各自带单位并让人对得上界面的横/纵坐标
             if (declared == typeof(Point2f))
             {
                 var pt = (Point2f)raw;
                 if (!IsBad(pt.X) && !IsBad(pt.Y))
                 {
-                    rows.Add((name + "X", Number(label + "X", pt.X, "px")));
-                    rows.Add((name + "Y", Number(label + "Y", pt.Y, "px")));
+                    rows.Add((name + "横坐标", Number(label + "横坐标", pt.X, "px")));
+                    rows.Add((name + "纵坐标", Number(label + "纵坐标", pt.Y, "px")));
                 }
                 return;
             }
             if (declared == typeof(OpenCvSharp.Point))
             {
                 var pt = (OpenCvSharp.Point)raw;
-                rows.Add((name + "X", R.Int(label + "X", pt.X, "px")));
-                rows.Add((name + "Y", R.Int(label + "Y", pt.Y, "px")));
+                rows.Add((name + "横坐标", R.Int(label + "横坐标", pt.X, "px")));
+                rows.Add((name + "纵坐标", R.Int(label + "纵坐标", pt.Y, "px")));
                 return;
             }
             if (declared == typeof(Rect))
@@ -309,8 +312,8 @@ namespace VisionToolDemo.Vision
                 var pt = (Point3f)raw;
                 if (!IsBad(pt.X) && !IsBad(pt.Y) && !IsBad(pt.Z))
                 {
-                    rows.Add((name + "X", Number(label + "X", pt.X, "")));
-                    rows.Add((name + "Y", Number(label + "Y", pt.Y, "")));
+                    rows.Add((name + "横坐标", Number(label + "横坐标", pt.X, "")));
+                    rows.Add((name + "纵坐标", Number(label + "纵坐标", pt.Y, "")));
                     rows.Add((name + "Z", Number(label + "Z", pt.Z, "")));
                 }
                 return;

@@ -44,9 +44,11 @@ namespace VisionToolDemo.Vision.Tasks
         public TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc { ParamName = "阈值", Min = 0, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "二值化" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "二值化" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 1, DefaultValue = 0,
-                DisplayFormat = "极性:{0}", Group = "二值化" },
+                DisplayFormat = "极性:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。", Group = "二值化" },
             new TaskParamDesc { ParamName = "参考核大小", Min = 3, Max = 301, DefaultValue = 31,
                 DisplayFormat = "参考核:{0}", Group = "检测", Tip = "用于生成“理想轮廓”的闭运算核大小。" +
                 "必须**大于缺陷宽度**（否则缺陷被当成真实形状保留）、**小于工件特征尺寸**" +
@@ -60,8 +62,9 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "轮廓重采样", Min = 1, Max = 20, DefaultValue = 2,
                 DisplayFormat = "重采样:{0}", Group = "检测", Tip = "每隔几个轮廓点取一个。" +
                 "调大可加速，但会降低可捕捉的最小缺陷尺度。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
-                DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)

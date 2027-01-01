@@ -85,19 +85,21 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "最小长度", Min = 2, Max = 2000, DefaultValue = 20,
                 DisplayFormat = "长度>={0}", Group = "筛选", Tip = "短于此长度的检出丢弃。" +
                 "这一条是区分“划伤”和“脏点”的关键：脏点各向同性，最大方向响应也很短。" },
-            new TaskParamDesc { ParamName = "最小线性度x100", Min = 0, Max = 100, DefaultValue = 55,
+            new TaskParamDesc { ParamName = "最小线性度（×100）", Min = 0, Max = 100, DefaultValue = 55,
                 DisplayFormat = "线性>={0}", Group = "筛选", Tip = "线性度 = 轮廓长度 / 外接框对角线。" +
                 "直线段接近 1，团块接近 2。55 表示 0.55。调高只保留更直的划痕。" },
             new TaskParamDesc { ParamName = "最大宽度", Min = 2, Max = 500, DefaultValue = 25,
                 DisplayFormat = "宽度<={0}", Group = "筛选", Tip = "宽度超过此值视为面状污渍而非划伤。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
-                DisplayFormat = "当量:{0}um", Group = "换算" },
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
             new TaskParamDesc { ParamName = "输出叠加图", Min = 0, Max = 1, DefaultValue = 1,
-                DisplayFormat = "叠加:{0}", Group = "输出" },
+                DisplayFormat = "叠加:{0}",
+                Tip = "取值范围 0~1，默认 1；先按默认值跑通，再按实测结果微调。", Group = "输出" },
             new TaskParamDesc { ParamName = "划伤数上限", Min = 0, Max = 10000, DefaultValue = 0,
                 DisplayFormat = "数≤{0}", Group = "判定", Tip = "良品分数线：划伤条数不超过该值判 OK。" +
                 "0 = 不判（此时只有\"0 处\"才给 OK）。" },
-            new TaskParamDesc { ParamName = "面积占比上限x1000", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "面积占比上限（×1000）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "面积≤{0}/1000%", Group = "判定", Tip = "划伤总面积的千分比，填 500 = 0.5%。" +
                 "0 = 不判。" },
         ];

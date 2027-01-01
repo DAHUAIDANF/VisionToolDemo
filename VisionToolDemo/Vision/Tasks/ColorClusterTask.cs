@@ -24,7 +24,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 2,
                 Max = 8,
                 DefaultValue = 4,
-                DisplayFormat = "K:{0}"
+                DisplayFormat = "K:{0}",
+                Tip = "取值范围 2~8，默认 4；先按默认值跑通，再按实测结果微调。"
             },
             new TaskParamDesc
             {
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 50,
                 DefaultValue = 10,
-                DisplayFormat = "迭代:{0}"
+                DisplayFormat = "迭代:{0}",
+                Tip = "迭代越多结果越稳、越慢；现场一般 5~20 次就收敛。"
             }
         };
 

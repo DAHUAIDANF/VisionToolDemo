@@ -19,6 +19,7 @@ public class MorphologyExTask : IVisionTask
                 Max = 3,
                 DefaultValue = 1,
                 DisplayFormat = "op:{0}",
+                Tip = "取值范围 0~3，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -28,6 +29,7 @@ public class MorphologyExTask : IVisionTask
                 Max = 21,
                 DefaultValue = 3,
                 DisplayFormat = "ksize:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -37,6 +39,7 @@ public class MorphologyExTask : IVisionTask
                 Max = 10,
                 DefaultValue = 1,
                 DisplayFormat = "iter:{0}",
+                Tip = "迭代越多结果越稳、越慢；现场一般 5~20 次就收敛。",
                 ForceOdd = false
             }
         };

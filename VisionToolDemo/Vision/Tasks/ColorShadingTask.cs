@@ -59,7 +59,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "输出 0比值图1色偏热图2ΔE标注",
+                ParamName = "输出（0比值图 1色偏热图 2色差标注）",
                 Min = 0, Max = 2, DefaultValue = 2,
                 DisplayFormat = "out:{0}",
                 Group = "输出",

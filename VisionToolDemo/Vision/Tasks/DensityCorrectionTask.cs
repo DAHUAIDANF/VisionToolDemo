@@ -27,6 +27,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 254,
                 DefaultValue = 0,
                 DisplayFormat = "输入下限:{0}",
+                Tip = "取值范围 0~254，默认 0；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -36,6 +37,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "输入上限:{0}",
+                Tip = "取值范围 1~255，默认 255；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -45,6 +47,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 0,
                 DisplayFormat = "输出下限:{0}",
+                Tip = "取值范围 0~255，默认 0；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -54,6 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "输出上限:{0}",
+                Tip = "取值范围 0~255，默认 255；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

@@ -24,7 +24,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 1,
                 DefaultValue = 1,
-                DisplayFormat = "前景:{0}"
+                DisplayFormat = "前景:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。"
             },
             new TaskParamDesc
             {
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 45,
                 DefaultValue = 30,
-                DisplayFormat = "上限:{0}°"
+                DisplayFormat = "上限:{0}°",
+                Tip = "取值范围 1~45，默认 30；先按默认值跑通，再按实测结果微调。"
             }
         };
 

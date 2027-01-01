@@ -60,12 +60,12 @@ namespace VisionToolDemo.Vision.Tasks
                 Tip = "网格成立的圆均值锐度下限（两轴之和）。" +
                 "90 = 默认 0.9。**畸变/斜拍**导致格点被拉偏时调低到 70~80 放宽判定；" +
                 "调到 50 以下会把噪声纹理也当成网格，误检率上升。" },
-            new TaskParamDesc { ParamName = "最小节距px", Min = 2, Max = 100, DefaultValue = 5,
+            new TaskParamDesc { ParamName = "最小节距（像素）", Min = 2, Max = 100, DefaultValue = 5,
                 DisplayFormat = "节距>={0}px", Group = "点阵",
                 Tip = "点与点的间距小于此值即判为非点阵纹理。" +
                 "**高分辨率拍小码**时点距可能只有 4~6px，若报“无码”可试降到 3~4；" +
                 "调太低会把金属纹理/砂纹误认成点阵，耗时也会显著上升。" },
-            new TaskParamDesc { ParamName = "搜索预算ms", Min = 500, Max = 60000, DefaultValue = 5000,
+            new TaskParamDesc { ParamName = "搜索预算（毫秒）", Min = 500, Max = 60000, DefaultValue = 5000,
                 DisplayFormat = "预算:{0}ms", Group = "性能",
                 Tip = "单次识别的墙钟上限，防止无码图把多档穷举跑满（实测可到分钟级）。" +
                 "**调大**能救回难码但界面等待变长（本算子已在后台线程执行，不会卡界面）；" +

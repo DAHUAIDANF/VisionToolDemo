@@ -18,6 +18,7 @@ public class BrightContrastTask : IVisionTask
                 Max = 300,
                 DefaultValue = 100,
                 DisplayFormat = "对比度:{0}",
+                Tip = "取值范围 0~300，默认 100；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -27,6 +28,7 @@ public class BrightContrastTask : IVisionTask
                 Max = 100,
                 DefaultValue = 0,
                 DisplayFormat = "亮度:{0}",
+                Tip = "取值范围 -100~100，默认 0；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

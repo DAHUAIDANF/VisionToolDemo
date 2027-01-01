@@ -18,7 +18,7 @@ namespace VisionToolDemo.Vision.Tasks
 
         public TaskParamDesc[] ParamDescriptions =>
         [
-            new TaskParamDesc { ParamName = "等待ms", Min = 0, Max = 60000, DefaultValue = 500,
+            new TaskParamDesc { ParamName = "等待时长（毫秒）", Min = 0, Max = 60000, DefaultValue = 500,
                 DisplayFormat = "等待:{0}ms", Group = "延时",
                 Tip = "暂停多少毫秒。自动化里常用 200~2000ms 等待界面响应；" +
                 "等一个耗时操作（保存大文件、打开程序）可以给到 3000~10000ms。" },

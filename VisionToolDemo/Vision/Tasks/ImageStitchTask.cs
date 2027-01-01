@@ -49,7 +49,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "固定重叠px",
+                ParamName = "固定重叠（像素）",
                 Min = 0,
                 Max = 5000,
                 DefaultValue = 100,
@@ -67,7 +67,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "融合宽度px",
+                ParamName = "融合宽度（像素）",
                 Min = 0,
                 Max = 2000,
                 DefaultValue = 0,

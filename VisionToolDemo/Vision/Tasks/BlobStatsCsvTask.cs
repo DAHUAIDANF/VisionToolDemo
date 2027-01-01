@@ -37,15 +37,17 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 127,
                 DisplayFormat = "thr:{0}",
+                Tip = "整幅图按这条线分前景/背景，亮度高于它算前景。Otsu 自动值通常落在 100~160。",
                 Group = "二值化"
             },
             new TaskParamDesc
             {
-                ParamName = "自动阈值 0手动1Otsu",
+                ParamName = "自动阈值（0手动 1自动）",
                 Min = 0,
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "otsu:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "二值化"
             },
             new TaskParamDesc
@@ -55,6 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100000,
                 DefaultValue = 20,
                 DisplayFormat = "area≥{0}",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。",
                 Group = "轮廓"
             },
             new TaskParamDesc
@@ -64,6 +67,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1000000,
                 DefaultValue = 1000000,
                 DisplayFormat = "area≤{0}",
+                Tip = "大于该面积的连通域当作粘连或误检丢掉。",
                 Group = "轮廓"
             },
             new TaskParamDesc
@@ -74,6 +78,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5000,
                 DefaultValue = 30,
                 DisplayFormat = "label≤{0}",
+                Tip = "取值范围 0~5000，默认 30；先按默认值跑通，再按实测结果微调。",
                 Group = "标注"
             },
             new TaskParamDesc
@@ -84,6 +89,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "csv:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "标注"
             },
             new TaskParamDesc
@@ -93,6 +99,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "pol:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。",
                 Group = "二值化"
             }
         };

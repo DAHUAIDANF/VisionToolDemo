@@ -38,7 +38,7 @@ namespace VisionToolDemo.Vision.Tasks
         [
             new TaskParamDesc
             {
-                ParamName = "值来源 0上节点文字1中心X2中心Y3中心XY4得分5倍率6固定文本7计数器+1 8表达式9初始值",
+                ParamName = "值来源（0上节点文字 1中心横坐标 2中心纵坐标 3中心坐标 4得分 5倍率 6固定文本 7计数递增 8表达式 9初始值）",
                 Min = 0, Max = 9, DefaultValue = 0,
                 DisplayFormat = "来源:{0}", Group = "变量",
                 Tip = "**下面的“取值节点”=0（不用）时才看这里**：\n" +
@@ -56,7 +56,7 @@ namespace VisionToolDemo.Vision.Tasks
             // 界面里用下拉框选（见节点页面"取值节点"一栏），不用手打 id。
             new TaskParamDesc
             {
-                ParamName = "取值节点id 0=不用", Min = 0, Max = 100000, DefaultValue = 0,
+                ParamName = "取值节点（0不用）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "取值节点:#{0}", Group = "变量",
                 Tip = "不为 0 时：取**这个节点**（按 id）跑完后的结果，忽略上面的“值来源”。\n" +
                       "在节点页面的“取值节点”下拉里选就行，不用自己记 id。\n" +

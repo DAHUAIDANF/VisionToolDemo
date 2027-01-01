@@ -19,7 +19,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc { SupportRoi = true, ParamName = "类型", Min = 0, Max = 3, DefaultValue = 0, DisplayFormat = "类型:{0}", Tip = "0=高斯模糊 1=动感模糊 2=中值模糊 3=USM锐化" },
             new TaskParamDesc { ParamName = "半径", Min = 1, Max = 40, DefaultValue = 3, DisplayFormat = "半径:{0}", ForceOdd = true, Tip = "模糊/锐化的核半径（自动取奇数）" },
-            new TaskParamDesc { ParamName = "USM强度", Min = 0, Max = 300, DefaultValue = 100, DisplayFormat = "USM:{0}%", Tip = "仅类型=3：锐化叠加强度，100=常规；过大出现白边" }
+            new TaskParamDesc { ParamName = "锐化强度", Min = 0, Max = 300, DefaultValue = 100, DisplayFormat = "USM:{0}%", Tip = "仅类型=3：锐化叠加强度，100=常规；过大出现白边" }
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

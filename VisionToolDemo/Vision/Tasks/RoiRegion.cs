@@ -5,7 +5,7 @@ namespace VisionToolDemo.Vision.Tasks
 {
     /// <summary>
     /// 算子级 ROI 公共支持：给"希望只处理图上某一框选区域"的算子（二值化/自动二值化/自适应阈值）
-    /// 追加 5 个参数（启用 / X / Y / 宽 / 高）。执行时只在框内做处理，框外保持原图不变。
+    /// 追加 5 个参数（启用 / 区域左 / 区域上 / 区域宽 / 区域高）。执行时只在框内做处理，框外保持原图不变。
     /// 与链级 ROI（勾选"用选区做 ROI"整链跑在选区内）互补：这个只作用于当前这一个算子。
     /// 旧链兼容：老保存的算子链参数数组短，缺 ROI 参数时 PadValues 用默认值补足 → 自动整图处理。
     /// </summary>
@@ -16,7 +16,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "启用ROI 0整图1框选区域",
+                ParamName = "启用区域（0整图 1框选）",
                 Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "roi:{0}",
                 Group = "ROI 区域",
@@ -24,10 +24,10 @@ namespace VisionToolDemo.Vision.Tasks
                       "参数面板里有「用图上框选填充」按钮，可把图上拉的框直接写入这里。" +
                       "区域内的阈值按框内像素统计，局部光照也能跟住。"
             },
-            new TaskParamDesc { ParamName = "ROI X", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域左上角 X（像素）" },
-            new TaskParamDesc { ParamName = "ROI Y", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域左上角 Y（像素）" },
-            new TaskParamDesc { ParamName = "ROI 宽", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域宽度（像素），0=整图" },
-            new TaskParamDesc { ParamName = "ROI 高", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域高度（像素），0=整图" },
+            new TaskParamDesc { ParamName = "区域左", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域左上角 X（像素）" },
+            new TaskParamDesc { ParamName = "区域上", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域左上角 Y（像素）" },
+            new TaskParamDesc { ParamName = "区域宽", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域宽度（像素），0=整图" },
+            new TaskParamDesc { ParamName = "区域高", Min = 0, Max = 100000, DefaultValue = 0, Group = "ROI 区域", Tip = "框选区域高度（像素），0=整图" },
         };
 
         /// <summary>
@@ -69,7 +69,7 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>参数描述里是否已内置"启用ROI"参数（三个二值化算子自己处理 ROI，勿再包装）。</summary>
         public static bool HasBuiltInRoi(TaskParamDesc[] defs)
-            => defs != null && defs.Any(d => d.ParamName != null && d.ParamName.StartsWith("启用ROI"));
+            => defs != null && defs.Any(d => d.ParamName != null && d.ParamName.StartsWith("启用区域"));
 
         /// <summary>该算子是否需要 RunChain 层做通用 ROI 包装（标记了 SupportRoi 或登记了类型名，且未内置 ROI 参数）。</summary>
         public static bool NeedsWrap(TaskParamDesc[] defs, string typeName)

@@ -51,6 +51,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "mode:{0}",
+                Tip = "0=面积质心，1=拟合圆圆心，2=最小外接圆圆心。按需要的定位基准选。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -61,16 +62,18 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5000,
                 DefaultValue = 1000,
                 DisplayFormat = "feat:{0}",
+                Tip = "0=面积质心，1=拟合圆圆心，2=最小外接圆圆心。按需要的定位基准选。",
                 Group = "配准"
             },
             new TaskParamDesc
             {
                 // RANSAC 重投影阈值（像素）：越大越宽容，越小越容易被外点带偏
-                ParamName = "RANSAC阈值",
+                ParamName = "一致性阈值",
                 Min = 1,
                 Max = 20,
                 DefaultValue = 3,
                 DisplayFormat = "ransac:{0}px",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -81,6 +84,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "tf:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -91,6 +95,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "size:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -100,6 +105,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2,
                 DefaultValue = 0,
                 DisplayFormat = "border:{0}",
+                Tip = "取值范围 0~2，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "配准"
             }
         };

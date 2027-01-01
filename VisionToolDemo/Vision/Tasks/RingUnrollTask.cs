@@ -19,14 +19,14 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "中心X偏移",
+                ParamName = "中心横偏移",
                 Min = -50, Max = 50, DefaultValue = 0,
                 DisplayFormat = "CX:{0}%",
                 Tip = "圆心 X 相对图像中心偏移（百分数，正=右）"
             },
             new TaskParamDesc
             {
-                ParamName = "中心Y偏移",
+                ParamName = "中心纵偏移",
                 Min = -50, Max = 50, DefaultValue = 0,
                 DisplayFormat = "CY:{0}%",
                 Tip = "圆心 Y 相对图像中心偏移（百分数，正=下）"

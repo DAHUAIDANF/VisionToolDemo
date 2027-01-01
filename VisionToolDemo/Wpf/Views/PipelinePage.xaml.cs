@@ -94,7 +94,7 @@ namespace VisionToolDemo.Wpf.Views
         private bool _plWaitPoint;            // 点线距离：线已画好，等待单击测量点
         private bool _gcStage;                // GrabCut：false=画前景框，true=画排除框
         private readonly List<System.Windows.Shapes.Ellipse> _seedDots = new();   // 分水岭/泛洪 种子点显示（Overlay 上的红点集合）
-        private int _tpStage;                 // 三点角度：0=等顶点，1=等臂A，2=等臂B（第 3 点后注入）
+        private int _tpStage;                 // 三点角度：0=等顶点，1=等臂一，2=等臂二（第 3 点后注入）
         private readonly GeometryFit.P2[] _tpPts = new GeometryFit.P2[3];   // 三点角度：进行中暂存的三个点
         private readonly GeometryFit.P2[] _ppPts = new GeometryFit.P2[2];   // 点到点距离：进行中暂存的两个点
         private readonly List<GeometryFit.P2> _fitPts = new();             // 点集拟合（圆/椭圆/直线/圆度/直线度）：进行中已点
@@ -768,9 +768,9 @@ namespace VisionToolDemo.Wpf.Views
                 };
                 wrap.Children.Add(valueLine);
 
-                // 算子级 ROI 参数（"启用ROI 0整图1框选区域"）：参数行下方给"用图上框选填充"按钮，
+                // 算子级 ROI 参数（"启用区域（0整图 1框选）"）：参数行下方给"用图上框选填充"按钮，
                 // 把图上拉好的框直接写入该算子的 ROI（区域外保持原样）。
-                if (def.ParamName.StartsWith("启用ROI") && step != null)
+                if (def.ParamName.StartsWith("启用区域") && step != null)
                 {
                     var fill = new Button
                     {
@@ -1394,7 +1394,7 @@ namespace VisionToolDemo.Wpf.Views
                              && RoiRegion.TryGet(current, stepValues, out OpenCvSharp.Rect wrapRoi))
                     {
                         // 算子级 ROI（通用包装）：只在框选区域内做处理，区域外保持原图不变。
-                        // 二值化系列已把 ROI 内置进算子（ParamDescriptions 含"启用ROI"），不在这里重复包装。
+                        // 二值化系列已把 ROI 内置进算子（ParamDescriptions 含"启用区域"），不在这里重复包装。
                         using Mat sub = new Mat(current, wrapRoi);           // ROI 子视图（不拷贝像素）
                         Mat outSub = task.Execute(sub, VisionHelper.FillParams(task, stepValues));
                         if (outSub == null || outSub.Empty())
@@ -2678,7 +2678,7 @@ namespace VisionToolDemo.Wpf.Views
                         var a3 = _editing?.Task as Angle3PointTask ?? _browserTask as Angle3PointTask;
                         if (a3 != null && gotStart && !moved)
                         {
-                            // 单击推进：顶点→臂A端点→臂B端点；每点一个立即在图上画红点反馈，
+                            // 单击推进：顶点→臂一端点→臂二端点；每点一个立即在图上画红点反馈，
                             // 满 3 点才 SetManualPoints（避免中途状态被 Execute 当"已手动指定"）
                             _tpPts[_tpStage] = new GeometryFit.P2(gsx, gsy);
                             AddManualDot(gsx, gsy, matG);

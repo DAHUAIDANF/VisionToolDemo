@@ -23,7 +23,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 200000,
                 DefaultValue = 500,
-                DisplayFormat = "Min:{0}"
+                DisplayFormat = "Min:{0}",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。"
             },
             new TaskParamDesc
             {
@@ -31,7 +32,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 200000,
                 DefaultValue = 50000,
-                DisplayFormat = "Max:{0}"
+                DisplayFormat = "Max:{0}",
+                Tip = "大于该面积的连通域当作粘连或误检丢掉。"
             },
             new TaskParamDesc
             {
@@ -39,7 +41,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 100,
                 DefaultValue = 60,
-                DisplayFormat = "圆度≥{0}%"
+                DisplayFormat = "圆度≥{0}%",
+                Tip = "取值范围 1~100，默认 60；先按默认值跑通，再按实测结果微调。"
             }
         };
 

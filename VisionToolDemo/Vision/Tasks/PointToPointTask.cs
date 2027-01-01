@@ -31,9 +31,11 @@ namespace VisionToolDemo.Vision.Tasks
         public override TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc { ParamName = "阈值", Min = 0, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "取样" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "取样" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 1, DefaultValue = 1,
-                DisplayFormat = "极性:{0}", Group = "取样" },
+                DisplayFormat = "极性:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。", Group = "取样" },
             new TaskParamDesc { ParamName = "特征点 0质心1圆心2外接圆心", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "特征:{0}", Group = "取样", Tip = "用目标的哪个点代表它。" +
                 "0质心：面积均匀时最快最稳。1圆心：最小二乘圆拟合圆心，圆孔/圆柱用。" +
@@ -43,12 +45,13 @@ namespace VisionToolDemo.Vision.Tasks
                 "此处是分割线的横向位置百分比。目标不在左右分布时改用 ROI 框选。" },
             new TaskParamDesc { ParamName = "最小面积%", Min = 0, Max = 100, DefaultValue = 0,
                 DisplayFormat = "面积:{0}%", Group = "取样", Tip = "滤掉小于图面此比例的噪点块。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
-                DisplayFormat = "当量:{0}um", Group = "换算" },
-            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
+            new TaskParamDesc { ParamName = "公差上限（像素）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "公差:{0}px", Group = "判定", Tip = "距离合格线，像素单位；这里判的是上限，距离越小越好。" +
                 "0=不判。需要下限（孔距不得小于…）请用区间上下限那类算子。" },
-            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "公差上限（微米）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填。需要先填像素当量；两项都填时按 px 判。" },
         ];
 
@@ -57,8 +60,8 @@ namespace VisionToolDemo.Vision.Tasks
 
         protected override void AddExtraItems(List<ResultItem> list)
         {
-            list.Add(R.Num("dx", DeltaX, "px", 3));
-            list.Add(R.Num("dy", DeltaY, "px", 3));
+            list.Add(R.Num("横向差", DeltaX, "px", 3));
+            list.Add(R.Num("纵向差", DeltaY, "px", 3));
             list.Add(R.Num("连线角度", AngleDeg, "deg", 2));
             if (!double.IsNaN(Distance))
                 list.Add(R.Text("两端点", string.Format("{0:F1},{1:F1} → {2:F2},{3:F2}",

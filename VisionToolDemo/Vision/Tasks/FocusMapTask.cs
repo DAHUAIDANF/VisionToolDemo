@@ -36,11 +36,12 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "度量 0Tenengrad 1拉普拉斯",
+                ParamName = "清晰度度量（0梯度平方 1拉普拉斯）",
                 Min = 0,
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "metric:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "清晰度"
             },
             new TaskParamDesc
@@ -51,6 +52,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 31,
                 DefaultValue = 5,
                 DisplayFormat = "win:{0}",
+                Tip = "取值范围 3~31，默认 5；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = true,
                 Group = "清晰度"
             },
@@ -62,6 +64,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 10,
                 DisplayFormat = "gain:{0}x",
+                Tip = "取值范围 1~100，默认 10；先按默认值跑通，再按实测结果微调。",
                 Group = "清晰度"
             },
             new TaskParamDesc
@@ -72,6 +75,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2,
                 DefaultValue = 0,
                 DisplayFormat = "out:{0}",
+                Tip = "取值范围 0~2，默认 0；先按默认值跑通，再按实测结果微调。",
                 Group = "清晰度"
             },
             new TaskParamDesc
@@ -82,6 +86,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 30,
                 DisplayFormat = "mask:{0}%",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "清晰度"
             }
         };

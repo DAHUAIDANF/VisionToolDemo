@@ -99,8 +99,8 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "方式:{0}",
                 Tip = "0=鼠标涂抹：在「原图」上按住左键拖动；1=坐标涂抹：按下方 X/Y 坐标一次涂一个圆"
             },
-            new TaskParamDesc { ParamName = "坐标X", Min = 0, Max = 100000, DefaultValue = 0, DisplayFormat = "X:{0}", Group = "坐标涂抹", Tip = "涂抹方式=1 时：圆心 X（像素）" },
-            new TaskParamDesc { ParamName = "坐标Y", Min = 0, Max = 100000, DefaultValue = 0, DisplayFormat = "Y:{0}", Group = "坐标涂抹", Tip = "涂抹方式=1 时：圆心 Y（像素）" },
+            new TaskParamDesc { ParamName = "坐标横值", Min = 0, Max = 100000, DefaultValue = 0, DisplayFormat = "X:{0}", Group = "坐标涂抹", Tip = "涂抹方式=1 时：圆心 X（像素）" },
+            new TaskParamDesc { ParamName = "坐标纵值", Min = 0, Max = 100000, DefaultValue = 0, DisplayFormat = "Y:{0}", Group = "坐标涂抹", Tip = "涂抹方式=1 时：圆心 Y（像素）" },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)

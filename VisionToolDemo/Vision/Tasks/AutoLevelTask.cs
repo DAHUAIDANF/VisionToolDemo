@@ -17,7 +17,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "裁剪百分比x10",
+                ParamName = "裁剪百分比（0.1%）",
                 Min = 0,
                 Max = 100,
                 DefaultValue = 10,          // 1.0%：两端各裁 1%

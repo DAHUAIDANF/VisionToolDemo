@@ -35,7 +35,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "计跳过:{0}", Group = "判定",
                 Tip = "1（默认）= 本轮有动作被跳过（没找到目标/超时/命令失败）也算 NG。\n" +
                       "0 = 只看规则节点的判定结果。" },
-            new TaskParamDesc { ParamName = "没有规则时 0判OK1判NG", Min = 0, Max = 1, DefaultValue = 1,
+            new TaskParamDesc { ParamName = "无规则时判定", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "无规则:{0}", Group = "判定",
                 Tip = "一条规则都没跑到时怎么判。默认 1（判 NG）—— 「什么都没检」比「检了没问题」危险得多。" },
         ];

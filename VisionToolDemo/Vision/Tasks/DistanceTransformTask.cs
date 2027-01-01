@@ -21,6 +21,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 127,
                 DisplayFormat = "thresh:{0}",
+                Tip = "整幅图按这条线分前景/背景，亮度高于它算前景。Otsu 自动值通常落在 100~160。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -30,6 +31,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5,
                 DefaultValue = 3,
                 DisplayFormat = "mask:{0}",
+                Tip = "取值范围 3~5，默认 3；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = true
             }
         };

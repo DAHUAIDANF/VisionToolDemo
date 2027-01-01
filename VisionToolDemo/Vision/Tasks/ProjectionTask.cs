@@ -22,7 +22,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 1,
                 DefaultValue = 0,
-                DisplayFormat = "方向:{0}"
+                DisplayFormat = "方向:{0}",
+                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。"
             },
             new TaskParamDesc
             {
@@ -31,6 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 31,
                 DefaultValue = 5,
                 DisplayFormat = "平滑:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true
             }
         };

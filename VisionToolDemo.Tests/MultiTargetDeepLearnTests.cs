@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -68,16 +68,16 @@ namespace VisionToolDemo.Tests
             int[] p = new int[13];
             // 索引必须与 DeepLearnTask.ParamDescriptions 声明顺序一致：
             // [0]任务类型 [1]输入边长 [2]窗口边长 [3]窗口步长
-            // [4..8]ROI(启用/X/Y/宽/高) [9]置信度阈值 [10]NMS IoU [11]显示前N类 [12]人脸增强
+            // [4..8]ROI(启用/X/Y/宽/高) [9]置信度阈值 [10]重叠抑制门限 [11]显示类别数 [12]人脸增强
             p[0] = 2;    // 任务类型=2 滑窗
             p[1] = 0;    // 输入边长 0=自动读模型
             p[2] = S;    // 窗口边长=目标边长
             p[3] = S / 2;// 窗口步长=边长一半
             p[4] = 0;    // 启用ROI=0 整图
-            p[5] = 0; p[6] = 0; p[7] = 0; p[8] = 0;  // ROI X/Y/宽/高=0
+            p[5] = 0; p[6] = 0; p[7] = 0; p[8] = 0;  // 区域左/区域上/宽/高=0
             p[9] = 30;   // 置信度阈值 30%
-            p[10] = 45;  // NMS IoU
-            p[11] = 8;   // 显示前N类（TopN）
+            p[10] = 45;  // 重叠抑制门限
+            p[11] = 8;   // 显示类别数（TopN）
             p[12] = 0;   // 人脸增强关
 
             // 3. 执行推理（整链真实路径：任务实例 → Execute）

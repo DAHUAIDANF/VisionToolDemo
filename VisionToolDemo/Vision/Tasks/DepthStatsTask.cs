@@ -19,7 +19,7 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc
             {
                 SupportRoi = true,
-                ParamName = "深度比例x100",
+                ParamName = "深度比例（×100）",
                 Min = 1,
                 Max = 10000,
                 DefaultValue = 100,

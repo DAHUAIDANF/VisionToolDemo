@@ -33,9 +33,9 @@ namespace VisionToolDemo.Vision.Tasks
                 "1 = 从**全局变量**读区域：变量名填在【节点属性 → 输入内容】的「文本」框，\n" +
                 "    变量值形如 10,20,300,200（X,Y,宽,高，逗号或空格分隔，支持 {变量} 插值），\n" +
                 "    适合配合“表达式”节点做动态区域。" },
-            new TaskParamDesc { ParamName = "X", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "横坐标", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "X:{0}", Group = "ROI", Tip = "区域左上角 X（图像像素，从 0 起）。" },
-            new TaskParamDesc { ParamName = "Y", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "纵坐标", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "Y:{0}", Group = "ROI", Tip = "区域左上角 Y（图像像素，从 0 起）。" },
             new TaskParamDesc { ParamName = "宽", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "宽:{0}", Group = "ROI", Tip = "0 = 到图像右边缘；超出自动裁进图像内。" },

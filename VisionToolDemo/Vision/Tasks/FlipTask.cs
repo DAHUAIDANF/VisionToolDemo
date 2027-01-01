@@ -17,6 +17,7 @@ public class FlipTask : IVisionTask
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "{0} (0水平 1垂直 2双向)",
+                Tip = "取值范围 0~2，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

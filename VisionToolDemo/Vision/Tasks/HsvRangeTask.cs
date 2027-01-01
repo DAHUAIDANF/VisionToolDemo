@@ -15,56 +15,62 @@ namespace VisionToolDemo.Vision.Tasks
         {
             new TaskParamDesc
             {
-                ParamName = "H低",
+                ParamName = "色相下限",
                 Min = 0,
                 Max = 179,
                 DefaultValue = 0,
                 DisplayFormat = "H低:{0}",
+                Tip = "取值范围 0~179，默认 0；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "H高",
+                ParamName = "色相上限",
                 Min = 0,
                 Max = 179,
                 DefaultValue = 30,
                 DisplayFormat = "H高:{0}",
+                Tip = "取值范围 0~179，默认 30；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "S低",
+                ParamName = "饱和度下限",
                 Min = 0,
                 Max = 255,
                 DefaultValue = 120,
                 DisplayFormat = "S低:{0}",
+                Tip = "取值范围 0~255，默认 120；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "S高",
+                ParamName = "饱和度上限",
                 Min = 0,
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "S高:{0}",
+                Tip = "取值范围 0~255，默认 255；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "V低",
+                ParamName = "明度下限",
                 Min = 0,
                 Max = 255,
                 DefaultValue = 100,
                 DisplayFormat = "V低:{0}",
+                Tip = "取值范围 0~255，默认 100；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
-                ParamName = "V高",
+                ParamName = "明度上限",
                 Min = 0,
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "V高:{0}",
+                Tip = "取值范围 0~255，默认 255；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             }
         };

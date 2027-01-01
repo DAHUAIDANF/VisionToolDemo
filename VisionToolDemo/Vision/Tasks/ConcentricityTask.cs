@@ -41,7 +41,8 @@ namespace VisionToolDemo.Vision.Tasks
         public override TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc { ParamName = "阈值", Min = 0, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "取样" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "取样" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "极性:{0}", Group = "取样", Tip = "工件整体是亮还是暗。" +
                 "内外圆的明暗关系**不影响**结果，只看外轮廓。" },
@@ -52,11 +53,12 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "壁厚采样数", Min = 8, Max = 720, DefaultValue = 180,
                 DisplayFormat = "采样:{0}", Group = "取样", Tip = "沿内圆周取多少个方向量壁厚。" +
                 "调大更细但更慢，180 对应每 2 度一个采样。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
-                DisplayFormat = "当量:{0}um", Group = "换算" },
-            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
+                DisplayFormat = "当量:{0}um",
+                Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
+            new TaskParamDesc { ParamName = "公差上限（像素）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "公差:{0}px", Group = "判定", Tip = "同心度合格线（两圆心距离），像素单位。0=不判。" },
-            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "公差上限（微米）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填。需要先填像素当量；两项都填时按 px 判。" },
         ];
 

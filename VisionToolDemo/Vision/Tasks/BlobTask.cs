@@ -24,7 +24,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 255,
                 DefaultValue = 127,
-                DisplayFormat = "阈值:{0}"
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             },
             new TaskParamDesc
             {
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 1,
                 DefaultValue = 1,
-                DisplayFormat = "前景:{0}"
+                DisplayFormat = "前景:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。"
             },
             new TaskParamDesc
             {
@@ -40,7 +42,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 1,
                 Max = 20000,
                 DefaultValue = 100,
-                DisplayFormat = "MinArea:{0}"
+                DisplayFormat = "MinArea:{0}",
+                Tip = "小于该面积的连通域按噪声丢掉，避免灰尘、毛刺被判成缺陷。"
             }
         };
 

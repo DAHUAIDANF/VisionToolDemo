@@ -20,6 +20,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "最大值:{0}",
+                Tip = "高于这个值的结果按异常处理。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -29,15 +30,17 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 31,
                 DefaultValue = 11,
                 DisplayFormat = "块:{0}",
+                Tip = "取值范围 3~31，默认 11；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = true
             },
             new TaskParamDesc
             {
-                ParamName = "C偏移",
+                ParamName = "常数偏移",
                 Min = -20,
                 Max = 20,
                 DefaultValue = 2,
                 DisplayFormat = "C:{0}",
+                Tip = "取值范围 -20~20，默认 2；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             ..RoiRegion.ParamDescs(),

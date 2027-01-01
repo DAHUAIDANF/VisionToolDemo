@@ -24,7 +24,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 255,
                 DefaultValue = 127,
-                DisplayFormat = "阈值:{0}"
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
             },
             new TaskParamDesc
             {
@@ -32,7 +33,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0,
                 Max = 1,
                 DefaultValue = 1,
-                DisplayFormat = "前景:{0}"
+                DisplayFormat = "前景:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。"
             },
             // 良品分数线：追加在参数表末尾，绝不插在中间——已保存的链按 Values 下标取参，
             // 中间插一个会让所有旧链的阈值/极性整体错位。默认 0=不判，旧链行为完全不变。
@@ -80,8 +82,8 @@ namespace VisionToolDemo.Vision.Tasks
                     return list;
                 }
                 var st = ResultState.Ok;
-                list.Add(R.At("圆心X", FitCx, FitCx, FitCy, "px", 2, st));
-                list.Add(R.At("圆心Y", FitCy, FitCx, FitCy, "px", 2, st));
+                list.Add(R.At("圆心横坐标", FitCx, FitCx, FitCy, "px", 2, st));
+                list.Add(R.At("圆心纵坐标", FitCy, FitCx, FitCy, "px", 2, st));
                 list.Add(R.Num("半径", FitR, "px", 2, st));
 
                 // 圆度 = 短轴/长轴。有了「圆度下限」这才是一条真判定：

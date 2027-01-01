@@ -36,7 +36,8 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "取样:{0}", Group = "取样", Tip = "0二值轮廓：先阈值化再取轮廓，适合干净边界。" +
                 "1亚像素边缘：用灰度梯度+抛物线拟合定位，精度到 0.1px，适合尺寸量测。" },
             new TaskParamDesc { ParamName = "阈值", Min = 1, Max = 255, DefaultValue = 127,
-                DisplayFormat = "阈值:{0}", Group = "取样" },
+                DisplayFormat = "阈值:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。", Group = "取样" },
             new TaskParamDesc { ParamName = "极性 0亮1暗", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "极性:{0}", Group = "取样", Tip = PolarityTip },
             new TaskParamDesc { ParamName = "扫描步长", Min = 1, Max = 50, DefaultValue = 1,
@@ -47,13 +48,13 @@ namespace VisionToolDemo.Vision.Tasks
                 "边缘被噪声断成几段时调大（2~5）能把断口接上。" },
             new TaskParamDesc { ParamName = "最小面积%", Min = 0, Max = 100, DefaultValue = 0,
                 DisplayFormat = "面积:{0}%", Group = "取样", Tip = "过滤小于图面此比例的轮廓，用于排除噪声小块。" },
-            new TaskParamDesc { ParamName = "像素当量um", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "像素当量（微米）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "当量:{0}um", Group = "换算", Tip = "每个像素代表多少微米。" +
                 "设为 0 只输出像素单位；设了则同时输出 mm 和 px/mm 归一化直线度。" },
-            new TaskParamDesc { ParamName = "公差上限px", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "公差上限（像素）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "公差:{0}px", Group = "判定", Tip = "直线度合格线（包容带宽度），像素单位。0=不判。" +
                 "没有标定时先跑一次看读数，再填一个略大于该读数的值。" },
-            new TaskParamDesc { ParamName = "公差上限um", Min = 0, Max = 100000, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "公差上限（微米）", Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "公差:{0}um", Group = "判定", Tip = "同上，按微米填（图纸给的是 mm/µm）。" +
                 "需要先填像素当量；两项都填时按 px 那一项判。" },
         ];
@@ -63,7 +64,7 @@ namespace VisionToolDemo.Vision.Tasks
 
         protected override void AddExtraItems(List<ResultItem> list)
         {
-            list.Add(R.Num("残差RMS", Rms, "px", 3));
+            list.Add(R.Num("残差均方根", Rms, "px", 3));
             list.Add(R.Num("拟合角度", AngleDeg, "deg", 2));
             if (MmPerPixel > 0)
                 list.Add(R.Num("归一化直线度", StraightnessPerMm, "px/mm", 4));

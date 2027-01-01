@@ -97,6 +97,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 4000,
                 DefaultValue = 1600,
                 DisplayFormat = "上限:{0}px",
+                Tip = "取值范围 0~4000，默认 1600；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -107,6 +108,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 80,
                 DefaultValue = 30,
                 DisplayFormat = "判暗:{0}%",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -117,6 +119,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 150,
                 DefaultValue = 90,
                 DisplayFormat = "锐度:{0}%",
+                Tip = "取值范围 50~150，默认 90；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -127,6 +130,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 50,
                 DefaultValue = 5,
                 DisplayFormat = "节距≥{0}px",
+                Tip = "低于这个值的结果按无效或噪声处理。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -134,18 +138,19 @@ namespace VisionToolDemo.Vision.Tasks
                 // ZXing 增强层总开关（默认开）：多码 QR 补充 + 印刷 DataMatrix/Aztec/PDF417 兜底
                 // + 1D 格式兜底（Code128/Code39/ITF/Codabar 等）。关=回到纯 OpenCV+自研引擎，
                 // 用于排查疑似 ZXing 误检的场景。
-                ParamName = "ZXing增强",
+                ParamName = "备用引擎增强",
                 Min = 0,
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "ZXing:{0}",
+                Tip = "取值范围 0~1，默认 1；先按默认值跑通，再按实测结果微调。",
                 ForceOdd = false
             },
             new TaskParamDesc
             {
                 // 识别格式收窄：默认全部。只测单一码型时把范围收窄可显著降低误检
                 // （例如产线只打 QR，把"仅QR"打开后 1D 与 DataMatrix 都不会再去试）。
-                ParamName = "识别格式 0全部1仅2D2仅1D3仅QR",
+                ParamName = "识别格式（0全部 1仅二维码 2仅一维码 3仅高密度）",
                 Min = 0,
                 Max = 3,
                 DefaultValue = 0,

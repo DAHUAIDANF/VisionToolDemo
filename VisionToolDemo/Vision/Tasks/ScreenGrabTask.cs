@@ -38,10 +38,12 @@ namespace VisionToolDemo.Vision.Tasks
                 Tip = "0全屏：抓所有显示器拼成的整个虚拟桌面。\n" +
                 "1主屏：只抓主显示器。\n" +
                 "2自定义：用下面的 X/Y/宽/高 指定区域（屏幕坐标，可超出后自动裁剪）。" },
-            new TaskParamDesc { ParamName = "X", Min = -10000, Max = 10000, DefaultValue = 0,
-                DisplayFormat = "X:{0}", Group = "截图" },
-            new TaskParamDesc { ParamName = "Y", Min = -10000, Max = 10000, DefaultValue = 0,
-                DisplayFormat = "Y:{0}", Group = "截图" },
+            new TaskParamDesc { ParamName = "横坐标", Min = -10000, Max = 10000, DefaultValue = 0,
+                DisplayFormat = "X:{0}",
+                Tip = "取值范围 -10000~10000，默认 0；先按默认值跑通，再按实测结果微调。", Group = "截图" },
+            new TaskParamDesc { ParamName = "纵坐标", Min = -10000, Max = 10000, DefaultValue = 0,
+                DisplayFormat = "Y:{0}",
+                Tip = "取值范围 -10000~10000，默认 0；先按默认值跑通，再按实测结果微调。", Group = "截图" },
             new TaskParamDesc { ParamName = "宽", Min = 0, Max = 10000, DefaultValue = 800,
                 DisplayFormat = "宽:{0}", Group = "截图", Tip = "0 = 从 X 到屏幕右边缘" },
             new TaskParamDesc { ParamName = "高", Min = 0, Max = 10000, DefaultValue = 600,
@@ -61,7 +63,7 @@ namespace VisionToolDemo.Vision.Tasks
                 "文件名自动带时间戳（截图_20260514_103045_123.png），不会覆盖旧文件。\n" +
                 "目录：节点属性里「文本」框填（支持 {变量}）；留空则用**程序所在目录**下的“截图”文件夹。\n" +
                 "**干跑时不写文件**，只在日志里说明本该存到哪里。" },
-            new TaskParamDesc { ParamName = "保存格式 0PNG1JPG2BMP", Min = 0, Max = 2, DefaultValue = 0,
+            new TaskParamDesc { ParamName = "保存格式（0无损 1高压缩 2位图）", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "格式:{0}", Group = "保存",
                 Tip = "PNG 无损（推荐留档）；JPG 体积小；BMP 最大但无压缩。" },
         ];

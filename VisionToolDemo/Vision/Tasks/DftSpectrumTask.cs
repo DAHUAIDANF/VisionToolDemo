@@ -22,7 +22,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 10,
                 Max = 1000,
                 DefaultValue = 100,
-                DisplayFormat = "增益:{0}%"
+                DisplayFormat = "增益:{0}%",
+                Tip = "取值范围 10~1000，默认 100；先按默认值跑通，再按实测结果微调。"
             }
         };
 

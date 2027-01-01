@@ -135,7 +135,7 @@ namespace VisionToolDemo.Vision.Tasks
             },
             new TaskParamDesc
             {
-                ParamName = "面积占比上限x1000",
+                ParamName = "面积占比上限（×1000）",
                 Min = 0, Max = 100000, DefaultValue = 0,
                 DisplayFormat = "面积≤{0}/1000%",
                 Group = "判定",

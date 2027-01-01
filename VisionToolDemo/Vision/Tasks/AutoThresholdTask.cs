@@ -27,7 +27,7 @@ namespace VisionToolDemo.Vision.Tasks
         [
             new TaskParamDesc
             {
-                ParamName = "模式 0全局Otsu 1自适应 2谷底",
+                ParamName = "阈值模式（0最大类间方差 1自适应 2谷底）",
                 Min = 0,
                 Max = 2,
                 DefaultValue = 0,
@@ -59,6 +59,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 80,
                 DefaultValue = 0,
                 DisplayFormat = "bias:{0}",
+                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
                 Group = "阈值"
             },
             new TaskParamDesc
@@ -68,6 +69,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "pol:{0}",
+                Tip = "0=目标比背景亮，1=目标比背景暗。选反了会把成片背景当成目标。",
                 Group = "阈值"
             },
             new TaskParamDesc
@@ -78,6 +80,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 15,
                 DefaultValue = 3,
                 DisplayFormat = "denoise:{0}",
+                Tip = "卷积核用奇数（3/5/7）：越大越能压噪点，细边也越容易糊。",
                 ForceOdd = true,
                 Group = "阈值"
             },
