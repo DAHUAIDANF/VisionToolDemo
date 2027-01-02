@@ -173,13 +173,79 @@ namespace VisionToolDemo.Tests
             Assert.True(task.TplKeyPoints > 0);
 
             var items = task.LastResultItems;
-            var pairs = items.First(i => i.Name == "匹配对数");
+            // 判定项必须是"内点数"：面板上显示的数就是下判定用的数，不能显示初匹配对数却按内点判
+            var pairs = items.First(i => i.Name == "内点数");
             Assert.StartsWith("≤", pairs.LimitText);          // 公差列直接显示最小匹配数
-            Assert.Equal(task.GoodMatches.ToString(), pairs.Value);
+            Assert.Equal(task.Inliers.ToString(), pairs.Value);
+            Assert.True(task.Inliers <= task.GoodMatches,      // 内点是初匹配的子集
+                $"内点 {task.Inliers} 不应多于初匹配 {task.GoodMatches}");
+            Assert.True(task.Inliers > 0);
 
             var verdict = items.FirstOrDefault(i => i.State != ResultState.Info);
             Assert.NotNull(verdict);
             Assert.Equal(task.Found ? ResultState.Ok : ResultState.Ng, verdict!.State);
+        }
+
+        /// <summary>
+        /// 短边 32~63 的模板：以前 patchSize 固定 31 时这段是"名义支持、实际 0 点"的真空区，
+        /// 现在 patch 降到 15、边距 7~15，必须真能提到点，不能再拿"模板尺寸够"当借口。
+        /// </summary>
+        [Fact]
+        public void 短边不足64的模板改用小patch_不再一个点都提不出()
+        {
+            var rnd = new Random(7);
+            using var scene = new Mat(240, 320, MatType.CV_8UC1, Scalar.All(240));
+            for (int i = 0; i < 18; i++)
+            {
+                int cx = rnd.Next(30, 290), cy = rnd.Next(30, 210);
+                int ax = rnd.Next(6, 22), ay = rnd.Next(5, 16);
+                double ang = rnd.Next(0, 180);
+                Cv2.Ellipse(scene, new Point(cx, cy), new Size(ax, ay), ang, 0, 360,
+                    new Scalar(rnd.Next(20, 90)), -1, LineTypes.AntiAlias);
+            }
+
+            using var tpl = new Mat(scene, new Rect(80, 60, 44, 44)).Clone();   // 短边 44：patch 走 15
+
+            var task = new FeatureMatchTask { TemplateMat = tpl };
+            task.Execute(scene, new[] { 800, 8, 0, 70 });
+
+            Assert.True(task.FeatureAttempted);
+            Assert.DoesNotContain("小于 32x32", task.LastSummary);
+            Assert.True(task.TplKeyPoints > 0,
+                $"44x44 模板仍然 0 个特征点（初匹配 {task.GoodMatches} / 说明 {task.LastSummary}）");
+        }
+
+        /// <summary>
+        /// 低对比度图（背光、同色料）：常规提取点数不足时要过一遍双边 CLAHE 再提，
+        /// 至少做到不崩、结果结构与说明完整 —— 现场靠说明字段判断走了哪条路。
+        /// </summary>
+        [Fact]
+        public void 低对比度图走增强重提且结果结构完整()
+        {
+            // 深灰底 + 略亮的椭圆：对比度只有十来个灰阶
+            var rnd = new Random(9);
+            using var scene = new Mat(240, 320, MatType.CV_8UC1, Scalar.All(120));
+            for (int i = 0; i < 16; i++)
+            {
+                int cx = rnd.Next(30, 290), cy = rnd.Next(30, 210);
+                int ax = rnd.Next(8, 24), ay = rnd.Next(6, 18);
+                Cv2.Ellipse(scene, new Point(cx, cy), new Size(ax, ay), rnd.Next(0, 180), 0, 360,
+                    new Scalar(132 + rnd.Next(0, 8)), -1, LineTypes.AntiAlias);
+            }
+
+            using var tpl = new Mat(scene, new Rect(80, 60, 48, 48)).Clone();
+
+            var task = new FeatureMatchTask { TemplateMat = tpl };
+            var outImg = task.Execute(scene, new[] { 1200, 8, 0, 70 });
+
+            Assert.NotNull(outImg);
+            Assert.False(string.IsNullOrWhiteSpace(task.LastSummary));
+            Assert.True(task.FeatureAttempted);
+            // 增强这条路走过就必须在结果里留痕，不能让现场以为还是原始灰度提的点
+            if (task.ContrastBoosted)
+                Assert.Contains(task.LastResultItems, i => i.Name == "对比度增强");
+            else
+                Assert.True(task.TplKeyPoints > 0 || task.UsedFallback);
         }
     }
 }
