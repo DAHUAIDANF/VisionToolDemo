@@ -181,3 +181,14 @@ python3 tools/check_cn_putext.py
 - 取图逻辑拆到纯逻辑 `Vision/Monitor/MontagePicker.cs`、配置读写拆到 `Vision/Monitor/MontageConfig.cs`，两者都不引用 WPF，可在 Linux 上单测。
 - 页面对主窗口有两个钩子：`IShellPage.OnShown`（首次取图 + 起定时器）、`IPageLeaving.OnHidden`（停定时器）。主窗口 `ShowPage` 在换页前先通知旧页面。
 - 后台取图统一 `Task.Run` + `OnUi` 回投；图像解码用 `FileStream + CacheOption.OnLoad`，**不用路径直开**（否则会锁住正在被产线覆盖的图）。
+
+## 2027-01 增量：参数区与面板式 UI
+
+参数区已经不是"code-behind 建控件"了。新增算子若要一块面板，照这个模式抄，不要再往 `PipelinePage.xaml.cs` 里加 `BuildXxxRow`：
+
+1. **参数行**：`ParameterEditorViewModel.Load(task, values, step)` → `Rows`，XAML 用 `ItemsControl` + `GroupStyle`（按 `Group` 分组）+ `ParamRowTemplateSelector`（`IsText` 分流到数字模板/文本模板）。取值夹取与取奇只在 `SetNumber` 里做（走 `ParamCodec.Normalize`，与执行路径同一套规则），模板里禁止出现夹取算术。
+2. **固定结构的提示面板**（模板/模型/跟踪/掩膜/涂抹）：在 `AttachmentPanelsViewModel` 里加一个 `AttachmentPanel`，`Load` 时决定 `Show(...)` 还是 `Hide()`，按钮用 `PanelAction{Text, Kind}`；XAML 只需摆一个 `Border` + `TextBlock` + `ItemsControl`，按钮统一挂 `PanelAction_Click` 按 `Kind` 分派。
+3. **图上几何交互**：种类判定、提示文案、清除动作都放 `GeomTool`；`GeomHintViewModel` 只对外暴露 `Visible/Text/Actions/Kind`。**不要**在 View 里再写第二份"哪类算子算哪类几何"的判定。
+4. **面板收起必须清空按钮集合**（`AttachmentPanel.Hide()`）：否则换算子后旧按钮还在，点下去会打到上一个算子。
+5. 需要窗口/鼠标/`Mat→BitmapSource` 的事（文件对话框、图上选区、拖拽中间态、缩略图渲染）留在 View，其余全部进 VM。
+6. 新增面板要配单测：断言"这个算子该显示哪块、状态文字含什么、给哪些按钮"，`AttachmentPanelsViewModelTests` / `GeomHintViewModelTests` 是现成模板。

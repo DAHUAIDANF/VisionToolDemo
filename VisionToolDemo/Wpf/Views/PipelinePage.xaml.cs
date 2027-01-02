@@ -571,13 +571,8 @@ namespace VisionToolDemo.Wpf.Views
                 return;
             }
 
-            // 特殊算子的面板顶部说明与按钮（掩膜/涂抹/几何交互）仍然由本类构建：
-            // 它们是"视图专用的一次性 UI"，与参数行不同，没必要为它们造 ViewModel。
-            if (task is MaskTask mm)
-                BuildMaskHint(mm, ParamHintHost);
-            if (task is PaintBrushTask pb)
-                BuildPaintHint(pb, ParamHintHost);
-
+            // 掩膜/涂抹/几何三类提示条已由 AttachmentPanelsViewModel 统一渲染（见 Panels.Load），
+            // 这里的 ParamHintHost 只剩"没有参数"时的占位文字。
             // 行模型/分组/ROI 补位/取值夹取都在 ParameterEditorViewModel（U1）；
             // 这里只把行集合接到 ItemsControl，按 Group 分组，模板在 XAML 里。
             var rows = ParamsVm.Load(task, values, step);
@@ -591,6 +586,8 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>操作员角色下附件面板只读（与参数区同权限口径）。</summary>
         private void SetPanelsEnabled(bool enabled)
         {
+            MaskCard.IsEnabled = enabled;
+            PaintCard.IsEnabled = enabled;
             GeomCard.IsEnabled = enabled;
             TemplateCard.IsEnabled = enabled;
             ModelCard.IsEnabled = enabled;
@@ -685,6 +682,24 @@ namespace VisionToolDemo.Wpf.Views
                 case ViewModels.PanelActionKind.重置目标:
                     Vm.TrackReset(step);
                     break;
+                case ViewModels.PanelActionKind.清除掩膜:
+                    if (_paramTask is MaskTask mk)
+                    {
+                        mk.ClearMask();                                        // 清掉框选与笔刷
+                        BuildParams(_paramTask, _paramStep != null ? _paramStep.Values : Vm.BrowserValues, _paramStep);
+                        RunChainSilently();                                    // 清掉后立即重跑，结果图恢复原样
+                        SetStatus("掩膜已清除，结果图恢复原图");
+                    }
+                    break;
+                case ViewModels.PanelActionKind.清除涂抹:
+                    if (_paramTask is PaintBrushTask pt)
+                    {
+                        pt.ClearStroke();
+                        BuildParams(_paramTask, _paramStep != null ? _paramStep.Values : Vm.BrowserValues, _paramStep);
+                        RunChainSilently();
+                        SetStatus("涂抹已清除，结果图恢复原图");
+                    }
+                    break;
                 case ViewModels.PanelActionKind.清除几何:
                     ViewModels.GeomTool.ClearGeometry(_paramTask, ViewModels.GeomTool.Of(_paramTask));
                     ResetGeomToolState();                                   // 拖拽中间态与预览图形一起复位
@@ -707,38 +722,6 @@ namespace VisionToolDemo.Wpf.Views
             FillRoiFromSelection(step);
             // 面板行显示的是同一份参数数组，填充后要让它重新读值（否则界面还是旧数字）
             foreach (var row in ParamsVm.Rows) row.Refresh();
-        }
-
-        /// <summary>涂抹算子的参数区顶部说明：怎么涂、怎么切坐标方式、怎么清除。</summary>
-        private void BuildPaintHint(PaintBrushTask paint, StackPanel host)
-        {
-            var tip = new TextBlock
-            {
-                Text = paint.HasStroke
-                    ? "已涂 {N} 笔：方式=0 时继续在「原图」上按住左键涂抹；方式=1 时填坐标 X/Y（每次运行涂一个圆）；下方按钮可清除。".Replace("{N}", paint.BrushStrokes.Count.ToString())
-                    : "未涂抹：方式=0 时在「原图」上按住左键拖动涂抹（颜色/半径在下面参数调）；方式=1 时填坐标 X/Y 即可。",
-                Style = (Style)FindResource("DimText"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 6),
-            };
-            host.Children.Add(tip);
-
-            var clear = new Button
-            {
-                Content = paint.HasStroke ? "清除涂抹（重新涂）" : "（还没有涂抹内容）",
-                IsEnabled = paint.HasStroke,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 0, 0, 8),
-                Padding = new Thickness(10, 3, 10, 3),
-            };
-            clear.Click += (_, _) =>
-            {
-                paint.ClearStroke();
-                BuildParams(paint, _editing != null ? _editing.Values : _browserValues, _editing);
-                RunChainSilently();
-                SetStatus("涂抹已清除，结果图恢复原图");
-            };
-            host.Children.Add(clear);
         }
 
         /// <summary>需要模板的算子：导入模板 / 用图上选区裁模板 / 清除</summary>
@@ -1245,39 +1228,6 @@ namespace VisionToolDemo.Wpf.Views
             if (_browserTask is WatershedTask wb) return wb.Seeds;
             if (_browserTask is FloodFillSegmentTask fb) return fb.Seeds;
             return null;
-        }
-
-        /// <summary>掩膜算子参数面板顶部：说明怎么设掩膜 + 「清除掩膜」按钮。
-        /// 用户先看到的必须是"怎么把掩膜画出来"，而不是一堆数字。</summary>
-        private void BuildMaskHint(MaskTask mask, StackPanel host)
-        {
-            var tip = new TextBlock
-            {
-                Text = mask.HasAny
-                    ? "掩膜已设置：模式 1/2 在「原图」上左键拖框（重新拖 = 换区域）；模式 3 按住左键涂抹；下方按钮可清除。"
-                    : "未设置掩膜：在「原图」上左键拖框设置矩形/内切圆（模式 1/2），或按住左键自由涂抹（模式 3）。",
-                Style = (Style)FindResource("DimText"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 6),
-            };
-            host.Children.Add(tip);
-
-            var clear = new Button
-            {
-                Content = mask.HasAny ? "清除掩膜（重新画）" : "（还没有掩膜内容）",
-                IsEnabled = mask.HasAny,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 0, 0, 8),
-                Padding = new Thickness(10, 3, 10, 3),
-            };
-            clear.Click += (_, _) =>
-            {
-                mask.ClearMask();                    // 清掉框选与笔刷
-                BuildParams(mask, _editing != null ? _editing.Values : _browserValues, _editing);
-                RunChainSilently();                  // 清掉后立即重跑，结果图恢复原样
-                SetStatus("掩膜已清除，结果图恢复原图");
-            };
-            host.Children.Add(clear);
         }
 
         /// <summary>把当前种子列表画到 Overlay 上（图像坐标 → 显示坐标，跟随缩放/平移）。

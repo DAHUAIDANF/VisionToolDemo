@@ -260,10 +260,21 @@ public sealed class BlurTask : TypedVisionTask<BlurParams>
 ### 6.5 目标口径修正（诚实结论）
 
 - 原定"code-behind < 1200 行"在不动画布交互的前提下**不可达**：画布交互（`View_MouseLeftButtonUp` 384 行 + `MouseLeftButtonDown` 170 + `MouseMove` 111 + `PreviewKeyDown` 44 = 709 行）与 `BuildGeomHint`(168 行) 属于必要视图逻辑，按原判断也应留 View。
-- 修正后的验收口径：**所有"能脱离窗口独立成立的逻辑"都不在 code-behind**（参数取值、面板按钮集合、判定与状态文案、链操作均已迁出），View 只剩"控件创建 + 事件分发 + 直接操作 Mat/画布"。按此口径，剩余可迁的只有链列表（U3）与对话框（U4），预计最终落在 1800~2000 行。
+- 现状：`PipelinePage.xaml.cs` **2610 → 2117 行（−493，−19%）**，`ParameterEditorViewModel` / `AttachmentPanelsViewModel` / `GeomHintViewModel` 三个新 VM 承担全部参数与面板逻辑。
+- 剩余 2117 行的构成（实测方法行数）：画布交互 709 行（`View_MouseLeftButtonUp` 384 / `MouseLeftButtonDown` 170 / `MouseMove` 111 / `PreviewKeyDown` 44）、`PanelAction_Click` 89 行分派、构造函数 70 行、`BuildParams` 39 行、`RenderView`/`ApplyViewTransform`/`OnShown`/`PromptSaveResultImage` 等零碎。**这几类都只能留 View**：它们直接操作鼠标坐标、控件可见性与 `Mat→BitmapSource`。
+- 修正后的验收口径：**所有"能脱离窗口独立成立的逻辑"都不在 code-behind**（参数取值、面板按钮集合、判定与状态文案、链操作均已迁出），View 只剩"控件创建 + 事件分发 + 直接操作 Mat/画布"。按此口径，链列表与结果面板本来就是 MVVM，U1a/U1b/U2/U3/U4 已把可迁的全部迁出，2117 行就是这套 UI 的下限。
 
-### 6.6 风险与已知限制
+### 6.6 U4：掩膜 / 涂抹提示条（已完）
 
-- `ParameterEditorViewModelTests`（7 个）只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端验证的是三工程编译（0 错误 0 警告）+ 四项静态检查通过，**用例执行结果待 CI 或本机确认**。
+- 这两块与几何提示条同构（一行说明 + 一个"清除"按钮），也一并收进 `AttachmentPanelsViewModel`：新增 `Mask` / `Paint` 两个 `AttachmentPanel` 与 `PanelActionKind.清除掩膜` / `清除涂抹`。
+- XAML 加 `MaskCard` / `PaintCard`（与 `GeomCard` 同结构），`BuildMaskHint`(33 行) 与 `BuildPaintHint`(32 行) 删除。
+- 清除后的"重跑 + 回状态栏"仍在 View（`BuildParams` → `RunChainSilently` → `SetStatus`），因为要碰链与状态栏。
+- 新增 2 个用例（掩膜/涂抹在未设置状态下不给清除按钮）。`AttachmentPanelsViewModelTests` 共 8 例。
+
+**行数变化（实测）**：`PipelinePage.xaml.cs` 2167 → **2117 行**（−50）。
+
+### 6.7 风险与已知限制
+
+- `ParameterEditorViewModelTests`（7 个）、`AttachmentPanelsViewModelTests`（8 个）、`GeomHintViewModelTests`（7 个）、`TypedVisionTaskTests`（5 个）只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端验证的是三工程编译（0 错误 0 警告）+ 四项静态检查通过，**用例执行结果待 CI 或本机确认**。
 - `ParamsVm` 是页面级单例：一次只服务一个算子的面板。多标签同时编辑不在当前 UI 模型内（原本也不支持），不引入新约束。
 - 数字输入框用 `UpdateSourceTrigger=PropertyChanged`：输入过程中被夹取的值会立刻回显（如上限 10 时输入 12 显示 10），属预期；空串不写回，旧值保留。

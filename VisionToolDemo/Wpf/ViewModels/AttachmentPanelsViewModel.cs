@@ -28,6 +28,8 @@ namespace VisionToolDemo.Wpf.ViewModels
         框选目标 = 8,
         重置目标 = 9,
         清除几何 = 10,
+        清除掩膜 = 11,
+        清除涂抹 = 12,
     }
 
     /// <summary>附件面板上的一个扁平按钮（文案 + 动作种类）。</summary>
@@ -133,13 +135,54 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>图上几何提示条（卡尺/圆/两线/种子/拟合…）</summary>
         public GeomHintViewModel Geom { get; } = new GeomHintViewModel();
 
+        /// <summary>掩膜提示条（矩形/内切圆/笔刷三种模式共用）</summary>
+        public AttachmentPanel Mask { get; } = new AttachmentPanel();
+
+        /// <summary>涂抹提示条</summary>
+        public AttachmentPanel Paint { get; } = new AttachmentPanel();
+
         /// <summary>按当前算子与链上步骤，刷新三块面板。</summary>
         public void Load(IVisionTask task, PipelineViewModel.ChainStep step)
         {
             LoadTemplate(task, step);
             LoadModel(task);
             LoadTrack(task);
+            LoadMask(task);
+            LoadPaint(task);
             Geom.Load(task);
+        }
+
+        private void LoadMask(IVisionTask task)
+        {
+            if (task is not MaskTask mask)
+            {
+                Mask.Hide();
+                return;
+            }
+
+            bool any = mask.HasAny;
+            Mask.Show(
+                any
+                    ? "掩膜已设置：模式 1/2 在「原图」上左键拖框（重新拖 = 换区域）；模式 3 按住左键涂抹；下方按钮可清除。"
+                    : "未设置掩膜：在「原图」上左键拖框设置矩形/内切圆（模式 1/2），或按住左键自由涂抹（模式 3）。",
+                null,
+                any ? new[] { new PanelAction("清除掩膜（重新画）", PanelActionKind.清除掩膜) } : System.Array.Empty<PanelAction>());
+        }
+
+        private void LoadPaint(IVisionTask task)
+        {
+            if (task is not PaintBrushTask paint)
+            {
+                Paint.Hide();
+                return;
+            }
+
+            bool any = paint.HasStroke;
+            string text = any
+                ? string.Format("已涂 {0} 笔：方式=0 时继续在「原图」上按住左键涂抹；方式=1 时填坐标 X/Y（每次运行涂一个圆）；下方按钮可清除。", paint.BrushStrokes.Count)
+                : "未涂抹：方式=0 时在「原图」上按住左键拖动涂抹（颜色/半径在下面参数调）；方式=1 时填坐标 X/Y 即可。";
+            Paint.Show(text, null,
+                any ? new[] { new PanelAction("清除涂抹（重新涂）", PanelActionKind.清除涂抹) } : System.Array.Empty<PanelAction>());
         }
 
         private void LoadTemplate(IVisionTask task, PipelineViewModel.ChainStep step)

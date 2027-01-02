@@ -90,6 +90,31 @@ namespace VisionToolDemo.Tests
             Assert.True(vm.Track.Visible);
         }
 
+        [Fact(DisplayName = "附件面板：掩膜算子出掩膜提示条，没掩膜时不给清除按钮")]
+        public void MaskOperator_ShowsMaskPanel()
+        {
+            var vm = new AttachmentPanelsViewModel();
+            vm.Load(new MaskTask(), null);
+
+            Assert.True(vm.Mask.Visible);
+            Assert.Contains("未设置掩膜", vm.Mask.StatusText);
+            Assert.Empty(vm.Mask.Actions);                 // 没掩膜就没东西可清
+            Assert.False(vm.Paint.Visible);
+            Assert.False(vm.Geom.Visible);
+        }
+
+        [Fact(DisplayName = "附件面板：涂抹算子出涂抹提示条，没涂抹时不给清除按钮")]
+        public void PaintOperator_ShowsPaintPanel()
+        {
+            var vm = new AttachmentPanelsViewModel();
+            vm.Load(new PaintBrushTask(), null);
+
+            Assert.True(vm.Paint.Visible);
+            Assert.Contains("未涂抹", vm.Paint.StatusText);
+            Assert.Empty(vm.Paint.Actions);
+            Assert.False(vm.Mask.Visible);
+        }
+
         [Fact(DisplayName = "附件面板：空算子时三块全收起")]
         public void NoTask_HidesAllPanels()
         {
