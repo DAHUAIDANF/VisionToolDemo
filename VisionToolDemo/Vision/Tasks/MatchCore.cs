@@ -12,8 +12,32 @@ namespace VisionToolDemo.Vision.Tasks
     /// 放在一处，才能保证口径一致：要么都防住，要么都不防。
     ///
     /// 全部方法都是无状态的纯函数（不碰全局变量、不改入参 Mat），可以被任一算子直接调用。
+    /// 可见性是 public 而非 internal：测试要直接钉住"去重与行列排序"的口径
+    /// （同一张图两个算子算出不同行列号，是最难现场排查的一类问题），下游导出也要用同一套。
     /// </summary>
-    internal static class MatchCore
+    /// <summary>
+    /// 多目标逐个输出（含阵列行列号）。
+    /// 阵列件一次要判 10~20 个位置，只给"最佳目标 + 个数"等于让人拿尺子在图上数；
+    /// 给出"行/列 + 中心 + 分数"之后，下游规则步骤才能逐件判定、按行列号对应工位。
+    /// </summary>
+    public sealed class MatchTarget
+    {
+        /// <summary>排序后的序号（1 起，按行列顺序）</summary>
+        public int Index { get; set; }
+        /// <summary>阵列行号（1 起；按 Y 聚类得来，不是模板给的）</summary>
+        public int Row { get; set; }
+        /// <summary>阵列列号（1 起；同一行内按 X 排序）</summary>
+        public int Col { get; set; }
+        public double CenterX { get; set; }
+        public double CenterY { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        /// <summary>该目标的匹配分数（百分比 0~100）</summary>
+        public double ScorePct { get; set; }
+    }
+
+
+    public static class MatchCore
     {
         /// <summary>模板灰度的最小标准差：低于它视为纯色/无纹理</summary>
         public const double MinTemplateStdDev = 2.0;
@@ -107,20 +131,108 @@ namespace VisionToolDemo.Vision.Tasks
         public static List<Rect> SuppressOverlaps(List<(float Score, Rect R)> hits, int maxKeep,
             double overlapThreshold = OverlapKeepThreshold)
         {
-            var kept = new List<Rect>();
+            // 去重逻辑只保留在 SuppressOverlapsWithScore 一处：两套实现迟早会漂移成
+            // "一个算子去重了、另一个没去重"，表现为同一张图不同算子报出不同的目标个数。
+            var kept = SuppressOverlapsWithScore(hits, maxKeep, overlapThreshold);
+            var rects = new List<Rect>(kept.Count);
+            foreach (var k in kept) rects.Add(k.R);
+            return rects;
+        }
+
+        /// <summary>
+        /// 去重但**保留分数**。原 <see cref="SuppressOverlaps"/> 只回框，把分数丢了，
+        /// 于是结果面板只能报"命中了几个"，没法逐目标报"第 3 个件分数 81%、第 7 个 76%"——
+        /// 阵列件里"哪个件最可疑"正是现场要的。去重口径与老方法共用同一段代码，不会漂移。
+        /// </summary>
+        public static List<(float Score, Rect R)> SuppressOverlapsWithScore(List<(float Score, Rect R)> hits, int maxKeep,
+            double overlapThreshold = OverlapKeepThreshold)
+        {
+            var kept = new List<(float Score, Rect R)>();
             if (hits == null || hits.Count == 0) return kept;
-            hits.Sort((a, b) => b.Score.CompareTo(a.Score));
-            foreach (var h in hits)
+            var sorted = new List<(float Score, Rect R)>(hits);
+            sorted.Sort((a, b) => b.Score.CompareTo(a.Score));
+            foreach (var h in sorted)
             {
                 if (kept.Count >= maxKeep) break;
                 bool overlapped = false;
                 foreach (var k in kept)
                 {
-                    if (OverlapRatio(k, h.R) > overlapThreshold) { overlapped = true; break; }
+                    if (OverlapRatio(k.R, h.R) > overlapThreshold) { overlapped = true; break; }
                 }
-                if (!overlapped) kept.Add(h.R);
+                if (!overlapped) kept.Add(h);
             }
             return kept;
+        }
+
+        /// <summary>
+        /// 把去重后的命中框整理成"按行列排好序"的目标列表。
+        ///
+        /// 行聚类不用固定阈值：用命中框中位高度的一半当容差，模板大时容差自动跟着变大，
+        /// 160x120 的模板和 32x24 的模板都不会把相邻两行并成一行。
+        /// 同一行内按 X 排序给列号 —— 于是"第 2 行第 3 个"在任何分辨率下都指同一个物理位置。
+        /// </summary>
+        public static List<MatchTarget> BuildTargets(IReadOnlyList<(float Score, Rect R)> kept)
+        {
+            var list = new List<MatchTarget>();
+            if (kept == null || kept.Count == 0) return list;
+
+            var hs = new List<int>(kept.Count);
+            foreach (var k in kept) hs.Add(k.R.Height > 0 ? k.R.Height : 1);
+            hs.Sort();
+            double rowTol = Math.Max(4.0, hs[hs.Count / 2] * 0.5);
+
+            var ordered = new List<(float Score, Rect R)>(kept);
+            ordered.Sort((a, b) =>
+            {
+                double ay = a.R.Y + a.R.Height / 2.0, by = b.R.Y + b.R.Height / 2.0;
+                int c = ay.CompareTo(by);
+                return c != 0 ? c : (a.R.X).CompareTo(b.R.X);
+            });
+
+            var rows = new List<List<(float Score, Rect R)>>();
+            var rowCenters = new List<double>();
+            foreach (var h in ordered)
+            {
+                double cy = h.R.Y + h.R.Height / 2.0;
+                int hit = -1;
+                for (int i = 0; i < rows.Count; i++)
+                    if (Math.Abs(cy - rowCenters[i]) <= rowTol) { hit = i; break; }
+                if (hit < 0)
+                {
+                    rows.Add(new List<(float Score, Rect R)> { h });
+                    rowCenters.Add(cy);
+                }
+                else
+                {
+                    rows[hit].Add(h);
+                    // 行中心取均值：逐个累加会让同一行的判定中心慢慢漂
+                    double sum = 0;
+                    foreach (var r in rows[hit]) sum += r.R.Y + r.R.Height / 2.0;
+                    rowCenters[hit] = sum / rows[hit].Count;
+                }
+            }
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                row.Sort((a, b) => a.R.X.CompareTo(b.R.X));
+                for (int c = 0; c < row.Count; c++)
+                {
+                    var h = row[c];
+                    list.Add(new MatchTarget
+                    {
+                        Row = r + 1,
+                        Col = c + 1,
+                        CenterX = h.R.X + h.R.Width / 2.0,
+                        CenterY = h.R.Y + h.R.Height / 2.0,
+                        Width = h.R.Width,
+                        Height = h.R.Height,
+                        ScorePct = h.Score * 100.0,
+                    });
+                }
+            }
+            for (int i = 0; i < list.Count; i++) list[i].Index = i + 1;
+            return list;
         }
 
         /// <summary>

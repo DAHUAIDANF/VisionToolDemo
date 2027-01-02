@@ -48,6 +48,27 @@ namespace VisionToolDemo.Vision.Tasks
                     list.Add(R.Int("命中(去重)", DistinctCount, "个"));
                     list.Add(R.Int("原始命中", MatchCount, "个"));
                 }
+                // 逐目标：只给前 4 个的坐标（再多会把结果面板撑成一张表），但要报清"还有几个"
+                if (Targets.Count > 0)
+                {
+                    int maxRow = 1, maxCol = 1;
+                    foreach (var t in Targets)
+                    {
+                        if (t.Row > maxRow) maxRow = t.Row;
+                        if (t.Col > maxCol) maxCol = t.Col;
+                    }
+                    list.Add(R.Text("阵列", string.Format("{0} 行 × {1} 列", maxRow, maxCol)));
+                    int shown = Math.Min(4, Targets.Count);
+                    for (int i = 0; i < shown; i++)
+                    {
+                        var t = Targets[i];
+                        string tag = "目标" + t.Index + "（" + t.Row + "行" + t.Col + "列）";
+                        list.Add(R.At(tag + "横坐标", t.CenterX, Nx(t.CenterX), Ny(t.CenterY), "px", 1));
+                        list.Add(R.At(tag + "纵坐标", t.CenterY, Nx(t.CenterX), Ny(t.CenterY), "px", 1));
+                    }
+                    if (Targets.Count > shown)
+                        list.Add(R.Text("其余目标", string.Format("共 {0} 个，逐个坐标见逐目标导出", Targets.Count)));
+                }
                 list.Add(R.Text("定位精度", SubPixed ? "亚像素" : "整像素"));
                 list.Add(R.Text("说明", LastSummary));
                 return list;
@@ -84,6 +105,13 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>去重后真正画出来的框个数</summary>
         public int DistinctCount { get; private set; }
+
+        /// <summary>
+        /// 逐目标列表（按行列排好序，含中心与分数）。空 = 本次没命中/没跑。
+        /// 阵列件现场要的正是这个：只给"最佳目标 + 个数"等于让人拿尺子在图上数。
+        /// </summary>
+        public IReadOnlyList<MatchTarget> Targets { get; private set; } =
+            Array.Empty<MatchTarget>();
 
         /// <summary>这次是否用上了峰值亚像素</summary>
         public bool SubPixed { get; private set; }
@@ -138,6 +166,7 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = "";
             Found = false;
             BestScore = double.NaN;
+            Targets = Array.Empty<MatchTarget>();
             BestScalePct = 0;
             BestCenter = default;
             BestBox = default;
@@ -251,9 +280,10 @@ namespace VisionToolDemo.Vision.Tasks
                             raw.Add((bestRes.At<float>(p.Item1, p.Item0), new Rect(p.Item0, p.Item1, bestW, bestH)));
                         }
                         MatchCount = raw.Count;
-                        var kept = MatchCore.SuppressOverlaps(raw, MaxDrawnBoxes);
+                        var kept = MatchCore.SuppressOverlapsWithScore(raw, MaxDrawnBoxes);
                         DistinctCount = kept.Count;
-                        foreach (var r in kept) Cv2.Rectangle(dst, r, Scalar.Red, 2);
+                        Targets = MatchCore.BuildTargets(kept);
+                        foreach (var k in kept) Cv2.Rectangle(dst, k.R, Scalar.Red, 2);
 
                         Found = MatchCount > 0;
                         if (Found)

@@ -36,6 +36,26 @@ namespace VisionToolDemo.Vision.Tasks
                 // 不写清楚现场会以为两边对不上。
                 list.Add(R.Int("命中(去重)", DistinctCount, "个"));
                 list.Add(R.Int("原始命中", MatchCount, "个"));
+                if (Targets.Count > 0)
+                {
+                    int maxRow = 1, maxCol = 1;
+                    foreach (var t in Targets)
+                    {
+                        if (t.Row > maxRow) maxRow = t.Row;
+                        if (t.Col > maxCol) maxCol = t.Col;
+                    }
+                    list.Add(R.Text("阵列", string.Format("{0} 行 × {1} 列", maxRow, maxCol)));
+                    int shown = Math.Min(4, Targets.Count);
+                    for (int i = 0; i < shown; i++)
+                    {
+                        var t = Targets[i];
+                        string tag = "目标" + t.Index + "（" + t.Row + "行" + t.Col + "列）";
+                        list.Add(R.At(tag + "横坐标", t.CenterX, Nx(t.CenterX), Ny(t.CenterY), "px", 1));
+                        list.Add(R.At(tag + "纵坐标", t.CenterY, Nx(t.CenterX), Ny(t.CenterY), "px", 1));
+                    }
+                    if (Targets.Count > shown)
+                        list.Add(R.Text("其余目标", string.Format("共 {0} 个，逐个坐标见逐目标导出", Targets.Count)));
+                }
                 if (BestScale > 0) list.Add(R.Int("模板倍率", BestScale, "%"));
                 list.Add(R.At("中心横坐标", BestCenter.X, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
                 list.Add(R.At("中心纵坐标", BestCenter.Y, Nx(BestCenter.X), Ny(BestCenter.Y), "px", 1));
@@ -93,6 +113,14 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>阈值以上的命中点个数（原始计数，重叠位置也算）</summary>
         public int MatchCount { get; private set; }
+
+        /// <summary>
+        /// 逐目标列表（按行列排序，含中心与分数）。空 = 没命中/没跑。
+        /// 与「多尺度模板匹配」同一套（<see cref="MatchCore.BuildTargets"/>），
+        /// 免得同一张图两个算子报出不同的行列号。
+        /// </summary>
+        public IReadOnlyList<MatchTarget> Targets { get; private set; } =
+            Array.Empty<MatchTarget>();
 
         /// <summary>去重后真正画出来的框个数（互相重叠的只留一个）</summary>
         public int DistinctCount { get; private set; }
@@ -224,6 +252,7 @@ namespace VisionToolDemo.Vision.Tasks
             BestScale = 0;
             MatchCount = 0;
             DistinctCount = 0;
+            Targets = Array.Empty<MatchTarget>();
             ScalesTried = 0;
             UsedScales = [];
             CoarseSkipped = 0;
@@ -366,9 +395,10 @@ namespace VisionToolDemo.Vision.Tasks
                             raw.Add((bestResult.At<float>(p.Item1, p.Item0), new Rect(p.Item0, p.Item1, bestTw, bestTh)));
                         }
                         MatchCount = raw.Count;
-                        var kept = MatchCore.SuppressOverlaps(raw, MaxDrawnBoxes);
+                        var kept = MatchCore.SuppressOverlapsWithScore(raw, MaxDrawnBoxes);
                         DistinctCount = kept.Count;
-                        foreach (var r in kept) Cv2.Rectangle(dst, r, Scalar.Red, 2);
+                        Targets = MatchCore.BuildTargets(kept);
+                        foreach (var k in kept) Cv2.Rectangle(dst, k.R, Scalar.Red, 2);
 
                         Found = MatchCount > 0;
                         if (Found)
