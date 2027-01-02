@@ -45,6 +45,14 @@ namespace VisionToolDemo.Vision.Automation
         OpcWrite,       // OPC UA 写入（节点标识 ← 常量或变量）
         MqttRead,       // MQTT 读取（订阅主题的最近一条 → 全局变量）
         MqttPublish,    // MQTT 发布（主题 ← 内容：产线上报 / 联动上位机）
+        // ↓ 自由报文收发节点（TCP / 串口）。同样追加在末尾：Kind 按整数存盘，插中间老图会错位。
+        //   现场大量设备只给一份"报文手册"（条码枪、拧紧枪、老测试仪、称重表、贴标机），
+        //   没有这四个节点，这类设备只能用外挂小程序转发，整个数据链就断了。
+        TcpSend,        // TCP 发送（发送页已连接 TCP 通道；可选等应答 → 全局变量）
+        TcpReceive,     // TCP 接收（只读，设备主动上报或"先发后收"拆两步）
+        SerialSend,     // 串口发送（同上，走采集页已连接的串口）
+        SerialReceive,  // 串口接收（只读）
+        ModbusSlaveWrite, // Modbus 从站写（把结果放进自己的寄存器，等外部主站来读）
     }
 
     /// <summary>一个自动化节点</summary>
@@ -113,6 +121,11 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.OpcWrite => "OPC写入",
             AutoNodeKind.MqttRead => "MQTT读取",
             AutoNodeKind.MqttPublish => "MQTT发布",
+            AutoNodeKind.TcpSend => "TCP发送",
+            AutoNodeKind.TcpReceive => "TCP接收",
+            AutoNodeKind.SerialSend => "串口发送",
+            AutoNodeKind.SerialReceive => "串口接收",
+            AutoNodeKind.ModbusSlaveWrite => "Modbus从站写",
             _ => "结束",
         };
 
@@ -146,6 +159,11 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.OpcWrite => "OPC写入",
             AutoNodeKind.MqttRead => "MQTT读取",
             AutoNodeKind.MqttPublish => "MQTT发布",
+            AutoNodeKind.TcpSend => "TCP发送",
+            AutoNodeKind.TcpReceive => "TCP接收",
+            AutoNodeKind.SerialSend => "串口发送",
+            AutoNodeKind.SerialReceive => "串口接收",
+            AutoNodeKind.ModbusSlaveWrite => "Modbus从站写",
             _ => null,      // VisionOp 的算子由节点自带的 OpName 决定
         };
 
@@ -232,6 +250,28 @@ namespace VisionToolDemo.Vision.Automation
             [
                 ("主题", "如 vision/line1/result；支持 {变量}", false),
                 ("内容", "报文内容（JSON / 文本），支持 {变量}", true),
+            ],
+            AutoNodeKind.TcpSend =>
+            [
+                ("发送内容", "按参数里的格式填：十六进制用空格分隔（01 03 00 00 00 01），文本模式直接写文字。支持 {变量}", false),
+                ("结果变量名（可选）", "应答/发送状态写进这个变量；留空 =「TCP结果」。支持 {变量}", false),
+            ],
+            AutoNodeKind.TcpReceive =>
+            [
+                ("结果变量名（可选）", "收到的数据写进这个变量；留空 =「TCP结果」。支持 {变量}", false),
+            ],
+            AutoNodeKind.SerialSend =>
+            [
+                ("发送内容", "十六进制用空格分隔（01 03 00 00 00 01 84 0A），文本模式直接写文字。支持 {变量}", false),
+                ("结果变量名（可选）", "应答写进这个变量；留空 =「串口结果」", false),
+            ],
+            AutoNodeKind.SerialReceive =>
+            [
+                ("结果变量名（可选）", "收到的数据写进这个变量；留空 =「串口结果」", false),
+            ],
+            AutoNodeKind.ModbusSlaveWrite =>
+            [
+                ("变量名", "来源=变量时，把这个变量的值写进从站寄存器（多个值用逗号分隔 → 连续地址）", false),
             ],
             _ => [],
         };

@@ -1,5 +1,8 @@
 namespace VisionToolDemo.Vision
 {
+    using System;
+    using VisionToolDemo.Vision.Calib;
+
     /// <summary>
     /// 标定数据全局共享：让"畸变FOV标定"算出的内参/畸变系数能被后续算子直接用，
     /// 不必让用户把 9 个数字手工抄到另一个算子里。
@@ -66,6 +69,72 @@ namespace VisionToolDemo.Vision
             }
         }
 
+        // ===== 像素 → 机械坐标（九点标定 / 手眼标定的产物）=====
+
+        // 为什么也放全局：现场跑九点标定的目的是"这条线以后都能换算坐标"，
+        // 而标定算子和使用它的算子是两个独立实例（见 VisionTaskRegistry.CreateTask），
+        // 把变换挂在标定算子上，下游一样拿不到。这里同时保留"谁写的"，
+        // 因为九点标定与手眼标定都会写同一个槽：现场排查"坐标怎么偏了"时，
+        // 第一句要问的就是"现在生效的是哪次标定"。
+
+        private static Affine2D _toRobot;
+        private static string _robotSource = "";
+
+        /// <summary>是否已有可用的像素→机械坐标变换</summary>
+        public static bool HasRobot
+        {
+            get { lock (_lock) return _toRobot != null; }
+        }
+
+        /// <summary>当前生效的像素→机械变换（无则 null）</summary>
+        public static Affine2D Robot
+        {
+            get { lock (_lock) return _toRobot; }
+        }
+
+        /// <summary>当前变换的来源说明（"九点标定"/"手眼标定"），用于结果面板与日志</summary>
+        public static string RobotSource
+        {
+            get { lock (_lock) return _robotSource; }
+        }
+
+        /// <summary>
+        /// 写入像素→机械坐标变换。退化矩阵（行列式接近 0，物理上是"点全在一条线上"）
+        /// 一律拒绝：这种矩阵算出来的坐标不会报错，只会全错，比没有标定更危险。
+        /// </summary>
+        public static bool SetRobot(Affine2D a, string source)
+        {
+            if (a == null) return false;
+            double det = a.Determinant;
+            if (!double.IsFinite(det) || Math.Abs(det) < 1e-12) return false;
+            lock (_lock)
+            {
+                _toRobot = a;
+                _robotSource = source ?? "";
+            }
+            return true;
+        }
+
+        /// <summary>像素坐标 → 机械坐标；无标定返回 false（调用方必须区分"没标定"与"标定算出来 0,0"）</summary>
+        public static bool TryPixelToRobot(double px, double py, out double rx, out double ry)
+        {
+            lock (_lock)
+            {
+                if (_toRobot == null) { rx = ry = 0; return false; }
+                _toRobot.Transform(px, py, out rx, out ry);
+                return true;
+            }
+        }
+
+        public static void ClearRobot()
+        {
+            lock (_lock)
+            {
+                _toRobot = null;
+                _robotSource = "";
+            }
+        }
+
         /// <summary>清空（切换产品/重新标定时用）</summary>
         public static void Clear()
         {
@@ -75,6 +144,8 @@ namespace VisionToolDemo.Vision
                 _fx = _fy = _cx = _cy = 0;
                 _dist = new double[5];
                 MmPerPixel = 0;
+                _toRobot = null;
+                _robotSource = "";
             }
         }
     }

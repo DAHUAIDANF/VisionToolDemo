@@ -305,6 +305,22 @@
                         <TextBox x:Name="GenUdpPortBox" Grid.Column="3" Width="72" Text="{Binding GenUdpPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
+                    <!-- Modbus TCP 从站：本软件把结果交出去，让注塑机/贴标机/上位机来读 -->
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="从站端口" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox Grid.Column="1" Width="72" Text="{Binding ModbusSlavePortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="本软件作为 Modbus TCP 从站监听的端口（默认 1502，1024 以下在 Windows 需要管理员权限）" />
+                        <Button Grid.Column="2" Content="启动从站" Style="{StaticResource FlatButton}" Height="30" Margin="8,0,0,0" Command="{Binding StartModbusSlaveCommand}" ToolTip="启动后外部设备（注塑机/贴标机/上位机）可通过 03/06/16 等功能码读写本机的线圈与保持寄存器" />
+                        <Button Grid.Column="3" Content="停止" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding StopModbusSlaveCommand}" />
+                        <TextBlock Grid.Column="4" Text="{Binding ModbusSlaveStatus}" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
                     <!-- 串口参数 -->
                     <Grid x:Name="GenSerialRow" Margin="0,10,0,0" Visibility="{Binding GenSerialRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>

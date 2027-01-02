@@ -25,6 +25,9 @@ namespace VisionToolDemo.Vision.Tasks
     /// </summary>
     public abstract class CalibTaskBase : VisionTaskBase, IStructuredResult, IStringParamTask
     {
+        /// <summary>本次标定是否已写入全局坐标变换（下游可据此换算机械坐标）</summary>
+        public bool RobotStored { get; private set; }
+
         /// <summary>节点文本槽（视觉链里注入）：点对文件路径</summary>
         public string NodeText { get; set; } = "";
 
@@ -107,6 +110,12 @@ namespace VisionToolDemo.Vision.Tasks
             double limit = hasLimit ? LimitUmUsed / 1000.0 * k : double.NaN;
             Passed = !hasLimit || RmsError <= LimitUmUsed / 1000.0;
 
+            // 标定成功即"整条线生效"：写进全局坐标变换，后续算子/节点用 CalibrationStore
+            // 就能把像素换成机械坐标（标定算子实例与下游实例不是同一个对象，只能走全局）。
+            // 残差超上限时依然写入，但判定是 NG —— 界面上"NG 却已生效"正好提醒现场去复核，
+            // 而"悄悄不生效"会让下游拿不到坐标又不报错，更难查。
+            RobotStored = CalibrationStore.SetRobot(sol.Transform, TaskName);
+
             // 换产品时换一份变换文件：文件跟着点对表放在同目录，名字固定可预判
             if (writeFile && !string.IsNullOrWhiteSpace(pairPath))
             {
@@ -185,6 +194,9 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(hasLimit
                     ? R.Flag("判定", Passed)
                     : R.Text("判定", "—（未设残差上限，不判）"));
+                list.Add(R.Text("全局换算", RobotStored
+                    ? "已生效（下游换算机械坐标可用）"
+                    : "未生效（变换退化，行列式接近 0）"));
                 list.Add(R.Text("变换文件", WrittenFile.Length > 0 ? WrittenFile : "未写（参数里关掉了）"));
                 list.Add(R.Text("说明", LastSummary));
                 return list;

@@ -77,6 +77,12 @@ namespace VisionToolDemo.Vision.External
         /// <summary>OPC UA 连接（null = 未连接）。访问前先拿 Sync 锁。</summary>
         public static OpcUaCommClient Opc;
 
+        /// <summary>
+        /// Modbus TCP 从站：本软件当"被读方"，让注塑机/贴标机/上位机主动来读走结果。
+        /// 与 <see cref="Plc"/>（主站）是相反方向，两者可以同时存在。
+        /// </summary>
+        public static ModbusTcpServer ModbusServer;
+
         /// <summary>断开所有外部连接（窗口关闭时调用，避免残留句柄）</summary>
         public static void DisconnectAll()
         {

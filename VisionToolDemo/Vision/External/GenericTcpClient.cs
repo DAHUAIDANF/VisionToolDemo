@@ -55,7 +55,14 @@ namespace VisionToolDemo.Vision.External
         }
 
         /// <summary>发送并读取一次响应（读到数据或超时为止）。返回错误文本，成功返回 null。</summary>
-        public string SendReceive(byte[] data, out byte[] response)
+        public string SendReceive(byte[] data, out byte[] response) => SendReceive(data, out response, 0);
+
+        /// <summary>
+        /// 发送并读响应，可指定本次超时（毫秒，0 = 用 CommHub.TimeoutMs 的全局设置）。
+        /// 现场不同设备的应答快慢差一个量级（条码枪 20ms、老 PLC 网关 2s），
+        /// 统一超时会让快的等太久、慢的永远收不全，所以允许节点单独指定。
+        /// </summary>
+        public string SendReceive(byte[] data, out byte[] response, int timeoutMs)
         {
             response = null;
             lock (_lock)
@@ -65,36 +72,62 @@ namespace VisionToolDemo.Vision.External
                     if (!IsConnected) { Status = "TCP 未连接"; return Status; }
                     _ns.Write(data, 0, data.Length);
                     _ns.Flush();
-                    using var ms = new System.IO.MemoryStream();
-                    int deadline = Environment.TickCount + CommHub.TimeoutMs;
-                    byte[] buf = new byte[4096];
-                    bool gotAny = false;
-                    while (Environment.TickCount < deadline)
-                    {
-                        if (_ns.DataAvailable)
-                        {
-                            int n = _ns.Read(buf, 0, buf.Length);
-                            if (n <= 0) break;
-                            ms.Write(buf, 0, n);
-                            gotAny = true;
-                        }
-                        else if (gotAny) break;   // 已收到数据且此刻无新数据 → 视为一次完整响应
-                        else System.Threading.Thread.Sleep(5);
-                    }
-                    if (!gotAny)
-                    {
-                        Status = "TCP 响应超时";
-                        return Status;
-                    }
-                    response = ms.ToArray();
-                    Status = "TCP 收发 OK（" + response.Length + " 字节）";
-                    return null;
                 }
                 catch (Exception ex)
                 {
                     Status = "TCP 通信错误：" + ex.Message;
                     return Status;
                 }
+                return ReadLocked(out response, timeoutMs);
+            }
+        }
+
+        /// <summary>
+        /// 只接收（不发送）：用于"设备自己按触发主动上报"或"先发后收是两步"的协议。
+        /// 读到数据且当前无更多数据即视为一次完整响应（与 SendReceive 同一口径）。
+        /// </summary>
+        public string Receive(out byte[] data, int timeoutMs)
+        {
+            data = null;
+            lock (_lock) return ReadLocked(out data, timeoutMs);
+        }
+
+        /// <summary>接收核心（调用方必须已持锁）。</summary>
+        private string ReadLocked(out byte[] data, int timeoutMs)
+        {
+            data = null;
+            try
+            {
+                using var ms = new System.IO.MemoryStream();
+                int total = timeoutMs > 0 ? timeoutMs : CommHub.TimeoutMs;
+                int deadline = Environment.TickCount + Math.Max(10, total);
+                byte[] buf = new byte[4096];
+                bool gotAny = false;
+                while (Environment.TickCount < deadline)
+                {
+                    if (_ns.DataAvailable)
+                    {
+                        int n = _ns.Read(buf, 0, buf.Length);
+                        if (n <= 0) break;
+                        ms.Write(buf, 0, n);
+                        gotAny = true;
+                    }
+                    else if (gotAny) break;   // 已收到数据且此刻无新数据 → 视为一次完整响应
+                    else System.Threading.Thread.Sleep(5);
+                }
+                if (!gotAny)
+                {
+                    Status = "TCP 响应超时";
+                    return Status;
+                }
+                data = ms.ToArray();
+                Status = "TCP 收 OK（" + data.Length + " 字节）";
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Status = "TCP 通信错误：" + ex.Message;
+                return Status;
             }
         }
 

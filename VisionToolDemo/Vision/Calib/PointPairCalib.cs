@@ -51,6 +51,24 @@ namespace VisionToolDemo.Vision.Calib
         public double ApplyX(double px, double py) => A * px + B * py + C;
         public double ApplyY(double px, double py) => D * px + E * py + F;
 
+        /// <summary>一次算出机械 X/Y（下游每帧都要用，避免两次调用重复求值）</summary>
+        public void Transform(double px, double py, out double robX, out double robY)
+        {
+            robX = A * px + B * py + C;
+            robY = D * px + E * py + F;
+        }
+
+        /// <summary>反向：机械 → 像素（把机械手上的目标点位标回图上，让"要抓哪里"看得见）</summary>
+        public bool TryInverse(double robX, double robY, out double px, out double py)
+        {
+            double det = Determinant;
+            if (!double.IsFinite(det) || Math.Abs(det) < 1e-12) { px = py = 0; return false; }
+            double dx = robX - C, dy = robY - F;
+            px = (E * dx - B * dy) / det;
+            py = (-D * dx + A * dy) / det;
+            return true;
+        }
+
         /// <summary>行列式。负 = 图像与机械坐标系手性相反（相机倒装 / 镜像看镜）。</summary>
         public double Determinant => A * E - B * D;
 

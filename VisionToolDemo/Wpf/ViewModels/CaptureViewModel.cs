@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.External;
 using VisionToolDemo.Wpf.Mvvm;
 
@@ -88,6 +89,8 @@ namespace VisionToolDemo.Wpf.ViewModels
             _connectPlc = new RelayCommand(ConnectPlc, () => !IsPlcBusy);
             _disconnectPlc = new RelayCommand(DisconnectPlc, () => !IsPlcBusy);
             _testPlcRead = new RelayCommand(TestPlcRead);
+            _startModbusSlave = new RelayCommand(StartModbusSlave);
+            _stopModbusSlave = new RelayCommand(StopModbusSlave);
             _testPlcWrite = new RelayCommand(TestPlcWrite);
             _connectGen = new RelayCommand(ConnectGeneric, () => !IsGenBusy);
             _disconnectGen = new RelayCommand(DisconnectGeneric, () => !IsGenBusy);
@@ -436,6 +439,48 @@ namespace VisionToolDemo.Wpf.ViewModels
             });
         }
 
+        /// <summary>启动 Modbus TCP 从站：让注塑机/贴标机/上位机来读走结果</summary>
+        private void StartModbusSlave()
+        {
+            try
+            {
+                int port = ParseInt(ModbusSlavePortText, 1502);
+                if (port < 1 || port > 65535)
+                {
+                    ModbusSlaveStatus = "端口非法（1~65535）：" + ModbusSlavePortText;
+                    return;
+                }
+                if (CommHub.ModbusServer != null && CommHub.ModbusServer.Running
+                    && CommHub.ModbusServer.Port != port)
+                {
+                    CommHub.ModbusServer.Stop();
+                    CommHub.ModbusServer = null;
+                }
+                CommHub.ModbusServer ??= new ModbusTcpServer(port);
+                string err = CommHub.ModbusServer.Start();
+                ModbusSlaveStatus = err ?? ("已启动，监听端口 " + port + "（0 区线圈 / 4 区保持寄存器均可读写）");
+            }
+            catch (Exception ex)
+            {
+                ModbusSlaveStatus = "启动失败：" + ex.Message;
+                AppLog.Warn("Modbus 从站启动失败", ex);
+            }
+        }
+
+        private void StopModbusSlave()
+        {
+            try
+            {
+                CommHub.ModbusServer?.Stop();
+                ModbusSlaveStatus = "已停止（端口 " + (CommHub.ModbusServer?.Port ?? 0) + " 已释放）";
+            }
+            catch (Exception ex)
+            {
+                ModbusSlaveStatus = "停止失败：" + ex.Message;
+                AppLog.Warn("Modbus 从站停止失败", ex);
+            }
+        }
+
         private void TestPlcRead()
         {
             CaptureConfig cfg = CollectConfig();
@@ -597,6 +642,17 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         private string _genTcpPortText = "";
         public string GenTcpPortText { get => _genTcpPortText; set => Set(ref _genTcpPortText, value); }
+
+        // ---- Modbus 从站（把结果交给外部设备读走）----
+        private string _modbusSlavePortText = "1502";
+
+        /// <summary>从站监听端口（文本输入，保存时解析；非法值回落到 1502）</summary>
+        public string ModbusSlavePortText { get => _modbusSlavePortText; set => Set(ref _modbusSlavePortText, value); }
+
+        private string _modbusSlaveStatus = "未启动";
+
+        /// <summary>从站状态说明（含端口/连接数/错误数，粘贴给电气工程师就能定位问题）</summary>
+        public string ModbusSlaveStatus { get => _modbusSlaveStatus; set => Set(ref _modbusSlaveStatus, value); }
 
         private string _genUdpIp = "";
         public string GenUdpIp { get => _genUdpIp; set => Set(ref _genUdpIp, value); }
@@ -1146,6 +1202,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             GenTypeIndex = 0;
             GenTcpIp = cfg.TcpIp;
             GenTcpPortText = cfg.TcpPort.ToString(CultureInfo.InvariantCulture);
+            ModbusSlavePortText = (cfg.ModbusPort > 0 ? cfg.ModbusPort : 1502).ToString(CultureInfo.InvariantCulture);
             GenUdpIp = cfg.UdpIp;
             GenUdpPortText = cfg.UdpPort.ToString(CultureInfo.InvariantCulture);
             GenCom = cfg.SerialCom;
@@ -1202,6 +1259,7 @@ namespace VisionToolDemo.Wpf.ViewModels
 
             cfg.TcpIp = (GenTcpIp ?? "").Trim();
             cfg.TcpPort = ParseInt(GenTcpPortText, 1024);
+            cfg.ModbusPort = ParseInt(ModbusSlavePortText, 1502);
             cfg.UdpIp = (GenUdpIp ?? "").Trim();
             cfg.UdpPort = ParseInt(GenUdpPortText, 5000);
             cfg.SerialCom = (GenCom ?? "").Trim();
@@ -1337,6 +1395,8 @@ namespace VisionToolDemo.Wpf.ViewModels
         private readonly RelayCommand _connectPlc;
         private readonly RelayCommand _disconnectPlc;
         private readonly RelayCommand _testPlcRead;
+        private readonly RelayCommand _startModbusSlave;
+        private readonly RelayCommand _stopModbusSlave;
         private readonly RelayCommand _testPlcWrite;
         private readonly RelayCommand _connectGen;
         private readonly RelayCommand _disconnectGen;
@@ -1361,6 +1421,10 @@ namespace VisionToolDemo.Wpf.ViewModels
         public System.Windows.Input.ICommand ConnectPlcCommand => _connectPlc;
         public System.Windows.Input.ICommand DisconnectPlcCommand => _disconnectPlc;
         public System.Windows.Input.ICommand TestPlcReadCommand => _testPlcRead;
+
+        public System.Windows.Input.ICommand StartModbusSlaveCommand => _startModbusSlave;
+
+        public System.Windows.Input.ICommand StopModbusSlaveCommand => _stopModbusSlave;
         public System.Windows.Input.ICommand TestPlcWriteCommand => _testPlcWrite;
         public System.Windows.Input.ICommand ConnectGenericCommand => _connectGen;
         public System.Windows.Input.ICommand DisconnectGenericCommand => _disconnectGen;

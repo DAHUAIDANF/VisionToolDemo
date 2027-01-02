@@ -76,6 +76,12 @@ namespace VisionToolDemo.Wpf
             AddKind(AutoNodeKind.OpcWrite, "采集", "OPC写入：OPC UA 节点 ← 常量或变量");
             AddKind(AutoNodeKind.MqttRead, "采集", "MQTT读取：订阅主题的最近一条 → 全局变量（支持通配）");
             AddKind(AutoNodeKind.MqttPublish, "采集", "MQTT发布：上报结果/联动上位机（主题 + 内容）");
+            // 自由报文设备（条码枪/拧紧枪/老测试仪/称重表）：只给报文手册，没有标准协议
+            AddKind(AutoNodeKind.TcpSend, "采集", "TCP发送：把报文发给采集页已连接的 TCP 设备，可选等应答 → 全局变量");
+            AddKind(AutoNodeKind.TcpReceive, "采集", "TCP接收：只读 TCP 通道（设备主动上报，或先发后收拆两个节点）");
+            AddKind(AutoNodeKind.SerialSend, "采集", "串口发送：发报文到已连接串口，可选等应答 → 全局变量");
+            AddKind(AutoNodeKind.SerialReceive, "采集", "串口接收：只读串口（称重表连续输出、扫码枪触发输出）");
+            AddKind(AutoNodeKind.ModbusSlaveWrite, "采集", "Modbus从站写：把结果放进本机从站寄存器，等注塑机/上位机来读（采集页先启动从站）");
             AddKind(AutoNodeKind.Match, "定位匹配", "用模板匹配找目标，输出中心坐标");
             AddKind(AutoNodeKind.Ocr, "识别", "字符识别（OCR），文字进变量");
             AddKind(AutoNodeKind.Rule, "判定", "一条规则：数值范围/等于/包含/非空/下限");
