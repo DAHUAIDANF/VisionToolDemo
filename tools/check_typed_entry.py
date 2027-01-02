@@ -10,6 +10,15 @@
 
 退出码 0 = 合规；1 = 有违规（CI 会红）。
 """
+# Windows 上 Python 的 stdout 默认走系统代码页（cp1252/cp936），直接 print 中文会抛
+# UnicodeEncodeError 让脚本以 1 退出 —— CI 因此长期假红。这里统一强制 UTF-8 输出。
+import sys as _sys
+try:
+    _sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    _sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 import os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

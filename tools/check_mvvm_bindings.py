@@ -18,6 +18,15 @@ WPF 的 {Binding Xxx} 是运行时按名字解析的：
     python3 tools/check_mvvm_bindings.py            # 只报错
     python3 tools/check_mvvm_bindings.py --verbose   # 连带列出每个 View 的绑定数
 """
+# Windows 上 Python 的 stdout 默认走系统代码页（cp1252/cp936），直接 print 中文会抛
+# UnicodeEncodeError 让脚本以 1 退出 —— CI 因此长期假红。这里统一强制 UTF-8 输出。
+import sys as _sys
+try:
+    _sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    _sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 import os
 import re
 import sys

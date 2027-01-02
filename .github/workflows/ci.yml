@@ -58,17 +58,29 @@ jobs:
           --logger "trx;LogFileName=test-results.trx"
 
       - name: 静态检查：MVVM 绑定
+        env:
+          PYTHONUTF8: "1"        # Windows runner 默认代码页打印不了中文，会假红
+          PYTHONIOENCODING: utf-8
         run: python tools/check_mvvm_bindings.py
 
       - name: 静态检查：中文显示（GDI+ 画字）
+        env:
+          PYTHONUTF8: "1"        # Windows runner 默认代码页打印不了中文，会假红
+          PYTHONIOENCODING: utf-8
         run: python tools/check_cn_putext.py
 
       - name: 静态检查：内存泄漏风险
+        env:
+          PYTHONUTF8: "1"        # Windows runner 默认代码页打印不了中文，会假红
+          PYTHONIOENCODING: utf-8
         run: python tools/check_memory_leaks.py
 
       # P3 守卫：已接入强类型层的算子不许再按索引读 paramValues，
       # 否则短数组补齐/夹取/取奇会漏掉，正是强类型化要消灭的错位来源。
       - name: 静态检查：强类型入口守卫
+        env:
+          PYTHONUTF8: "1"        # Windows runner 默认代码页打印不了中文，会假红
+          PYTHONIOENCODING: utf-8
         run: python tools/check_typed_entry.py
 
       - name: 上传测试报告
