@@ -313,12 +313,18 @@ namespace VisionToolDemo.Tests
             }
         }
 
-        /// <summary>结果项串（比对幂等用）</summary>
+        /// <summary>
+        /// 结果项串（比对幂等用）。
+        ///
+        /// 名称含「耗时」的项一律记作 N：耗时是这一次运行的计时，同一张图跑两遍毫秒数天然不同
+        /// （LocateTask 结果项里就有"耗时"一项），把它算进比对会让幂等红线偶发假红。
+        /// 项名与判定状态照常参与比对 —— "耗时项消失"或"判定变了"仍然会被抓出来。
+        /// </summary>
         private static string ItemsOf(IVisionTask task)
         {
-            return task is IStructuredResult s
-                ? string.Join("|", s.LastResultItems.Select(i => i.Name + "=" + i.Value + i.StateText))
-                : "";
+            if (task is not IStructuredResult s) return "";
+            return string.Join("|", s.LastResultItems.Select(i =>
+                (i.Name != null && i.Name.Contains("耗时") ? i.Name + "=N" : i.Name + "=" + i.Value) + i.StateText));
         }
 
         /// <summary>比对前抹掉耗时数字：同一张图两次跑，毫秒数天然不同，不该算"结果不一致"</summary>
