@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -224,26 +225,27 @@ namespace VisionToolDemo.Vision.Tasks
             MeanConfidence = MinConfidence = double.NaN;
             CharCount = 0;
             Confidences = [];
+            // 取值走强类型层（P2 样板）：16 个槽位换成命名字段。老配方存的是短数组，
+            // 编解码按槽位默认值补齐（多行=1、发布=0、最低置信=0、二值化=0），
+            // 与原先「长度不足就用这个常量」逐项等价，不产生回归。
+            OcrParams p = ParamCodec.FromValues<OcrParams>(this, paramValues);
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty())
             {
-                if (paramValues.Length > 13 && paramValues[13] == 1)
+                if (p.PublishOn == 1)
                     Automation.DetectionStore.Invalidate("OCR：没有输入图像");
                 return dst;
             }
 
-            int engine = paramValues[0], tessLang = paramValues[1];
-            int threshold = paramValues[2], polarity = paramValues[3], splitMode = paramValues[4];
-            int minH = paramValues[5], minW = paramValues[6], maxW = paramValues[7];
-            int mergeGap = paramValues[8], charsetSel = paramValues[9];
-            int morphK = paramValues[10], display = paramValues[11];
-            // 老图参数数组长度不足 13 → 默认开启多行（与引入开关前的行为一致，不产生回归）
-            int multiLine = paramValues.Length > 12 ? paramValues[12] : 1;
-            // 老图（12 参数）没有发布位 → 默认不发布，行为与之前完全一致
-            int publishOn = paramValues.Length > 13 ? Math.Clamp(paramValues[13], 0, 1) : 0;
-            // 老图（14 参数以内）没有这两项 → 默认不判置信、固定阈值，行为与之前一致
-            int minConfPct = paramValues.Length > 14 ? Math.Clamp(paramValues[14], 0, 100) : 0;
-            int binMode = paramValues.Length > 15 ? Math.Clamp(paramValues[15], 0, 1) : 0;
+            int engine = p.Engine, tessLang = p.TessLang;
+            int threshold = p.Threshold, polarity = p.Polarity, splitMode = p.SplitMode;
+            int minH = p.MinCharHeight, minW = p.MinCharWidth, maxW = p.MaxCharWidth;
+            int mergeGap = p.MergeGap, charsetSel = p.CharSet;
+            int morphK = p.MorphKernel, display = p.Display;
+            int multiLine = p.MultiLine;
+            int publishOn = p.PublishOn;
+            int minConfPct = p.MinConfidence;
+            int binMode = p.BinarizeMode;
             MinConfPctUsed = minConfPct;
             BinModeUsed = binMode;
             AdaptiveBlockUsed = 0;

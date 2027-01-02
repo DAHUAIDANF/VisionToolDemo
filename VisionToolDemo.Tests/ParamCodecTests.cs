@@ -254,5 +254,66 @@ namespace VisionToolDemo.Tests
             }
             Assert.True(bad.Count == 0, "纠正失败：\n" + string.Join("\n", bad));
         }
+        // ===== P2 样板：已迁移的两个真实算子，形状必须与 record 严格一致 =====
+        // 字段顺序（语义）靠人工逐行核对槽位名，这里能机器钉住的是：字段个数、字段类型、
+        // 默认值往返幂等、以及"老配方短数组按槽位默认值补齐"的向后兼容。
+
+        [Fact(DisplayName = "真实算子：OCR 的 16 槽位与 OcrParams 形状一致，默认值往返幂等")]
+        public void RealTask_Ocr_OcrParams_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.OcrTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(OcrParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(16, defaults.Length);
+            OcrParams p = ParamCodec.FromValues<OcrParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+        }
+
+        [Fact(DisplayName = "真实算子：OCR 老配方短数组按槽位默认值补齐（多行1/发布0/置信0/二值化0）")]
+        public void RealTask_Ocr_OldShortRecipe_FillsBySlotDefault()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.OcrTask();
+            int[] defaults = ParamCodec.DefaultValues(task);
+
+            // 老配方只有前 12 项（引入多行开关之前的版本）
+            OcrParams p12 = ParamCodec.FromValues<OcrParams>(task, defaults.Take(12).ToArray());
+            Assert.Equal(1, p12.MultiLine);
+            Assert.Equal(0, p12.PublishOn);
+            Assert.Equal(0, p12.MinConfidence);
+            Assert.Equal(0, p12.BinarizeMode);
+            Assert.Equal(defaults[0], p12.Engine);   // 前 12 项原样保留
+
+            // 13/14/15 项的三代老配方同样不回归
+            OcrParams p13 = ParamCodec.FromValues<OcrParams>(task, defaults.Take(13).ToArray());
+            Assert.Equal(defaults[12], p13.MultiLine);
+            Assert.Equal(0, p13.PublishOn);
+            OcrParams p14 = ParamCodec.FromValues<OcrParams>(task, defaults.Take(14).ToArray());
+            Assert.Equal(defaults[13], p14.PublishOn);
+            Assert.Equal(0, p14.MinConfidence);
+            OcrParams p15 = ParamCodec.FromValues<OcrParams>(task, defaults.Take(15).ToArray());
+            Assert.Equal(defaults[14], p15.MinConfidence);
+            Assert.Equal(0, p15.BinarizeMode);
+        }
+
+        [Fact(DisplayName = "真实算子：畸变校正的 12 槽位与 UndistortParams 形状一致，越界被夹取")]
+        public void RealTask_Undistort_UndistortParams_ShapeAndClamp()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.UndistortTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(UndistortParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(12, defaults.Length);
+            UndistortParams p = ParamCodec.FromValues<UndistortParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 保留比例槽位 [10,150]：越界必须夹回，不能把 300 传进算子（放大系数会溢出）
+            int[] evil = (int[])defaults.Clone();
+            evil[10] = 300;
+            evil[0] = 7;
+            UndistortParams q = ParamCodec.FromValues<UndistortParams>(task, evil);
+            Assert.Equal(150, q.KeepPercent);
+            Assert.Equal(1, q.Source);
+        }
     }
 }

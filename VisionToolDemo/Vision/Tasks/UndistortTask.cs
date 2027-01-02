@@ -1,5 +1,6 @@
 ﻿using System;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -74,13 +75,16 @@ namespace VisionToolDemo.Vision.Tasks
             Scale = double.NaN;
             if (srcMat == null || srcMat.Empty()) return new Mat();
 
-            int source = paramValues[0];
-            double fx = paramValues[1], fy = paramValues[2];
-            double cxParam = paramValues[3], cyParam = paramValues[4];
-            double k1 = paramValues[5] / 1e6, k2 = paramValues[6] / 1e6, k3 = paramValues[7] / 1e6;
-            double p1 = paramValues[8] / 1e6, p2 = paramValues[9] / 1e6;
-            double keep = paramValues[10] / 100.0;
-            int fill = paramValues[11];
+            // 取值走强类型层（P2 样板）：字段名取代魔法下标，槽位错位从此是可见错误而不是"能跑但结果不对"。
+            // 编解码对越界值按槽位 [Min,Max] 夹取、对奇数约束槽位强制取奇，其余逻辑与改造前逐行一致。
+            UndistortParams p = ParamCodec.FromValues<UndistortParams>(this, paramValues);
+            int source = p.Source;
+            double fx = p.Fx, fy = p.Fy;
+            double cxParam = p.Cx, cyParam = p.Cy;
+            double k1 = p.K1 / 1e6, k2 = p.K2 / 1e6, k3 = p.K3 / 1e6;
+            double p1 = p.P1 / 1e6, p2 = p.P2 / 1e6;
+            double keep = p.KeepPercent / 100.0;
+            int fill = p.Fill;
 
             if (source == 1)
             {
