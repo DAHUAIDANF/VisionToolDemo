@@ -891,7 +891,10 @@ namespace VisionToolDemo.Wpf.ViewModels
                     AutomationContext.RuleResults.Count,
                     AutomationContext.RuleResults.Count(x => !x.Ok),
                     AutomationContext.Variables.Count)
-                : (stepPaused ? "暂停：" : "中止原因：") + r.Error;
+                // 单步暂停的说明本身就以「单步：」开头，别再叠一个「暂停：」
+                : (stepPaused
+                    ? (r.Error.StartsWith("单步：", StringComparison.Ordinal) ? "" : "暂停：")
+                    : "中止原因：") + r.Error;
         }
 
         /// <summary>取结果图：选中节点优先（看它自己的处理结果），否则最终结果图/输入图</summary>
