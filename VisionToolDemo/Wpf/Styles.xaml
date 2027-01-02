@@ -357,6 +357,19 @@
         </Setter>
     </Style>
 
+    <!-- 窄数字框（行数/列数/产品数/刷新间隔这种一格数字的输入框）。
+         默认 TextBox 样式是 Padding 8,4 + MinHeight 28，放进 Height=26 的设置条里高度不够，
+         文字被上下裁掉，只剩中间一条（监视墙顶栏"5"就只露出一点）。
+         这里把内边距收到 2,0、高度锁死、文字水平居中，数字一定完整可见。 -->
+    <Style x:Key="NarrowNumBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="2,0" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <!-- 复选框：默认模板是浅色的，配上浅色文字就看不清，这里换成深色自绘 -->
     <Style TargetType="{x:Type CheckBox}">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
