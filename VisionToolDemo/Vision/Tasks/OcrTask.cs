@@ -419,24 +419,20 @@ namespace VisionToolDemo.Vision.Tasks
             MinConfidence = min;
 
             // —— 结果绘制 ——
+            // 字符标注先收集、最后一次性批量渲染：一张标签动辄上百字符，逐字符建位图+混合会把
+            // 识别本身的开销盖掉（批量后位图分配与混合只有 1 次）。框仍逐字符画，颜色按置信度区分。
+            var labels = new List<(string Text, Point Org, Scalar Color)>(chars.Count);
             foreach (var (ch, box, conf, score) in chars)
             {
                 // 低置信用红框提示复核，高置信用绿框
                 Scalar col = conf >= 0.15 ? Scalar.LimeGreen : Scalar.Red;
                 Cv2.Rectangle(dst, box, col, 1);
-                if (display == 1)
-                {
-                    Cv2.PutText(dst, ch.ToString(),
-                        new Point(box.X + (box.Width / 4), Math.Max(14, box.Y - 3)),
-                        HersheyFonts.HersheySimplex, 0.45, Scalar.Yellow, 1, LineTypes.AntiAlias);
-                }
-                else
-                {
-                    Cv2.PutText(dst, string.Format("{0}{1:F0}", ch, conf * 100),
-                        new Point(box.X, Math.Max(11, box.Y - 3)),
-                        HersheyFonts.HersheySimplex, 0.34, Scalar.Yellow, 1, LineTypes.AntiAlias);
-                }
+                labels.Add(display == 1
+                    ? (ch.ToString(), new Point(box.X + (box.Width / 4), Math.Max(14, box.Y - 3)), Scalar.Yellow)
+                    : (string.Format("{0}{1:F0}", ch, conf * 100), new Point(box.X, Math.Max(11, box.Y - 3)), Scalar.Yellow));
             }
+            if (labels.Count > 0)
+                MatDraw.PutTextBatch(dst, labels, display == 1 ? 0.45 : 0.34, 1);
             // 顶部结果文本：多行时 GDI+ 自动换行
             if (engine == 1)
                 MatDraw.DrawText(dst, "回退内置引擎（Tesseract 不可用）", 6, 20, Scalar.Orange, 12);

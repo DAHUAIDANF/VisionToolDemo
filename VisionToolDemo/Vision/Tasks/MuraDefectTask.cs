@@ -216,7 +216,7 @@ namespace VisionToolDemo.Vision.Tasks
                 LowFreqRatio = 0;
                 Verdict = 0;
                 MatDraw.DrawText(dst, "完全均匀: 条纹 0.00%  Mura 0.00%", 6, 20, Scalar.LimeGreen, 13);
-                Cv2.PutText(dst, "OK", new Point(6, 44),
+                MatDraw.PutText(dst, "OK", new Point(6, 44),
                     HersheyFonts.HersheySimplex, 0.9, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
                 _evaluated = true;
                 LastSummary = "Mura条纹检测: OK (图像完全均匀, 无起伏; 粗糙度 0.00)";
@@ -267,7 +267,7 @@ namespace VisionToolDemo.Vision.Tasks
                 MatDraw.DrawText(dst, string.Format("Mura {0:F2}% (门限 {1:F0}%)", LowFreqRatio * 100, muraThresh * 100), 6, 40, col, 13);
                 if (double.IsFinite(PeakPeriod))
                     MatDraw.DrawText(dst, string.Format("周期 {0:F1}px 方向 {1:F1}deg", PeakPeriod, PeakAngle), 6, 60, Scalar.Yellow, 13);
-                Cv2.PutText(dst, Verdict == 0 ? "OK" : "NG",
+                MatDraw.PutText(dst, Verdict == 0 ? "OK" : "NG",
                     new Point(6, 84), HersheyFonts.HersheySimplex, 0.9, col, 2, LineTypes.AntiAlias);
             }
 

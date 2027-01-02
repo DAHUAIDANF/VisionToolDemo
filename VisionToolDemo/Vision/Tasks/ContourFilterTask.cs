@@ -79,7 +79,7 @@ namespace VisionToolDemo.Vision.Tasks
                     kept++;
                     Cv2.Polylines(dst, new[] { c }, true, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
                     Rect r = Cv2.BoundingRect(c);
-                    Cv2.PutText(dst, kept.ToString(), new Point(r.X, Math.Max(12, r.Y - 4)),
+                    MatDraw.PutText(dst, kept.ToString(), new Point(r.X, Math.Max(12, r.Y - 4)),
                         HersheyFonts.HersheySimplex, 0.5, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
                 }
 

@@ -136,8 +136,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             string text = IsParallel ? $"d={dist:F1}px" : $"d={dist:F1}px ang={angle:F1}";
             Point tp = new(((px + fx) / 2) + 8, ((py + fy) / 2) - 8);
-            Cv2.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.Black, 3, LineTypes.AntiAlias);
-            Cv2.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.White, 1, LineTypes.AntiAlias);
+            MatDraw.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.Black, 3, LineTypes.AntiAlias);
+            MatDraw.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.White, 1, LineTypes.AntiAlias);
             return dst;
         }
     }

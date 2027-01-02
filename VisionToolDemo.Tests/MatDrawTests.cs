@@ -136,6 +136,84 @@ namespace VisionToolDemo.Tests
             Assert.Equal((double)sz.Width, (double)sz2.Width, 1);
         }
 
+
+        // ---------------- Cv2.PutText 兼容层 ----------------
+
+        /// <summary>取"非白像素"的包围盒，用来比较两版绘制的位置/大小是否对得上（找不到返回空）</summary>
+        private static Rectangle InkBoxOf(Mat m)
+        {
+            int x1 = int.MaxValue, y1 = int.MaxValue, x2 = -1, y2 = -1;
+            for (int y = 0; y < m.Rows; y++)
+                for (int x = 0; x < m.Cols; x++)
+                {
+                    var p = m.At<Vec3b>(y, x);
+                    if (p.Item0 < 200 || p.Item1 < 200 || p.Item2 < 200)
+                    {
+                        x1 = Math.Min(x1, x); y1 = Math.Min(y1, y);
+                        x2 = Math.Max(x2, x); y2 = Math.Max(y2, y);
+                    }
+                }
+            return x2 < 0 ? Rectangle.Empty : Rectangle.FromLTRB(x1, y1, x2 + 1, y2 + 1);
+        }
+
+        [Fact]
+        public void 兼容层按基线语义换算_位置与字号对齐OpenCV()
+        {
+            using var a = new Mat(120, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var b = new Mat(120, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            Cv2.PutText(a, "H", new OpenCvSharp.Point(30, 80), HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 0), 1);
+            MatDraw.PutText(b, "H", new OpenCvSharp.Point(30, 80), HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 0), 1);
+
+            var ra = InkBoxOf(a);
+            var rb = InkBoxOf(b);
+            Assert.True(ra.Height > 2, "OpenCV 参照字没画出来");
+            Assert.True(rb.Height > 2, "兼容层没画出字");
+            // 字高与顶边位置都要贴合（Hershey 笔画与 GDI+ 字形本就不是同一套轮廓，容差给 4px）
+            Assert.True(Math.Abs(ra.Height - rb.Height) <= 4,
+                "字号换算偏差过大：OpenCV " + ra.Height + "px vs GDI+ " + rb.Height + "px");
+            Assert.True(Math.Abs(ra.Top - rb.Top) <= 4,
+                "基线换算偏差过大：OpenCV top " + ra.Top + " vs GDI+ top " + rb.Top);
+        }
+
+        [Fact]
+        public void 兼容层中的中文也能画_且不走OpenCV()
+        {
+            using var img = new Mat(100, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            MatDraw.PutText(img, "NG 尺寸 1.23px", new OpenCvSharp.Point(20, 60),
+                HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 255), 2);
+            int red = 0;
+            for (int y = 0; y < 100; y++)
+                for (int x = 0; x < 400; x++)
+                {
+                    var p = img.At<Vec3b>(y, x);
+                    if (p.Item2 > 200 && p.Item0 < 120) red++;
+                }
+            Assert.True(red > 20, "中英混排没画出来：" + red);
+        }
+
+        [Fact]
+        public void 批量渲染与逐条渲染的落点一致()
+        {
+            using var a = new Mat(160, 500, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var b = new Mat(160, 500, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            var items = new System.Collections.Generic.List<(string, OpenCvSharp.Point, Scalar)>
+            {
+                ("A1", new OpenCvSharp.Point(20, 50), Scalar.Black),
+                ("B2", new OpenCvSharp.Point(120, 90), Scalar.Black),
+                ("C3", new OpenCvSharp.Point(300, 130), Scalar.Black),
+            };
+            foreach (var (t, o, c) in items) MatDraw.PutText(a, t, o, HersheyFonts.HersheySimplex, 0.6, c, 1);
+            MatDraw.PutTextBatch(b, items, 0.6, 1);
+
+            using var diff = new Mat();
+            Cv2.Absdiff(a, b, diff);
+            double mean = Cv2.Mean(diff).Val0;
+            Assert.True(mean < 3.0, "批量渲染与逐条渲染差异过大，均值 " + mean.ToString("F2"));
+
+            // 三段都要有墨迹
+            Assert.True(InkBoxOf(b).Width > 300, "批量渲染只画出了一部分文字");
+        }
+
         [Fact]
         public void 重绘不叠加_同位置画两次结果一致()
         {

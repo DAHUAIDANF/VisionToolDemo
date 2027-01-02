@@ -189,7 +189,7 @@ namespace VisionToolDemo.Vision.Tasks
                 BlobRow b = rows[k];
                 var rect = new Rect(b.Bx, b.By, b.Bw, b.Bh);
                 Cv2.Rectangle(dst, rect, Scalar.Lime, 2);
-                Cv2.PutText(dst, (k + 1).ToString(), new Point(b.Bx, Math.Max(12, b.By - 4)),
+                MatDraw.PutText(dst, (k + 1).ToString(), new Point(b.Bx, Math.Max(12, b.By - 4)),
                     HersheyFonts.HersheySimplex, 0.5, Scalar.Lime, 1);
             }
 

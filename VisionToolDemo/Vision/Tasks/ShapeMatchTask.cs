@@ -332,7 +332,7 @@ namespace VisionToolDemo.Vision.Tasks
                 for (int k = 0; k < 4; k++)
                     Cv2.Line(dst, corners[k], corners[(k + 1) % 4], Scalar.Lime, 2);
                 Cv2.Circle(dst, new Point((int)c.X, (int)c.Y), 3, Scalar.Red, -1);
-                Cv2.PutText(dst, string.Format("{0:F0}% {1:F0}°", sc * 100, ang),
+                MatDraw.PutText(dst, string.Format("{0:F0}% {1:F0}°", sc * 100, ang),
                     new Point((int)c.X + 6, (int)c.Y - 6),
                     HersheyFonts.HersheySimplex, 0.45, Scalar.Yellow, 1);
             }

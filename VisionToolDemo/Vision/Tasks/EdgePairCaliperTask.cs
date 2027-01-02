@@ -196,7 +196,7 @@ namespace VisionToolDemo.Vision.Tasks
             Point pa = Offset(cx, cy, dirX, dirY, medA);
             Point pb = Offset(cx, cy, dirX, dirY, medB);
             Cv2.Line(dst, pa, pb, Scalar.Yellow, 1);
-            Cv2.PutText(dst, medW.ToString("F2") + "px",
+            MatDraw.PutText(dst, medW.ToString("F2") + "px",
                 new Point(Math.Min(pa.X, pb.X), Math.Min(pa.Y, pb.Y) - 6),
                 HersheyFonts.HersheySimplex, 0.45, Scalar.Yellow, 1);
 

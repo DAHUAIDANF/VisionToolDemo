@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
@@ -66,7 +67,9 @@ namespace VisionToolDemo.Vision
             catch { return new Font(FontFamily.GenericSansSerif, px, FontStyle.Regular, GraphicsUnit.Pixel); }
         }
 
-        /// <summary>量出这段文字在给定字号下占的宽高（像素）。用于排版多行文本、留边距。</summary>
+        /// <summary>
+        /// 量出这段文字在给定字号下占的宽高（像素）。用于排版多行文本、留边距。
+        /// </summary>
         public static SizeF Measure(string text, int fontPx = 14)
         {
             if (string.IsNullOrEmpty(text)) return SizeF.Empty;
@@ -80,6 +83,125 @@ namespace VisionToolDemo.Vision
             catch
             {
                 return new SizeF(text.Length * fontPx * 0.6f, fontPx);
+            }
+        }
+
+        // ===================== Cv2.PutText 兼容层（全项目统一走 GDI+） =====================
+
+        /// <summary>
+        /// 逃生阀：false 时纯 ASCII 文字回落到 Cv2.PutText（只留作 GDI+ 在某些精简系统上异常时的手动开关）。
+        /// 默认 true —— 全项目图上文字统一走 GDI+，观感、字体、中英文混排度量全部一致。
+        /// </summary>
+        public static bool UseGdiForAscii = true;
+
+        /// <summary>字体名 + 字体族 + 缩放 三者决定换算结果，缓存起来避免每次都测量</summary>
+        private static readonly Dictionary<(string font, HersheyFonts face, int scaleKey), (float px, float inkTop)> HersheyMetrics = new();
+        private static readonly object MetricLock = new();
+
+        /// <summary>纯 ASCII（含常见符号）才允许走 OpenCV，避免把中文喂给 Hershey</summary>
+        private static bool IsAscii(string s)
+        {
+            foreach (char c in s) if (c > 127) return false;
+            return true;
+        }
+
+        /// <summary>用 typographic 排版量"墨迹"框（不是布局框），拿真实字形高度与顶部留白</summary>
+        private static (float w, float h, float top) InkBox(string text, Font font)
+        {
+            using var mb = new Bitmap(1, 1);
+            using var mg = Graphics.FromImage(mb);
+            mg.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            var ranges = mg.MeasureCharacterRanges(text, font,
+                new RectangleF(0, 0, 100000, 100000), StringFormat.GenericTypographic);
+            if (ranges == null || ranges.Length == 0) return (0, 0, 0);
+            RectangleF b = ranges[0].GetBounds(mg);
+            return (b.Width, b.Height, b.Top);
+        }
+
+        private static float AscentPx(Font font)
+        {
+            try
+            {
+                var fam = font.FontFamily;
+                int em = fam.GetEmHeight(font.Style);
+                return em > 0 ? (float)(font.Size * fam.GetCellAscent(font.Style) / (double)em) : font.Size * 1.06f;
+            }
+            catch { return font.Size * 1.06f; }
+        }
+
+        /// <summary>
+        /// 把 OpenCV 的 (HersheyFonts, fontScale) 换算成 GDI+ 的字号 + 墨迹顶偏移。
+        ///
+        /// 依据是 Linux 上 getTextSize 的实测（OpenCV 4.11）：
+        ///   Simplex/Duplex/Complex，scale=1 → "A" 高 22px、baseLine 10px，即大写墨迹高 12px；
+        ///   Plain，scale=1 → "A" 高 10px、baseLine 6px，即大写墨迹高 4px。
+        /// 所以目标墨迹高 = 12×scale（Plain 为 4×scale），再用实际字体测 "H" 迭代校正字号，
+        /// 这样换成任何中文字体，图上的字看起来都和原来一样大。
+        /// 墨迹顶偏移（inkTop）来自同一字体，保证 org.Y（基线）落在正确位置。
+        /// </summary>
+        private static (float px, float inkTop) ResolveHersheyMetrics(HersheyFonts face, double scale)
+        {
+            double s = Math.Max(0.05, scale);
+            string font = ResolveFontName();
+            var key = (font, face, (int)Math.Round(s * 1000));
+            lock (MetricLock)
+            {
+                if (HersheyMetrics.TryGetValue(key, out var hit)) return hit;
+
+                float capPerScale = face == HersheyFonts.HersheyPlain ? 4f : 12f;
+                float target = capPerScale * (float)s;
+                // 常见中文无衬线的大写高约 0.72em，先用它起猜，再用实测迭代收敛
+                float px = Math.Max(8f, target / 0.72f);
+                for (int i = 0; i < 3; i++)
+                {
+                    using var f = CreateFont(px);
+                    var box = InkBox("H", f);
+                    if (box.h < 0.5f) break;
+                    float k = target / box.h;
+                    if (Math.Abs(k - 1f) < 0.02f) break;
+                    px = Math.Max(8f, Math.Min(2000f, px * k));
+                }
+                float inkTop = 0f;
+                using (var f = CreateFont(px)) inkTop = InkBox("H", f).top;
+                var res = (px, inkTop);
+                HersheyMetrics[key] = res;
+                return res;
+            }
+        }
+
+        /// <summary>
+        /// `Cv2.PutText` 的签名兼容版本，内部走 GDI+（支持中文）。
+        ///
+        /// 为什么做成同签名：全项目 60+ 处绘图调用可以只改一个方法名，**坐标一处都不用动**。
+        /// org 仍按 OpenCV 语义 —— 文字**基线**左端；内部换算成左上角再画。
+        /// 字号按实测换算（见 ResolveHersheyMetrics），观感与原来的 Hershey 一致。
+        /// thickness >= 2 时加 1px 黑色描边（对应 OpenCV 的粗描边意图）。
+        /// </summary>
+        public static void PutText(Mat dst, string text, OpenCvSharp.Point org, HersheyFonts face, double scale, Scalar color,
+            int thickness = 1, LineTypes lineType = LineTypes.Link4, bool bottomLeftOrigin = false)
+        {
+            if (dst == null || dst.Empty() || string.IsNullOrEmpty(text)) return;
+            if (!UseGdiForAscii && IsAscii(text))
+            {
+                // 逃生阀：观感可能与 GDI+ 版本略有差异，但能保证老机器上照样出字
+                Cv2.PutText(dst, text, org, face, scale, color, Math.Max(1, thickness), lineType, bottomLeftOrigin);
+                return;
+            }
+            try
+            {
+                var m = ResolveHersheyMetrics(face, scale);
+                float capPerScale = face == HersheyFonts.HersheyPlain ? 4f : 12f;
+                float capTop = bottomLeftOrigin
+                    ? dst.Rows - org.Y - capPerScale * (float)scale   // 原点在左下：y 自底向上
+                    : org.Y - capPerScale * (float)scale;             // 常规：org.Y 是基线
+                int yTop = (int)Math.Round(capTop - m.inkTop);
+                DrawText(dst, text, org.X, yTop, color, (int)Math.Round(m.px), shadow: thickness >= 2);
+            }
+            catch
+            {
+                // 换算/绘制失败时退回 OpenCV，至少出字（ASCII 情形）而不是整块消失
+                if (IsAscii(text))
+                    Cv2.PutText(dst, text, org, face, scale, color, Math.Max(1, thickness), lineType, bottomLeftOrigin);
             }
         }
 
@@ -149,40 +271,7 @@ namespace VisionToolDemo.Vision
                     ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
                 try
                 {
-                    int ch = dst.Channels();
-                    // 只处理 1/3/4 通道：其它通道数（如 16U 多通道）根本没有对应的 GDI+ 表现，宁可不画也不乱写内存
-                    if (ch != 1 && ch != 3 && ch != 4) return;
-                    unsafe
-                    {
-                        byte* src = (byte*)data.Scan0;
-                        for (int row = 0; row < h; row++)
-                        {
-                            byte* srow = src + row * data.Stride;
-                            // 逐行取行首指针（ROI/子矩阵也能正确按 step 前进，且避开逐像素 At/Set 的堆写风险）
-                            byte* drow = (byte*)dst.Ptr(y0 + row).ToPointer();
-                            for (int col = 0; col < w; col++)
-                            {
-                                // GDI+ 的透明像素 RGB 有时残留旧值，用阈值挡掉，否则文字周围会出现一圈黑边框
-                                int alpha = srow[col * 4 + 3];
-                                if (alpha < 8) continue;
-                                double a = alpha / 255.0, inv = 1 - a;
-                                byte* d = drow + (long)(x0 + col) * ch;
-                                if (ch == 1)
-                                {
-                                    byte gray = (byte)Math.Round(
-                                        srow[col * 4 + 0] * 0.114 + srow[col * 4 + 1] * 0.587 + srow[col * 4 + 2] * 0.299);
-                                    d[0] = (byte)Math.Round(d[0] * inv + gray * a);
-                                }
-                                else
-                                {
-                                    // 3 通道 BGRA→BGR 顺序一致；4 通道只改 BGR，保留原 alpha
-                                    d[0] = (byte)Math.Round(d[0] * inv + srow[col * 4 + 0] * a);
-                                    d[1] = (byte)Math.Round(d[1] * inv + srow[col * 4 + 1] * a);
-                                    d[2] = (byte)Math.Round(d[2] * inv + srow[col * 4 + 2] * a);
-                                }
-                            }
-                        }
-                    }
+                    BlendBgra(dst, data, x0, y0, w, h);
                 }
                 finally
                 {
@@ -192,6 +281,134 @@ namespace VisionToolDemo.Vision
             catch
             {
                 // 绘制失败不能影响识别/检测主流程
+            }
+        }
+
+        /// <summary>
+        /// 把一张 32bppArgb 位图（已 LockBits）按 alpha 混进 dst 的 (ox,oy) 处，尺寸 w×h。
+        /// DrawText 与 PutTextBatch 共用这一份混合逻辑，保证两条路径的观感完全一致。
+        /// </summary>
+        private static void BlendBgra(Mat dst, BitmapData data, int ox, int oy, int w, int h)
+        {
+            int ch = dst.Channels();
+            // 只处理 1/3/4 通道：其它通道数（如 16U 多通道）根本没有对应的 GDI+ 表现，宁可不画也不乱写内存
+            if (ch != 1 && ch != 3 && ch != 4) return;
+            unsafe
+            {
+                byte* src = (byte*)data.Scan0;
+                for (int row = 0; row < h; row++)
+                {
+                    byte* srow = src + row * data.Stride;
+                    // 逐行取行首指针（ROI/子矩阵也能正确按 step 前进，且避开逐像素 At/Set 的堆写风险）
+                    byte* drow = (byte*)dst.Ptr(oy + row).ToPointer();
+                    for (int col = 0; col < w; col++)
+                    {
+                        // GDI+ 的透明像素 RGB 有时残留旧值，用阈值挡掉，否则文字周围会出现一圈黑边框
+                        int alpha = srow[col * 4 + 3];
+                        if (alpha < 8) continue;
+                        double a = alpha / 255.0, inv = 1 - a;
+                        byte* d = drow + (long)(ox + col) * ch;
+                        if (ch == 1)
+                        {
+                            byte gray = (byte)Math.Round(
+                                srow[col * 4 + 0] * 0.114 + srow[col * 4 + 1] * 0.587 + srow[col * 4 + 2] * 0.299);
+                            d[0] = (byte)Math.Round(d[0] * inv + gray * a);
+                        }
+                        else
+                        {
+                            // 3 通道 BGRA→BGR 顺序一致；4 通道只改 BGR，保留原 alpha
+                            d[0] = (byte)Math.Round(d[0] * inv + srow[col * 4 + 0] * a);
+                            d[1] = (byte)Math.Round(d[1] * inv + srow[col * 4 + 1] * a);
+                            d[2] = (byte)Math.Round(d[2] * inv + srow[col * 4 + 2] * a);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 一次渲染多段文字（同字号）：所有文字画进**同一张**位图，只做一次 LockBits + 一次混合。
+        ///
+        /// 为什么需要：OCR 逐字符标注、角点/Blob 编号这类循环，原来每段文字都要建位图、建 Graphics、
+        /// LockBits、混合一遍；几百个字符时这个开销会盖过识别本身。批量后位图分配与混合从 N 次降到 1 次，
+        /// DrawString 本身仍然各画各的（GDI+ 内部很快）。
+        ///
+        /// org 语义与 PutText 一致（文字基线左端），换算同 ResolveHersheyMetrics。
+        /// </summary>
+        public static void PutTextBatch(Mat dst,
+            IReadOnlyList<(string Text, OpenCvSharp.Point Org, Scalar Color)> items,
+            double scale, int thickness = 1, HersheyFonts face = HersheyFonts.HersheySimplex)
+        {
+            if (dst == null || dst.Empty() || items == null || items.Count == 0) return;
+            try
+            {
+                var m = ResolveHersheyMetrics(face, scale);
+                float capPerScale = face == HersheyFonts.HersheyPlain ? 4f : 12f;
+                float capTop0 = -capPerScale * (float)scale;
+                int px = (int)Math.Round(m.px);
+                using var font = CreateFont(px);
+
+                // 先把每段文字的落点算成"左上角"，并求并集框
+                int bx = int.MaxValue, by = int.MaxValue, bx2 = int.MinValue, by2 = int.MinValue;
+                var placed = new List<(string Text, int X, int Y, Scalar Color, float W, float H)>(items.Count);
+                foreach (var (text, org, color) in items)
+                {
+                    if (string.IsNullOrEmpty(text)) continue;
+                    int x = org.X;
+                    int y = (int)Math.Round(org.Y + capTop0 - m.inkTop);
+                    var sz = Measure(text, px);
+                    placed.Add((text, x, y, color, sz.Width, sz.Height));
+                    bx = Math.Min(bx, x - 2);
+                    by = Math.Min(by, y - 2);
+                    bx2 = Math.Max(bx2, x + (int)Math.Ceiling(sz.Width) + 2);
+                    by2 = Math.Max(by2, y + (int)Math.Ceiling(sz.Height) + 2);
+                }
+                if (placed.Count == 0) return;
+
+                // 与图求交（完全在图外的直接丢掉，避免建超大位图）
+                bx = Math.Max(0, bx); by = Math.Max(0, by);
+                bx2 = Math.Min(dst.Cols, bx2); by2 = Math.Min(dst.Rows, by2);
+                int bw = bx2 - bx, bh = by2 - by;
+                if (bw <= 0 || bh <= 0) return;
+
+                using var bmp = new Bitmap(bw, bh, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.Transparent);
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    bool shadow = thickness >= 2;
+                    using var shadowBrush = shadow ? new SolidBrush(Color.FromArgb(235, 0, 0, 0)) : null;
+                    foreach (var it in placed)
+                    {
+                        int lx = it.X - bx, ly = it.Y - by;
+                        if (lx >= bw || ly >= bh) continue;
+                        using var brush = new SolidBrush(Color.FromArgb(
+                            (int)Math.Clamp(it.Color.Val2, 0, 255),
+                            (int)Math.Clamp(it.Color.Val1, 0, 255),
+                            (int)Math.Clamp(it.Color.Val0, 0, 255)));
+                        if (shadowBrush != null) g.DrawString(it.Text, font, shadowBrush, lx + 1, ly + 1);
+                        g.DrawString(it.Text, font, brush, lx, ly);
+                    }
+                }
+
+                var data = bmp.LockBits(new Rectangle(0, 0, bw, bh),
+                    ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    BlendBgra(dst, data, bx, by, bw, bh);
+                }
+                finally
+                {
+                    bmp.UnlockBits(data);
+                }
+            }
+            catch
+            {
+                // 批量失败时逐条退回单次绘制，保证界面不会整块空白
+                foreach (var (text, org, color) in items)
+                {
+                    try { PutText(dst, text, org, face, scale, color, thickness); } catch { }
+                }
             }
         }
     }

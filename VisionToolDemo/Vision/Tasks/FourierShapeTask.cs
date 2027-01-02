@@ -115,7 +115,7 @@ namespace VisionToolDemo.Vision.Tasks
                         new Point(20 + (k + 1) * barW - 2, 180), new Scalar(0, 200, 255), -1);
                 }
                 Cv2.Line(spec, new Point(20, 180), new Point(620, 180), new Scalar(255, 255, 255), 1);
-                Cv2.PutText(spec, "Fourier descriptors (normalized)", new Point(20, 20),
+                MatDraw.PutText(spec, "Fourier descriptors (normalized)", new Point(20, 20),
                     HersheyFonts.HersheySimplex, 0.5, new Scalar(255, 255, 255), 1);
 
                 LastSummary = $"轮廓傅里叶描述子: 轮廓 {N} 点，前 {kMax} 系数";

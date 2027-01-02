@@ -250,7 +250,7 @@ namespace VisionToolDemo.Vision.Tasks
                 var p = new Point(Math.Clamp(at.X, 2, dst.Cols - 3), Math.Clamp(at.Y, 2, dst.Rows - 3));
                 Cv2.Circle(dst, p, 7, burr ? Scalar.Orange : Scalar.Red, 1, LineTypes.AntiAlias);
                 string label = string.Format("{0}{1:F1}", burr ? "+" : "-", Math.Abs(dev));
-                Cv2.PutText(dst, label, new Point(Math.Min(dst.Cols - 45, p.X + 9), Math.Max(12, p.Y - 6)),
+                MatDraw.PutText(dst, label, new Point(Math.Min(dst.Cols - 45, p.X + 9), Math.Max(12, p.Y - 6)),
                     HersheyFonts.HersheySimplex, 0.36, Scalar.Yellow, 1, LineTypes.AntiAlias);
             }
 

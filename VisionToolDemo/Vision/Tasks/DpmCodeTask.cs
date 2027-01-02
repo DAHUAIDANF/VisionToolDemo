@@ -137,7 +137,7 @@ namespace VisionToolDemo.Vision.Tasks
                 ElapsedMs = sw.ElapsedMilliseconds;
                 Diagnostic = "点阵引擎内部异常: " + ex.Message;
                 LastSummary = "DPM二维码: 引擎异常 — " + ex.Message;
-                Cv2.PutText(dst, "DPM: engine error", new Point(8, 24),
+                MatDraw.PutText(dst, "DPM: engine error", new Point(8, 24),
                     HersheyFonts.HersheySimplex, 0.6, Scalar.Red, 1, LineTypes.AntiAlias);
                 return dst;
             }
@@ -179,7 +179,7 @@ namespace VisionToolDemo.Vision.Tasks
                 }
 
                 MatDraw.DrawText(dst, "DPM: " + Text, 8, 24, Scalar.LimeGreen, 16);
-                Cv2.PutText(dst, $"{(SizePx > 0 ? SizePx.ToString("F0") + "px  " : "")}{ElapsedMs}ms",
+                MatDraw.PutText(dst, $"{(SizePx > 0 ? SizePx.ToString("F0") + "px  " : "")}{ElapsedMs}ms",
                     new Point(8, 46), HersheyFonts.HersheySimplex, 0.45, Scalar.Yellow, 1, LineTypes.AntiAlias);
 
                 LastSummary = string.Format("DPM二维码: \"{0}\"  ({1}ms{2})",
@@ -198,9 +198,9 @@ namespace VisionToolDemo.Vision.Tasks
 
             if (display == 1 && logs.Count > 0)
             {
+                // 引擎日志里有中文（如 "skip 边框=0.31"），Hershey 画不了，必须走 GDI+
                 for (int i = 0; i < logs.Count && i < 8; i++)
-                    Cv2.PutText(dst, logs[i], new Point(8, 94 + (i * 18)),
-                        HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1, LineTypes.AntiAlias);
+                    MatDraw.DrawText(dst, logs[i], 8, 86 + (i * 18), Scalar.Gray, 12);
             }
 
             LastSummary = string.Format(

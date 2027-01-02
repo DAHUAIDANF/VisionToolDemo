@@ -282,12 +282,12 @@ namespace VisionToolDemo.Vision.Tasks
             if (refPs != null && refPs.Length > 0) Plot(refFreqs, refPs, Scalar.Gray, 1);
             Plot(freqs, ps, Scalar.Lime, 2);
 
-            Cv2.PutText(dst, "log|F|^2 (normalized)", new Point(pad, pad - 12),
+            MatDraw.PutText(dst, "log|F|^2 (normalized)", new Point(pad, pad - 12),
                 HersheyFonts.HersheySimplex, 0.45, Scalar.White, 1);
-            Cv2.PutText(dst, "0", new Point(pad - 6, h - pad + 18), HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1);
-            Cv2.PutText(dst, "1 (Nyquist)", new Point(w - pad - 70, h - pad + 18),
+            MatDraw.PutText(dst, "0", new Point(pad - 6, h - pad + 18), HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1);
+            MatDraw.PutText(dst, "1 (Nyquist)", new Point(w - pad - 70, h - pad + 18),
                 HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1);
-            Cv2.PutText(dst, string.Format("Qt={0:F4}", QtCurrent), new Point(pad + 6, h - pad - 10),
+            MatDraw.PutText(dst, string.Format("Qt={0:F4}", QtCurrent), new Point(pad + 6, h - pad - 10),
                 HersheyFonts.HersheySimplex, 0.5, Scalar.Yellow, 1);
             if (refPs != null && refPs.Length > 0)
                 MatDraw.DrawText(dst, "灰=参考  绿=当前", pad + 6, pad + 16, Scalar.White, 11);

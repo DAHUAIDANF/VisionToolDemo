@@ -160,7 +160,7 @@ namespace VisionToolDemo.Vision.Tasks
                     0 => "加", 1 => "减", 2 => "乘", 3 => "除",
                     4 => "与", 5 => "或", 6 => "异或", _ => "绝对差",
                 };
-                Cv2.PutText(dst, string.Format("{0}  gain{1:F2} off{2:F0}", opName, gain, offset),
+                MatDraw.PutText(dst, string.Format("{0}  gain{1:F2} off{2:F0}", opName, gain, offset),
                     new Point(6, 20), HersheyFonts.HersheySimplex, 0.5, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
 
                 LastSummary = string.Format(

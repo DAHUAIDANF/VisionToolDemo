@@ -156,7 +156,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (outMode == 0)
             {
                 var canvas = new Mat(Math.Min(420, h), Math.Min(560, w), MatType.CV_8UC3, Scalar.Black);
-                Cv2.PutText(canvas, "block dE (CIEDE2000 vs center)", new Point(10, 20),
+                MatDraw.PutText(canvas, "block dE (CIEDE2000 vs center)", new Point(10, 20),
                     HersheyFonts.HersheySimplex, 0.45, Scalar.White, 1);
                 for (int gy = 0; gy < grid; gy++)
                     for (int gx = 0; gx < grid; gx++)
@@ -167,7 +167,7 @@ namespace VisionToolDemo.Vision.Tasks
                         var col = de < 2 ? Scalar.Lime : de < 4 ? Scalar.Yellow : Scalar.Red;
                         Cv2.Rectangle(canvas, new Rect(px, py, (canvas.Cols - 20) / grid - 2,
                             (canvas.Rows - 44) / grid - 2), col, -1);
-                        Cv2.PutText(canvas, de.ToString("F1"), new Point(px + 2, py + 14),
+                        MatDraw.PutText(canvas, de.ToString("F1"), new Point(px + 2, py + 14),
                             HersheyFonts.HersheySimplex, 0.32, Scalar.Black, 1);
                     }
                 dst.Dispose();
@@ -191,7 +191,7 @@ namespace VisionToolDemo.Vision.Tasks
                 dst.Dispose();
                 dst = new Mat();
                 Cv2.ApplyColorMap(blurM, dst, ColormapTypes.Turbo);
-                Cv2.PutText(dst, string.Format("dE max {0:F2}", MaxDeltaE), new Point(8, 24),
+                MatDraw.PutText(dst, string.Format("dE max {0:F2}", MaxDeltaE), new Point(8, 24),
                     HersheyFonts.HersheySimplex, 0.55, Scalar.White, 1);
             }
             else
@@ -204,10 +204,10 @@ namespace VisionToolDemo.Vision.Tasks
                         double de = blockDe[gx, gy];
                         var col = de < 2 ? Scalar.Lime : de < 4 ? Scalar.Yellow : Scalar.Red;
                         Cv2.Rectangle(dst, r, col, 1);
-                        Cv2.PutText(dst, de.ToString("F1"), new Point(r.X + 3, r.Y + 15),
+                        MatDraw.PutText(dst, de.ToString("F1"), new Point(r.X + 3, r.Y + 15),
                             HersheyFonts.HersheySimplex, 0.4, col, 1);
                     }
-                Cv2.PutText(dst, string.Format("dE max {0:F2} @ {1:F0}deg  R/G {2:F1}%  B/G {3:F1}%",
+                MatDraw.PutText(dst, string.Format("dE max {0:F2} @ {1:F0}deg  R/G {2:F1}%  B/G {3:F1}%",
                         MaxDeltaE, WorstDirection, MaxRgShift, MaxBgShift),
                     new Point(8, 22), HersheyFonts.HersheySimplex, 0.5, Scalar.Yellow, 1);
             }

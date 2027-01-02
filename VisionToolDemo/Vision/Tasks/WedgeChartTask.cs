@@ -282,8 +282,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             Cv2.Circle(dst, new Point(cx, cy), R, Scalar.Gray, 1);
             Cv2.Circle(dst, new Point(cx, cy), R / 2, new Scalar(70, 70, 70), 1);
-            Cv2.PutText(dst, "1.0", new Point(cx + 4, cy - R + 12), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
-            Cv2.PutText(dst, "0.5", new Point(cx + 4, cy - R / 2 + 12), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
+            MatDraw.PutText(dst, "1.0", new Point(cx + 4, cy - R + 12), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
+            MatDraw.PutText(dst, "0.5", new Point(cx + 4, cy - R / 2 + 12), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
 
             Point prev = new(-1, -1);
             for (int i = 0; i <= angles.Length; i++)

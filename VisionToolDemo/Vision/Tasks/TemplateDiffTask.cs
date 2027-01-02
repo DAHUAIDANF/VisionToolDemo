@@ -110,7 +110,7 @@ namespace VisionToolDemo.Vision.Tasks
                         int w = stats.Get<int>(i, (int)ConnectedComponentsTypes.Width);
                         int h = stats.Get<int>(i, (int)ConnectedComponentsTypes.Height);
                         Cv2.Rectangle(dst, new Rect(x, y, w, h), Scalar.Red, 2, LineTypes.AntiAlias);
-                        Cv2.PutText(dst, defects.ToString(), new Point(x, Math.Max(12, y - 4)),
+                        MatDraw.PutText(dst, defects.ToString(), new Point(x, Math.Max(12, y - 4)),
                             HersheyFonts.HersheySimplex, 0.5, Scalar.Red, 1, LineTypes.AntiAlias);
                     }
 

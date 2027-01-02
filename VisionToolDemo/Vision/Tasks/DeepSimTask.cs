@@ -259,7 +259,7 @@ namespace VisionToolDemo.Vision.Tasks
                     var c = ok ? new Scalar(0, 220, 0) : new Scalar(0, 0, 255);
                     Cv2.Rectangle(dst, new OpenCvSharp.Point(4, 4),
                         new OpenCvSharp.Point(dst.Cols - 4, dst.Rows - 4), c, 3);
-                    Cv2.PutText(dst, string.Format("SIM {0:P0} {1}", sim, ok ? "OK" : "NG"),
+                    MatDraw.PutText(dst, string.Format("SIM {0:P0} {1}", sim, ok ? "OK" : "NG"),
                         new OpenCvSharp.Point(8, Math.Max(18, dst.Rows - 12)),
                         HersheyFonts.HersheySimplex, 0.5, c, 2);
                     _loadError = "标注降级（GDI+ 不可用）：" + drawEx.Message;

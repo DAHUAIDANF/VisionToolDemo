@@ -103,7 +103,7 @@ namespace VisionToolDemo.Vision.Tasks
                                 mag.ConvertTo(mag8, MatType.CV_8UC1);
                                 Cv2.Resize(mag8, shown, srcMat.Size());
                                 Cv2.CvtColor(shown, dst, ColorConversionCodes.GRAY2BGR);
-                                Cv2.PutText(dst, "FFT spectrum (log|F|, centered)", new Point(10, 24),
+                                MatDraw.PutText(dst, "FFT spectrum (log|F|, centered)", new Point(10, 24),
                                     HersheyFonts.HersheySimplex, 0.6, Scalar.Yellow, 1, LineTypes.AntiAlias);
                             }
                         }

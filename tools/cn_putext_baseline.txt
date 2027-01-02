@@ -1,0 +1,16 @@
+# Cv2.PutText 中文豁免基线
+#
+# 格式：文件相对路径 :: 第二参数原文 :: 理由
+# 只有"人工逐个确认过不含中文"的调用才能写在这里；判断不了的不要写，先查清来源。
+# 新增条目必须写清理由，否则半年后没人知道当初凭什么豁免。
+#
+# 2027-01-02 复核结果：
+#   - LcdConvergenceTask 的 name 来自 foreach 解构 ("R","G","B")，只可能是单字母通道名；
+#   - CodeRecognitionTests 的 text 是测试自造的 ASCII 标签串（"A1B2" / "12.34" 之类），
+#     用来渲染合成测试图，与本项目图上标注无关。
+# 原 DpmCodeTask 的 logs[i] 曾计划豁免，复核时发现 DotMatrix.cs 里有一条中文日志
+# （"skip 边框={score:F2}"），会经 logs 画到图上变问号，已改为 MatDraw.DrawText，故不进基线。
+
+VisionToolDemo/Vision/Tasks/LcdConvergenceTask.cs :: name :: 通道名 R/G/B，来自 ("R","G","B") 解构
+VisionToolDemo.Tests/CodeRecognitionTests.cs :: text :: 测试合成标签的 ASCII 文字（数字/字母串）
+VisionToolDemo/Vision/MatDraw.cs :: text :: 兼容层内部的逃生阀（UseGdiForAscii=false 回落到 OpenCV），调用前已用 IsAscii 判定

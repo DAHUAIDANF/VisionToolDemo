@@ -226,7 +226,7 @@ namespace VisionToolDemo.Vision.Tasks
                     dst.Dispose();
                     dst = new Mat();
                     Cv2.ApplyColorMap(g8, dst, ColormapTypes.Turbo);
-                    Cv2.PutText(dst, string.Format("LSC gain 1.0..{0:F2}x", gain.At<float>(
+                    MatDraw.PutText(dst, string.Format("LSC gain 1.0..{0:F2}x", gain.At<float>(
                         Math.Min(field.Rows - 1, field.Rows / 2), Math.Min(field.Cols - 1, field.Cols / 2)) ),
                         new Point(8, 24), HersheyFonts.HersheySimplex, 0.5, Scalar.White, 1);
                 }
@@ -283,12 +283,12 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 int py = h - pad - (int)(pctVal / yMax * (h - 2 * pad));
                 Cv2.Line(canvas, new Point(pad, py), new Point(w - pad, py), new Scalar(60, 60, 60), 1);
-                Cv2.PutText(canvas, pctVal + "%", new Point(6, py + 4), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
+                MatDraw.PutText(canvas, pctVal + "%", new Point(6, py + 4), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
             }
             MatDraw.DrawText(canvas, "绿=实测RI  橙=cos^4理论  横轴=归一化像高",
                 pad, pad - 12, Scalar.White, 11);
-            Cv2.PutText(canvas, "0", new Point(pad - 6, h - pad + 16), HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1);
-            Cv2.PutText(canvas, "1 (corner)", new Point(w - pad - 62, h - pad + 16),
+            MatDraw.PutText(canvas, "0", new Point(pad - 6, h - pad + 16), HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1);
+            MatDraw.PutText(canvas, "1 (corner)", new Point(w - pad - 62, h - pad + 16),
                 HersheyFonts.HersheySimplex, 0.4, Scalar.Gray, 1);
         }
     }

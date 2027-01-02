@@ -218,7 +218,7 @@ namespace VisionToolDemo.Vision.Tasks
                         double pct = best > 1e-9 ? score[cx, cy] / best * 100.0 : 0;
                         var col = pct > 80 ? Scalar.Lime : pct > 50 ? Scalar.Yellow : Scalar.Red;
                         Cv2.Rectangle(dst, new Rect(x0, y0, cw, ch), col, 1);
-                        Cv2.PutText(dst, pct.ToString("F0") + "%", new Point(x0 + 4, y0 + 18),
+                        MatDraw.PutText(dst, pct.ToString("F0") + "%", new Point(x0 + 4, y0 + 18),
                             HersheyFonts.HersheySimplex, 0.45, col, 1);
                     }
                 MatDraw.DrawText(dst, string.Format("最差格 {0:F0}%  不平度 {1:F1}%", WorstPercent, FieldCurvaturePercent),

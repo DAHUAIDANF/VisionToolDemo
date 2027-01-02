@@ -258,7 +258,7 @@ namespace VisionToolDemo.Vision.Tasks
             string quality = ReprojectionError < 0.5 ? "优" : ReprojectionError < 1.0 ? "良" : "差(建议重新拍摄标定板)";
             LastSummary += string.Format("畸变FOV: f=({0:F1},{1:F1}) FOV={2:F1}°x{3:F1}° TV畸变={4:F2}% 重投影RMS={5:F3}px({6})",
                 Fx, Fy, FovH, FovV, TvDistortion, ReprojectionError, quality);
-            Cv2.PutText(dst, string.Format("FOV {0:F1}x{1:F1}deg  TV {2:F2}%  RMS {3:F2}px",
+            MatDraw.PutText(dst, string.Format("FOV {0:F1}x{1:F1}deg  TV {2:F2}%  RMS {3:F2}px",
                 FovH, FovV, TvDistortion, ReprojectionError),
                 new Point(8, 24), HersheyFonts.HersheySimplex, 0.5, Scalar.Yellow, 1);
             return dst;

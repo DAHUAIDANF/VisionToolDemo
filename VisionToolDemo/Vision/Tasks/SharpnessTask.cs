@@ -74,7 +74,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                     LastSummary = string.Format("清晰度: Tenengrad={0:F0} LaplacianVar={1:F0} (数值越大越清晰)",
                         tenengrad, lapVar);
-                    Cv2.PutText(dst, "T=" + tenengrad.ToString("F0"), new Point(10, 24),
+                    MatDraw.PutText(dst, "T=" + tenengrad.ToString("F0"), new Point(10, 24),
                         HersheyFonts.HersheySimplex, 0.7, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
                     return dst;
                 }

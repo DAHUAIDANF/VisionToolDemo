@@ -237,7 +237,7 @@ namespace VisionToolDemo.Vision.Tasks
             Cv2.Rectangle(dst, new OpenCvSharp.Point(r.X, r.Y),
                 new OpenCvSharp.Point(r.X + r.Width, r.Y + r.Height), color, thickness, LineTypes.AntiAlias);
             // 左上角小标签（黑色底 + 彩色字，中文交给上层文本，这里只画纯色块示意）
-            Cv2.PutText(dst, ok ? "TRACK" : "LOST",
+            MatDraw.PutText(dst, ok ? "TRACK" : "LOST",
                 new OpenCvSharp.Point(Math.Max(0, r.X), Math.Max(12, r.Y - 4)),
                 HersheyFonts.HersheySimplex, 0.45, ok ? new Scalar(0, 220, 0) : new Scalar(0, 0, 255),
                 2, LineTypes.AntiAlias);

@@ -30,11 +30,11 @@ namespace VisionToolDemo.Vision.Tasks
                 "颜色统计: B {0:F1}±{1:F1} G {2:F1}±{3:F1} R {4:F1}±{5:F1} 亮度 {6:F1}",
                 mean.Val0, std.Val0, mean.Val1, std.Val1, mean.Val2, std.Val2, lum);
 
-            Cv2.PutText(dst, "B=" + mean.Val0.ToString("F0"), new Point(10, 24),
+            MatDraw.PutText(dst, "B=" + mean.Val0.ToString("F0"), new Point(10, 24),
                 HersheyFonts.HersheySimplex, 0.7, Scalar.Orange, 2, LineTypes.AntiAlias);
-            Cv2.PutText(dst, "G=" + mean.Val1.ToString("F0"), new Point(10, 50),
+            MatDraw.PutText(dst, "G=" + mean.Val1.ToString("F0"), new Point(10, 50),
                 HersheyFonts.HersheySimplex, 0.7, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
-            Cv2.PutText(dst, "R=" + mean.Val2.ToString("F0"), new Point(10, 76),
+            MatDraw.PutText(dst, "R=" + mean.Val2.ToString("F0"), new Point(10, 76),
                 HersheyFonts.HersheySimplex, 0.7, Scalar.Red, 2, LineTypes.AntiAlias);
             return dst;
         }

@@ -244,7 +244,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Rectangle(dst, r, Scalar.Orange, 1);
                 var cen = new Point(r.X + (r.Width / 2), r.Y + (r.Height / 2));
                 Cv2.Circle(dst, cen, 3, Scalar.Red, -1);
-                Cv2.PutText(dst, string.Format("{0:F0}", a),
+                MatDraw.PutText(dst, string.Format("{0:F0}", a),
                     new Point(r.X, Math.Max(12, r.Y - 3)),
                     HersheyFonts.HersheySimplex, 0.36, Scalar.Yellow, 1, LineTypes.AntiAlias);
             }
@@ -260,7 +260,7 @@ namespace VisionToolDemo.Vision.Tasks
             Scalar vc = Verdict == 0 ? Scalar.LimeGreen : Scalar.Red;
             MatDraw.DrawText(dst, string.Format("偏位 {0:F2}px (公差 {1:F0})", OffsetMagnitude, tolOffset), 6, 20, badOffset ? Scalar.Red : Scalar.LimeGreen, 13);
             MatDraw.DrawText(dst, string.Format("异物 {0} 处, 面积 {1:F3}% (公差 {2:F0}%)", count, ForeignAreaPercent, tolAreaPct), 6, 40, badForeign ? Scalar.Red : Scalar.LimeGreen, 13);
-            Cv2.PutText(dst, Verdict == 0 ? "OK" : "NG",
+            MatDraw.PutText(dst, Verdict == 0 ? "OK" : "NG",
                 new Point(6, 64), HersheyFonts.HersheySimplex, 0.8, vc, 2, LineTypes.AntiAlias);
 
             string verdictText = Verdict switch

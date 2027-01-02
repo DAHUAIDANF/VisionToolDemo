@@ -302,8 +302,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             string text = $"angle={angleDeg:F1} score={score:F2}";
             Point tp = new((int)cx + 10, (int)cy - 10);
-            Cv2.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.Black, 3, LineTypes.AntiAlias);
-            Cv2.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.White, 1, LineTypes.AntiAlias);
+            MatDraw.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.Black, 3, LineTypes.AntiAlias);
+            MatDraw.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.White, 1, LineTypes.AntiAlias);
         }
 
         // 统一 Linear：Area 在大幅缩小 QR/纹理类模板时会把模块平均成灰块，分数反而掉

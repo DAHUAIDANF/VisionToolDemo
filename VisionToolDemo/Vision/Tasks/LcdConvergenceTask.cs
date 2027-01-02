@@ -146,9 +146,9 @@ namespace VisionToolDemo.Vision.Tasks
                     if (double.IsNaN(e)) continue;
                     int x = (int)Math.Round(e);
                     Cv2.Line(dst, new Point(x, r0), new Point(x, r1), col, 1);
-                    Cv2.PutText(dst, name, new Point(x + 2, r0 - 4), HersheyFonts.HersheySimplex, 0.45, col, 1);
+                    MatDraw.PutText(dst, name, new Point(x + 2, r0 - 4), HersheyFonts.HersheySimplex, 0.45, col, 1);
                 }
-                Cv2.PutText(dst, string.Format("dR={0:F2}px dB={1:F2}px  max={2:F2}px / {3:F2}arcmin",
+                MatDraw.PutText(dst, string.Format("dR={0:F2}px dB={1:F2}px  max={2:F2}px / {3:F2}arcmin",
                         ShiftR, ShiftB, ErrorPixel, ErrorArcmin),
                     new Point(8, 22), HersheyFonts.HersheySimplex, 0.5, Scalar.Yellow, 1);
             }

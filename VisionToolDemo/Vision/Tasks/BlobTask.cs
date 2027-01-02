@@ -87,7 +87,7 @@ namespace VisionToolDemo.Vision.Tasks
                     double ccx = centroids.Get<double>(i, 0);
                     double ccy = centroids.Get<double>(i, 1);
                     DrawCross(dst, (int)Math.Round(ccx), (int)Math.Round(ccy), 5, Scalar.Red);
-                    Cv2.PutText(dst, kept.ToString(), new Point(x, Math.Max(12, y - 4)),
+                    MatDraw.PutText(dst, kept.ToString(), new Point(x, Math.Max(12, y - 4)),
                         HersheyFonts.HersheySimplex, 0.5, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
                 }
 

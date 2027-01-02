@@ -151,7 +151,7 @@ namespace VisionToolDemo.Vision.Tasks
             // 0.5 参考线
             int yHalf = y0 - (int)(h * 0.5);
             Cv2.Line(dst, new Point(x0, yHalf), new Point(x0 + w, yHalf), new Scalar(90, 90, 90), 1);
-            Cv2.PutText(dst, "0.5", new Point(x0 + w - 24, yHalf - 3), HersheyFonts.HersheySimplex, 0.32, Scalar.Gray, 1);
+            MatDraw.PutText(dst, "0.5", new Point(x0 + w - 24, yHalf - 3), HersheyFonts.HersheySimplex, 0.32, Scalar.Gray, 1);
 
             double fMax = r.Freq[^1];
             Point prev = new(-1, -1);
@@ -170,8 +170,8 @@ namespace VisionToolDemo.Vision.Tasks
                 var p50 = new Point(x0 + (int)(Mtf50 / Math.Max(1e-9, fMax) * w), yHalf);
                 Cv2.Circle(dst, p50, 4, Scalar.Red, -1);
             }
-            Cv2.PutText(dst, "MTF", new Point(x0 + 4, y0 - h + 13), HersheyFonts.HersheySimplex, 0.35, Scalar.White, 1);
-            Cv2.PutText(dst, "f(cyc/px)", new Point(x0 + w - 70, y0 - 4), HersheyFonts.HersheySimplex, 0.32, Scalar.White, 1);
+            MatDraw.PutText(dst, "MTF", new Point(x0 + 4, y0 - h + 13), HersheyFonts.HersheySimplex, 0.35, Scalar.White, 1);
+            MatDraw.PutText(dst, "f(cyc/px)", new Point(x0 + w - 70, y0 - 4), HersheyFonts.HersheySimplex, 0.32, Scalar.White, 1);
         }
     }
 }

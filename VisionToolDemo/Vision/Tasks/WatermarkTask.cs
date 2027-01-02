@@ -69,7 +69,7 @@ namespace VisionToolDemo.Vision.Tasks
                     {
                         Cv2.Rectangle(overlay, new Point(w - ts.Width - 16, h - ts.Height - 16),
                             new Point(w - 8, h - 8), new Scalar(0, 0, 0), -1);
-                        Cv2.PutText(overlay, text, new Point(w - ts.Width - 10, h - 12),
+                        MatDraw.PutText(overlay, text, new Point(w - ts.Width - 10, h - 12),
                             HersheyFonts.HersheySimplex, fontScale, new Scalar(255, 255, 255), 2);
                         Cv2.AddWeighted(overlay, alpha, dst, 1 - alpha, 0, dst);
                     }
@@ -98,7 +98,7 @@ namespace VisionToolDemo.Vision.Tasks
                     using (Mat overlay = dst.Clone())
                     {
                         Cv2.Rectangle(overlay, new Rect(0, 0, bw, bh), new Scalar(0, 0, 255), -1);
-                        Cv2.PutText(overlay, "DEMO", new Point(10, bh - 8),
+                        MatDraw.PutText(overlay, "DEMO", new Point(10, bh - 8),
                             HersheyFonts.HersheySimplex, 0.8, new Scalar(255, 255, 255), 2);
                         Cv2.AddWeighted(overlay, alpha, dst, 1 - alpha, 0, dst);
                     }

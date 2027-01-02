@@ -348,7 +348,7 @@ namespace VisionToolDemo.Vision.Tasks
             string text = mm
                 ? string.Format("({0:F2},{1:F2})mm {2:F2}deg", CenterPx.X * MmPerPixelUsed, CenterPx.Y * MmPerPixelUsed, AngleDeg)
                 : string.Format("({0:F1},{1:F1})px {2:F2}deg", CenterPx.X, CenterPx.Y, AngleDeg);
-            Cv2.PutText(output, text, new Point(BestBox.X, Math.Max(14, BestBox.Y - 6)),
+            MatDraw.PutText(output, text, new Point(BestBox.X, Math.Max(14, BestBox.Y - 6)),
                 HersheyFonts.HersheySimplex, 0.5, color, 1);
         }
 

@@ -104,7 +104,7 @@ namespace VisionToolDemo.Vision.Tasks
                         new Point(20 + (i + 1) * barW - 2, 170), color, -1);
                 }
                 Cv2.Line(vis, new Point(20, 170), new Point(620, 170), new Scalar(255, 255, 255), 1);
-                Cv2.PutText(vis, "Hue histogram (0-180)", new Point(20, 20),
+                MatDraw.PutText(vis, "Hue histogram (0-180)", new Point(20, 20),
                     HersheyFonts.HersheySimplex, 0.5, new Scalar(255, 255, 255), 1);
 
                 // 主色

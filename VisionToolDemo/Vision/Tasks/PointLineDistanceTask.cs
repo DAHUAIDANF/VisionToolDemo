@@ -116,8 +116,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             string text = $"d={dist:F1}px";
             Point tp = new(((MeasurePoint.X + fx) / 2) + 8, ((MeasurePoint.Y + fy) / 2) - 8);
-            Cv2.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.Black, 3, LineTypes.AntiAlias);
-            Cv2.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.White, 1, LineTypes.AntiAlias);
+            MatDraw.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.Black, 3, LineTypes.AntiAlias);
+            MatDraw.PutText(dst, text, tp, HersheyFonts.HersheySimplex, 0.7, Scalar.White, 1, LineTypes.AntiAlias);
             return dst;
         }
     }
