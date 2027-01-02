@@ -1,5 +1,9 @@
 using System;
+using System.Windows;
 using System.Windows.Input;
+using VisionToolDemo.Vision;
+using VisionToolDemo.Vision.External;
+using VisionToolDemo.Vision.Production;
 using VisionToolDemo.Wpf.Mvvm;
 
 namespace VisionToolDemo.Wpf.ViewModels
@@ -91,7 +95,68 @@ namespace VisionToolDemo.Wpf.ViewModels
             Status = "已切换到：" + title;
         }
 
-        /// <summary>状态栏右侧数值（View 侧 UpdateScreenInfo 调用）</summary>
+        /// <summary>状态栏右侧数值（View 只量数，拼文本的口径在 VM：现场排查"看到的不对"先看这一行）</summary>
         public void SetScreenInfo(string text) => ScreenInfo = text ?? "";
+
+        /// <summary>
+        /// 状态栏右侧的客观数字：屏幕物理分辨率、DPI/缩放、工作区 DIP、窗口尺寸。
+        /// View 负责"怎么量"（PresentationSource / SystemParameters 是视图操作），
+        /// 这里负责"怎么拼"——同一行文字在 5 个页面的状态栏都出现过，口径只该有一处。
+        /// </summary>
+        public void SetScreenMetrics(double dpi, double workAreaWidthDip, double workAreaHeightDip,
+                                    double windowWidth, double windowHeight)
+        {
+            if (dpi <= 0) dpi = 96.0;                       // 取不到 DPI 时按 100% 显示，别输出 0
+            double scale = dpi / 96.0;
+            ScreenInfo = string.Format(
+                "屏幕 {0}x{1}  DPI {2:F0} ({3:P0})  工作区 {4:F0}x{5:F0} DIP  窗口 {6:F0}x{7:F0}",
+                Math.Round(workAreaWidthDip * scale), Math.Round(workAreaHeightDip * scale),
+                dpi, scale, workAreaWidthDip, workAreaHeightDip, windowWidth, windowHeight);
+        }
+
+        /// <summary>取不到屏幕信息时清空（不显示过期数字）</summary>
+        public void ClearScreenInfo() => ScreenInfo = "";
+
+        /// <summary>
+        /// 开窗尺寸策略（纯计算，可单测）：按工作区 92%×94%，上限 1680×1000，不小于最小尺寸，居中。
+        /// 放在 VM 是因为它是"产品策略"而不是"窗口状态"——小屏笔记本与大屏工作站的开窗位置
+        /// 都从这一处算，改动只需要改这里，不需要在 XAML 与 code-behind 里找。
+        /// </summary>
+        public static Rect PreferredWindowRect(double workLeft, double workTop, double workWidth, double workHeight,
+                                              double minWidth, double minHeight,
+                                              double maxWidth = 1680, double maxHeight = 1000)
+        {
+            if (workWidth <= 0 || workHeight <= 0)   // 取不到工作区：退回最小尺寸贴在原点
+                return new Rect(0, 0, Math.Max(0, minWidth), Math.Max(0, minHeight));
+
+            double w = Math.Max(minWidth, Math.Min(maxWidth, workWidth * 0.92));
+            double h = Math.Max(minHeight, Math.Min(maxHeight, workHeight * 0.94));
+            // 极端小屏（工作区比最小尺寸还小）时别算出负偏移
+            double left = workLeft + Math.Max(0, (workWidth - w) / 2);
+            double top = workTop + Math.Max(0, (workHeight - h) / 2);
+            return new Rect(left, top, w, h);
+        }
+
+        private bool _shutdownDone;
+
+        /// <summary>
+        /// 程序退出前的收尾：断开相机/PLC/MQTT/OPC UA 等全部外部连接（幂等）。
+        /// 切页签不断开——这些是产线共享连接；只有退出时才断，且必须断（不断会让 PLC 侧
+        /// 连接槽位一直占着，下次启动连不上）。这里属于"业务收尾"，不是窗口动作。
+        /// </summary>
+        public void Shutdown()
+        {
+            if (_shutdownDone) return;
+            _shutdownDone = true;
+            try
+            {
+                CommHub.DisconnectAll();
+                AuditLog.Write("程序退出", "断开全部外部连接");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("退出时断开外部连接失败（不影响退出）", ex);
+            }
+        }
     }
 }

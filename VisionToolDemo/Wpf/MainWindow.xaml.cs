@@ -58,12 +58,15 @@ namespace VisionToolDemo.Wpf
                 UseAeroCaptionButtons = false,            // 系统按钮一个都不要（我们自绘了）
             });
 
-            // 按工作区开窗（工作区已排除任务栏），并对小屏/大屏都给合理默认
+            // 按工作区开窗（工作区已排除任务栏）。尺寸/居中策略是产品口径，在 VM 里算（可单测），
+            // 这里只把结果套到窗口上——小屏、大屏、超宽屏都只改 VM 那一处。
             var wa = SystemParameters.WorkArea;
-            Width = Math.Max(MinWidth, Math.Min(1680, wa.Width * 0.92));
-            Height = Math.Max(MinHeight, Math.Min(1000, wa.Height * 0.94));
-            Left = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
-            Top = wa.Top + Math.Max(0, (wa.Height - Height) / 2);
+            var rect = MainWindowViewModel.PreferredWindowRect(
+                wa.Left, wa.Top, wa.Width, wa.Height, MinWidth, MinHeight);
+            Width = rect.Width;
+            Height = rect.Height;
+            Left = rect.Left;
+            Top = rect.Top;
 
             // ViewModel 事件 → 视图装配/窗口动作
             _vm.PageRequested += key => ShowPage(key);
@@ -75,8 +78,9 @@ namespace VisionToolDemo.Wpf
             DpiChanged += (_, _) => UpdateScreenInfo();
             StateChanged += OnWindowStateChanged;
 
-            // 程序退出时才断开相机/PLC 等外部连接（切页签不断开：它们是产线共享连接）。
-            Closed += (_, _) => Vision.External.CommHub.DisconnectAll();
+            // 程序退出时才断开相机/PLC/MQTT/OPC 等外部连接（切页签不断开：它们是产线共享连接）。
+            // 断开 + 审计日志是业务收尾，在 VM.Shutdown 里（幂等）。
+            Closed += (_, _) => _vm.Shutdown();
 
             // 最大化时把窗口限制在工作区内（排除任务栏）。
             // WindowStyle=None + WindowChrome 的窗口默认最大化会扩展到整个屏幕矩形（含任务栏），
@@ -175,6 +179,7 @@ namespace VisionToolDemo.Wpf
         }
 
         /// <summary>状态栏右侧：屏幕/DPI/缩放的客观数字（现场排查"看到的不对"时先看这里）</summary>
+        /// <summary>状态栏右侧的客观数字：这里只量（DPI/工作区/窗口尺寸），文案由 VM 拼。</summary>
         private void UpdateScreenInfo()
         {
             try
@@ -183,15 +188,10 @@ namespace VisionToolDemo.Wpf
                 var src = PresentationSource.FromVisual(this);
                 if (src != null && src.CompositionTarget != null)
                     dpi = 96.0 * src.CompositionTarget.TransformToDevice.M11;
-                double scale = dpi / 96.0;
                 var wa = SystemParameters.WorkArea;
-                double physW = wa.Width * scale, physH = wa.Height * scale;
-
-                _vm.SetScreenInfo(string.Format(
-                    "屏幕 {0}x{1}  DPI {2:F0} ({3:P0})  工作区 {4:F0}x{5:F0} DIP  窗口 {6:F0}x{7:F0}",
-                    Math.Round(physW), Math.Round(physH), dpi, scale, wa.Width, wa.Height, Width, Height));
+                _vm.SetScreenMetrics(dpi, wa.Width, wa.Height, Width, Height);
             }
-            catch { _vm.SetScreenInfo(""); }
+            catch { _vm.ClearScreenInfo(); }
         }
 
         /// <summary>页面装配：懒加载缓存实例 → 放进 PageHost → 通知页面显示 → 注册主题同步</summary>
@@ -221,24 +221,19 @@ namespace VisionToolDemo.Wpf
 
         /// <summary>
         /// 导航高亮与实际页面同步：软件刚打开时默认页面是「视觉」（pipeline），
-        /// 但 XAML 里若写死某个按钮 IsChecked 会高亮错位。这里按当前页面 key
-        /// 点亮对应导航按钮（RadioButton 互斥，天然保证只有一个高亮）。
+        /// XAML 里若写死某个按钮 IsChecked 会高亮错位。
+        ///
+        /// 不维护"key → 按钮"字典：那份字典等于在 View 里再抄一份页面清单，
+        /// VM 增删页面时容易漏改。直接按 XAML 里每个导航按钮自己的 CommandParameter 比对，
+        /// 页面清单的唯一来源就是 VM 的 PageTitles（RadioButton 互斥，天然只有一个高亮）。
         /// </summary>
         private void SyncNavHighlight(string key)
         {
-            var map = new Dictionary<string, RadioButton>
-            {
-                ["automation"] = NavAutomation,
-                ["pipeline"] = NavPipeline,
-                ["capture"] = NavCapture,
-                ["catalog"] = NavCatalog,
-                ["history"] = NavHistory,
-                ["help"] = NavHelp,
-                ["train"] = NavTrain,
-                ["settings"] = NavSettings,
-            };
-            if (map.TryGetValue(key, out var rb))
-                rb.IsChecked = true;
+            if (string.IsNullOrEmpty(key)) return;
+            foreach (var child in NavHost.Children)
+                if (child is RadioButton rb && rb.CommandParameter is string k
+                    && string.Equals(k, key, StringComparison.Ordinal))
+                    rb.IsChecked = true;
         }
 
         /// <summary>窗口动作：最小化 / 最大化还原 / 关闭（标题栏系统按钮）</summary>

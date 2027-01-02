@@ -28,7 +28,7 @@
 
 | 页面 | XAML 绑定名 | code-behind | ViewModel | 状态 |
 | --- | --- | --- | --- | --- |
-| MainWindow | 6 | — | MainWindowViewModel 97 | 达标 |
+| **MainWindow（主窗口）** | **6** | **270**（原 275） | **MainWindowViewModel 162** | **第 7 批完成** |
 | SettingsPage | 11 | 194 | SettingsViewModel 211 | 达标 |
 | HistoryPage | 9 | 147 | HistoryViewModel 258 | 达标 |
 | CatalogPage | 6 | 74 | CatalogViewModel 214 | 达标 |
@@ -88,15 +88,31 @@ code-behind 2747 → 2611 行，VM 1161 → 1355 行。
   `SetStepValue_ChainStep_WritesStepValues`、`SaveDisplayImage_NoImage_ReturnsReason`、
   `SaveDisplayImage_WritesPngAndJpeg`（真落盘并读回尺寸）。
 
+第 7 批（主窗口：把"策略"与"收尾"从窗口里拿出来）：
+- 开窗尺寸/居中策略变成 `MainWindowViewModel.PreferredWindowRect(...)` **纯函数**：
+  工作区 92%×94%、上限 1680×1000、不小于最小尺寸、居中、副屏偏移跟随、取不到工作区退回最小尺寸。
+  原来这四行 `Math.Max/Min` 混在构造函数里，小屏上"窗口比工作区还大"只能靠眼睛发现，现在有 5 个用例钉住。
+- 状态栏右侧"屏幕/DPI/工作区/窗口"那一行的**文案口径**进 `SetScreenMetrics(dpi, waW, waH, winW, winH)`：
+  View 只负责量（`PresentationSource` / `SystemParameters` 是视图操作），拼文本只此一处；
+  取不到 DPI 时按 96 兜底，不让现场读到 `DPI 0 (0%)`。
+- 退出收尾进 `Shutdown()`（幂等）：断开相机/PLC/MQTT/OPC 全部连接 + 审计日志。
+  这是业务收尾不是窗口动作，原来直接写在 `Closed` 事件里。
+- 导航高亮删掉 View 里那份"key → 按钮"字典，改成遍历 `NavHost` 按各按钮自己的
+  `CommandParameter` 比对 —— 页面清单的唯一来源变成 VM 的 `PageTitles`，增删页面不会漏改两处。
+
 ## 3. 分批计划（每批独立可编译、可验收）
 
 1. **采集与通信页** —— 已完成（第 1 批）。
 2. **训练页** —— 已完成（第 2 批，原 1960 行 → 703 行）。
 3. **自动化页** —— 已完成（第 3 批，原 1974 行 → 1394 行）。
-4. **视觉流水线页** —— 已完成（第 4 批，原 3318 行 → 2747 行）。
+4. **视觉流水线页** —— 已完成（第 4 批，原 3318 行 → 2747 行；第 5 批 → 2611；第 6 批 → 2610）。
+5. **算子实例业务（模型/参考图/跟踪/模板）** —— 已完成（第 5 批）。
+6. **写入口唯一化（参数值 / 存图）** —— 已完成（第 6 批）。
+7. **主窗口（开窗策略 / 状态栏口径 / 退出收尾 / 导航高亮）** —— 已完成（第 7 批）。
 
-四批全部完成：9 个 View 的绑定名校验通过（`tools/check_mvvm_bindings.py`），
+七批全部完成，全项目 MVVM 边界统一：9 个 View 的绑定名校验通过（`tools/check_mvvm_bindings.py`），
 内存与 GDI+ 文字检查保持 ERROR 0，两个工程 `dotnet build` 均 0 error 0 warning。
+测试工程新增 19 个视图模型用例：`PipelineViewModelTests` 11 个、`MainWindowViewModelTests` 8 个。
 
 每批完成的验收条件（三条全过才算完）：
 - `dotnet build` 0 error 0 warning（云端可验）；
