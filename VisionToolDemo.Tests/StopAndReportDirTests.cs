@@ -167,5 +167,6 @@ namespace VisionToolDemo.Tests
             Assert.Equal("", r.Error);
             Assert.True(AutomationContext.TryGetVariable("停止测试_正常执行", out _));
         }
-    }
+    
+}
 }

@@ -139,7 +139,11 @@ namespace VisionToolDemo.Tests
             using Mat _ = task.Execute(_scene, Defaults(task));
 
             string summary = ((IResultReporter)task).LastSummary;
-            Assert.Contains("无纹理", summary);
+            // 三个算子（模板匹配 / 多尺度 / 定位）的措辞略有差异：有的是"无纹理"，
+            // 有的是"模板几乎是纯色（灰度标准差 …）"。这里钉的是"必须明确告诉现场模板没纹理"，
+            // 不是钉某个词，否则改文案就变成测试失败（测的是文案而不是行为）。
+            Assert.True(summary.Contains("无纹理") || summary.Contains("纯色"),
+                "没给出无纹理/纯色说明，实际：" + summary);
             Assert.False(DetectionStore.HasTarget, "纯色模板不得发布目标（会给出假坐标）");
             Assert.False(string.IsNullOrEmpty(DetectionStore.MissReason));
         }

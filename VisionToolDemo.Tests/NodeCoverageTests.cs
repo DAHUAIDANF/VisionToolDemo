@@ -16,7 +16,7 @@ namespace VisionToolDemo.Tests
     /// 运行：dotnet test VisionToolDemo.Tests --filter NodeCoverageTests
     /// </summary>
 [Collection(AutomationGlobals.CollectionName)]
-    public class NodeCoverageTests
+    public class NodeCoverageTests : IDisposable
     {
         /// <summary>构造 开始 → 目标节点 → 结束 的最小图，返回目标节点 id</summary>
         private static int MinGraph(AutomationGraph g, AutoNodeKind kind, AutoNode node)
@@ -282,5 +282,13 @@ namespace VisionToolDemo.Tests
             }
             outMat?.Dispose();
         }
-    }
+    
+        /// <summary>用例结束复位干跑开关：它是进程级静态，只开不关会污染同集合里的后续类
+        /// （典型表现：标定不写变换文件、批量续跑判为失败，单独跑这些用例却是好的）。</summary>
+        public void Dispose()
+        {
+            AutomationContext.DryRun = false;
+            AutomationContext.BeginRound();
+        }
+}
 }

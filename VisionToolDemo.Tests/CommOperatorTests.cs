@@ -18,7 +18,7 @@ namespace VisionToolDemo.Tests
     /// 这些用例会读写 CommHub 的进程级静态字段，必须挂在串行集合里（见 AutomationGlobals）。
     /// </summary>
     [Collection(AutomationGlobals.CollectionName)]
-    public class CommOperatorTests
+    public class CommOperatorTests : IDisposable
     {
         private static Mat Sample() => new Mat(16, 16, MatType.CV_8UC3, Scalar.All(0));
 
@@ -359,7 +359,15 @@ namespace VisionToolDemo.Tests
             Assert.Equal("ns=2;s=通道1.设定值", back.GetNodeString(ow.Id, 0));
             Assert.Equal("{温度}", back.GetNodeString(ow.Id, 1));
         }
-    }
+    
+        /// <summary>用例结束复位干跑开关：它是进程级静态，只开不关会污染同集合里的后续类
+        /// （典型表现：标定不写变换文件、批量续跑判为失败，单独跑这些用例却是好的）。</summary>
+        public void Dispose()
+        {
+            AutomationContext.DryRun = false;
+            AutomationContext.BeginRound();
+        }
+}
 }
 
 

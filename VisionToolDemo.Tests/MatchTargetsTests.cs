@@ -39,8 +39,9 @@ namespace VisionToolDemo.Tests
             Assert.Equal(1, targets[0].Index);
             Assert.Equal(3, targets[11].Row);
             Assert.Equal(4, targets[11].Col);
-            // 第 2 行第 3 列 = 原点 + (2 列, 1 行)
-            var t = targets[5];
+            // 第 2 行第 3 列 = 原点 + (2 列, 1 行)。3 行 4 列按行优先排下来，
+            // 第 2 行第 3 列是第 6 个元素之后的 targets[6]（index 5 是第 2 行第 2 列）
+            var t = targets[6];
             Assert.Equal(2, t.Row);
             Assert.Equal(3, t.Col);
             Assert.Equal(2 * 50 + 20, t.CenterX);

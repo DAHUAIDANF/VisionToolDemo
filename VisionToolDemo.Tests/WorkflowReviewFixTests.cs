@@ -24,7 +24,7 @@ namespace VisionToolDemo.Tests
     ///   P3-3 窗口"是否存在"找不到算正常答案，不算动作跳过
     /// </summary>
 [Collection(AutomationGlobals.CollectionName)]
-    public class WorkflowReviewFixTests
+    public class WorkflowReviewFixTests : IDisposable
     {
         // ================================================================ P1-1 换算比
 
@@ -321,5 +321,13 @@ namespace VisionToolDemo.Tests
                 r.DisposeImages();
             }
         }
-    }
+    
+        /// <summary>用例结束复位干跑开关：它是进程级静态，只开不关会污染同集合里的后续类
+        /// （典型表现：标定不写变换文件、批量续跑判为失败，单独跑这些用例却是好的）。</summary>
+        public void Dispose()
+        {
+            AutomationContext.DryRun = false;
+            AutomationContext.BeginRound();
+        }
+}
 }

@@ -19,7 +19,7 @@ namespace VisionToolDemo.Tests
     /// 自动化循环输出图释放与批量取消。
     /// </summary>
 [Collection(AutomationGlobals.CollectionName)]
-    public class ProductionHardeningTests
+    public class ProductionHardeningTests : IDisposable
     {
         private static string ReadSheet1(byte[] xlsxBytes)
         {
@@ -207,5 +207,13 @@ namespace VisionToolDemo.Tests
                 try { Directory.Delete(dir, true); } catch { }
             }
         }
-    }
+    
+        /// <summary>用例结束复位干跑开关：它是进程级静态，只开不关会污染同集合里的后续类
+        /// （典型表现：标定不写变换文件、批量续跑判为失败，单独跑这些用例却是好的）。</summary>
+        public void Dispose()
+        {
+            AutomationContext.DryRun = false;
+            AutomationContext.BeginRound();
+        }
+}
 }

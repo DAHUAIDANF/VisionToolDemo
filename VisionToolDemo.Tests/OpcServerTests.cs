@@ -24,7 +24,7 @@ namespace VisionToolDemo.Tests
     /// </summary>
     [Collection(AutomationGlobals.CollectionName)]
     [Trait("Env", "NeedsNetwork")]        // 要真占端口起 OPC UA 服务端，runner 上端口/服务状态不可控
-    public class OpcServerTests
+    public class OpcServerTests : IDisposable
     {
         [Fact]
         public void PublishResult_FillsJudgeSlotsAndNote()
@@ -137,5 +137,13 @@ namespace VisionToolDemo.Tests
             }
             finally { AutomationContext.DryRun = old; }
         }
-    }
+    
+        /// <summary>用例结束复位干跑开关：它是进程级静态，只开不关会污染同集合里的后续类
+        /// （典型表现：标定不写变换文件、批量续跑判为失败，单独跑这些用例却是好的）。</summary>
+        public void Dispose()
+        {
+            AutomationContext.DryRun = false;
+            AutomationContext.BeginRound();
+        }
+}
 }
