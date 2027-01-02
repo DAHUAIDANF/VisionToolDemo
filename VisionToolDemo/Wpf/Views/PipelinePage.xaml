@@ -125,6 +125,10 @@
                                   ToolTip="勾上后，整条算子链只在原图上拉的那个框里处理（框外不参与）。&#10;请在「原图」页签上拉框：结果图尺寸常与原图不同（可能只有几十像素）。" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="18,0,0,0">
+                        <CheckBox x:Name="ChkLoupe" Content="放大镜" Foreground="{DynamicResource Fg}"
+                                  VerticalAlignment="Center" Margin="0,0,12,0" IsChecked="False"
+                                  ToolTip="光标附近 4 倍放大，看边缘/毛刺时用；不影响框选与拖动"
+                                  Checked="ChkLoupe_Changed" Unchecked="ChkLoupe_Changed" />
                         <Button x:Name="BtnResetView" Content="重置视图" Style="{StaticResource FlatButton}"
                                 Padding="10,3" VerticalAlignment="Center" ToolTip="滚轮缩放、中键或右键拖动平移；点这里回到适应窗口"
                                 Command="{Binding ResetViewCommand}" />
@@ -170,7 +174,26 @@
                               StrokeDashArray="4 3" Visibility="Collapsed" />
                         <Ellipse x:Name="CueDot" Width="12" Height="12" Stroke="{DynamicResource Warn}"
                                  StrokeThickness="1.5" Fill="#33FFCC00" Visibility="Collapsed" />
+                        <!-- 测量标尺：Shift + 左键拖动画一条线，松手给出像素距离与角度（不改任何算子参数） -->
+                        <Line x:Name="MeasureLine" Stroke="#FF33D6A6" StrokeThickness="2" StrokeDashArray="6 3"
+                              Visibility="Collapsed" />
+                        <TextBlock x:Name="MeasureText" Foreground="#FF33D6A6" FontSize="12" FontWeight="SemiBold"
+                                   Visibility="Collapsed" />
                     </Canvas>
+                    <!-- 放大镜：跟随光标显示 4 倍局部放大（不参与命中测试，不挡拖拽） -->
+                    <Border x:Name="Loupe" Width="156" Height="156" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,10,10" BorderThickness="1" BorderBrush="{DynamicResource Line}"
+                            Background="{DynamicResource PanelBg}" Visibility="Collapsed" IsHitTestVisible="False">
+                        <Grid>
+                            <Image x:Name="LoupeImage" Stretch="Fill"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                            <!-- 中心十字：对准的就是光标所在像素 -->
+                            <Line X1="0" Y1="78" X2="156" Y2="78" Stroke="#88FF5555" StrokeThickness="1" />
+                            <Line X1="78" Y1="0" X2="78" Y2="156" Stroke="#88FF5555" StrokeThickness="1" />
+                            <TextBlock x:Name="LoupeText" VerticalAlignment="Bottom" Margin="4,0,0,3"
+                                       FontSize="10" Foreground="{DynamicResource Fg}" />
+                        </Grid>
+                    </Border>
                     <!-- 空状态：没图时居中引导，有图自动隐藏（RenderView 里切换） -->
                     <Border x:Name="EmptyHint" IsHitTestVisible="False"
                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">

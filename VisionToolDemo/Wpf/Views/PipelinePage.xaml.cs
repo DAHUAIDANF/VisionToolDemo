@@ -800,8 +800,119 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>当前该显示哪张图（判定在 VM：原图页签=选中步的输入，结果页签=选中步结果/最后一个有结果的步）</summary>
         private Mat CurrentDisplayMat() => Vm.DisplayMat;
 
+        // ================== 放大镜 / 测量标尺（只读，不写任何算子参数） ==================
+
+        private bool _measuring;                              // Shift+左键测量中
+        private Point _measureStartView;                      // 起点（Overlay 坐标，画线用）
+        private double _measureStartImgX, _measureStartImgY;  // 起点（图像像素，算距离用）
+
+        private void ChkLoupe_Changed(object sender, RoutedEventArgs e)
+        {
+            if (ChkLoupe.IsChecked != true)
+            {
+                Loupe.Visibility = Visibility.Collapsed;
+                LoupeImage.Source = null;
+            }
+        }
+
+        /// <summary>
+        /// 更新放大镜：把光标所在的 (cx,cy)（图像像素）附近一小块裁出来放大显示。
+        ///
+        /// 用 CroppedBitmap 而不是"再画一遍图像"：它只是对现有位图取窗口视图，
+        /// 不会复制整张图（5MP 图每移动一次像素都重建一份会直接把 UI 拖死）。
+        /// 放大倍率 4 倍、显示窗 156px → 裁 39x39 像素，正好一眼看清边缘毛刺。
+        /// 注意：预览降采样时 View.Source 比原图小，图像坐标要先按 _viewToMat 折回位图坐标，
+        /// 否则放大镜显示的窗口和光标位置会整体偏移（大图上尤其明显）。
+        /// </summary>
+        private void UpdateLoupe(int cx, int cy)
+        {
+            if (ChkLoupe.IsChecked != true) { Loupe.Visibility = Visibility.Collapsed; return; }
+            if (View.Source is not System.Windows.Media.Imaging.BitmapSource bmp) { Loupe.Visibility = Visibility.Collapsed; return; }
+
+            const int zoom = 4;
+            const int side = 156;
+            int w = Math.Min(side / zoom, bmp.PixelWidth);
+            int h = Math.Min(side / zoom, bmp.PixelHeight);
+            if (w < 1 || h < 1) { Loupe.Visibility = Visibility.Collapsed; return; }
+
+            // 图像像素 → 显示位图像素（_viewToMat = 原图/显示 的倍率；无降采样时为 1）
+            double k = _viewToMat > 0.01 ? _viewToMat : 1.0;
+            int bx = (int)Math.Round(cx / k);
+            int by = (int)Math.Round(cy / k);
+            int x = Math.Max(0, Math.Min(bx - w / 2, bmp.PixelWidth - w));
+            int y = Math.Max(0, Math.Min(by - h / 2, bmp.PixelHeight - h));
+            try
+            {
+                LoupeImage.Source = new System.Windows.Media.Imaging.CroppedBitmap(bmp, new Int32Rect(x, y, w, h));
+                LoupeText.Text = string.Format(CultureInfo.InvariantCulture, "×{0}  {1}x{2}  ({3},{4})", zoom, w, h, cx, cy);
+                Loupe.Visibility = Visibility.Visible;
+            }
+            catch
+            {
+                // 裁剪越界/位图被替换时不显示，绝不能让放大镜把鼠标移动搞崩
+                Loupe.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>Shift+左键：开始测量（只量距离与角度，不改任何算子参数、不写 ROI）</summary>
+        private void BeginMeasure(Point viewPoint)
+        {
+            var mat = CurrentDisplayMat();
+            if (!MatAlive(mat) || !TryMapToImage(viewPoint, mat, out int ix, out int iy)) return;
+
+            _measuring = true;
+            _measureStartView = viewPoint;
+            _measureStartImgX = ix;
+            _measureStartImgY = iy;
+            MeasureLine.X1 = viewPoint.X; MeasureLine.Y1 = viewPoint.Y;
+            MeasureLine.X2 = viewPoint.X; MeasureLine.Y2 = viewPoint.Y;
+            MeasureLine.Visibility = Visibility.Visible;
+            MeasureText.Text = "";
+            MeasureText.Visibility = Visibility.Visible;
+            Canvas.SetLeft(MeasureText, viewPoint.X);
+            Canvas.SetTop(MeasureText, viewPoint.Y);
+            View.CaptureMouse();
+            SetStatus("测量：拖动到终点松手（Shift+左键）；结果只显示，不改任何参数");
+        }
+
+        private void UpdateMeasure(Point viewPoint)
+        {
+            MeasureLine.X2 = viewPoint.X;
+            MeasureLine.Y2 = viewPoint.Y;
+
+            var mat = CurrentDisplayMat();
+            if (!MatAlive(mat) || !TryMapToImage(viewPoint, mat, out int ix, out int iy)) return;
+
+            double dx = ix - _measureStartImgX, dy = iy - _measureStartImgY;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            double angle = Math.Atan2(-dy, dx) * 180.0 / Math.PI;   // 屏幕 Y 向下，取负让"向上"为正角
+            string text = string.Format(CultureInfo.InvariantCulture, "{0:F2} px   ∠{1:F2}°", dist, angle);
+
+            MeasureText.Text = text;
+            double midX = (_measureStartView.X + viewPoint.X) / 2;
+            double midY = (_measureStartView.Y + viewPoint.Y) / 2 - 18;
+            Canvas.SetLeft(MeasureText, midX);
+            Canvas.SetTop(MeasureText, Math.Max(0, midY));
+            PixelInfo.Text = "Δx " + (ix - Math.Round(_measureStartImgX)) + "  Δy " + (iy - Math.Round(_measureStartImgY)) + "   " + text;
+        }
+
+        /// <summary>松手结束测量：结果留在画面上，方便对着结果抄数值（不写文件、不改参数）</summary>
+        private void EndMeasure()
+        {
+            if (!_measuring) return;
+            _measuring = false;
+            View.ReleaseMouseCapture();
+            SetStatus("测量结束：" + MeasureText.Text + "（再按 Shift+左键可量下一段）");
+        }
+
         private void RenderView()
         {
+            // 换图/切页签重绘时清掉上一张图留下的测量线：线留在画面上会对着新图读错数值
+            if (!_measuring)
+            {
+                MeasureLine.Visibility = Visibility.Collapsed;
+                MeasureText.Visibility = Visibility.Collapsed;
+            }
             var mat = CurrentDisplayMat();
             // 拿回"显示位图 → 原图"的倍率：预览降采样时它不是 1，坐标换算要用
             View.Source = MatImage.ToBitmapSource(mat, out _viewToMat);
@@ -1030,6 +1141,12 @@ namespace VisionToolDemo.Wpf.Views
 
         private void View_MouseMove(object sender, MouseEventArgs e)
         {
+            if (_measuring)
+            {
+                UpdateMeasure(e.GetPosition(Overlay));
+                e.Handled = true;
+                return;
+            }
             if (_panning)
             {
                 Point p = e.GetPosition(Overlay);
@@ -1059,6 +1176,7 @@ namespace VisionToolDemo.Wpf.Views
             }
             catch { }
             PixelInfo.Text = string.Format("x: {0}  y: {1}   {2}", x, y, info);
+            UpdateLoupe(x, y);
 
             if (_maskBrushing)
             {
@@ -1146,6 +1264,8 @@ namespace VisionToolDemo.Wpf.Views
         private void View_MouseLeave(object sender, MouseEventArgs e)
         {
             PixelInfo.Text = "";
+            // 光标离开图像区就撤掉放大镜，否则它会停在最后一帧、看起来像"卡住的画面"
+            Loupe.Visibility = Visibility.Collapsed;
         }
 
         // ================================================================ 掩膜设置（框选矩形/圆形 / 笔刷自由涂抹）
@@ -1468,6 +1588,14 @@ namespace VisionToolDemo.Wpf.Views
 
         private void View_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            // Shift+左键 = 测量标尺。放在所有分支之前：测量跟"当前在哪一步/是不是输入视图"无关，
+            // 单独一条路径就不会和框选 ROI、画笔、卡尺抢左键。
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            {
+                BeginMeasure(e.GetPosition(Overlay));
+                e.Handled = true;
+                return;
+            }
             // ROI/模板/几何框只在"输入视图"（原图 或 选中步的输入=上一步结果）上画：
             // 像 OCR 这类节点的结果可能只有几十像素（示例里是 63x43），被 Uniform 放大铺满显示区，
             // 在它上面拉框等于用"小图的相对位置"去套真实尺寸的原图 —— 位置必然对不上。
@@ -1639,6 +1767,13 @@ namespace VisionToolDemo.Wpf.Views
 
         private void View_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            if (_measuring)
+            {
+                UpdateMeasure(e.GetPosition(Overlay));
+                EndMeasure();
+                e.Handled = true;
+                return;
+            }
             if (_maskBrushing)
             {
                 // 笔刷结束：松开即完成这条笔画，整链重跑一次把涂黑效果画到结果图
