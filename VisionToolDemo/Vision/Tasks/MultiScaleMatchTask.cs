@@ -30,6 +30,11 @@ namespace VisionToolDemo.Vision.Tasks
                 {
                     // 没跑/跑不起来：不制造"0%"这种假数据（0% 和"没测"在现场是两件事）
                     list.Add(R.Text("匹配分数", "—"));
+                    // 被拦下（没设模板 / 纯色模板 / 弹了异常）也算"这一轮没定位成功"：
+                    // 必须给一项可判定的结论，否则自动化流程走到这一步什么都不说，
+                    // 现场只能靠人读说明猜——这正是"每次都 OK 但坐标乱跳"的来源之一。
+                    if (!string.IsNullOrEmpty(LastSummary))
+                        list.Add(R.Text("判定", "NG", ResultState.Ng));
                     list.Add(R.Text("说明", LastSummary));
                     return list;
                 }

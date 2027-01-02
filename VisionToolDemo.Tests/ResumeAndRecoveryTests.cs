@@ -87,7 +87,7 @@ namespace VisionToolDemo.Tests
             Assert.Equal(new[] { "a.png", "b.png" }, rows.Where(r => r.Skipped).Select(r => r.File).OrderBy(x => x).ToArray());
             var done = rows.Single(r => !r.Skipped);
             Assert.Equal("c.png", done.File);
-            Assert.True(done.Ok, "没跳过的那张必须真的跑过");
+            Assert.True(done.Ok, "没跳过的那张必须真的跑过：" + done.Error + " / " + done.Summary);
             // 跑过的那张才会写结果图；跳过的不能被覆盖（时间戳变化说明被重写了）
             Assert.True(File.Exists(Path.Combine(outDir, "c_结果.png")));
         }
@@ -106,7 +106,7 @@ namespace VisionToolDemo.Tests
 
             var row = Assert.Single(rows);
             Assert.False(row.Skipped);
-            Assert.True(row.Ok);
+            Assert.True(row.Ok, "断电留下的空结果图必须重跑：" + row.Error + " / " + row.Summary);
             Assert.True(new FileInfo(Path.Combine(outDir, "a_结果.png")).Length > 0);
         }
 

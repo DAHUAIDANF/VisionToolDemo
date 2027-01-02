@@ -204,6 +204,16 @@ namespace VisionToolDemo.Tests
                     new Scalar(rnd.Next(20, 90)), -1, LineTypes.AntiAlias);
             }
 
+            // 模板区域必须有真实纹理：原来只靠上面那批随机椭圆，种子 7 恰好在
+            // (80,60,44,44) 里没落任何椭圆，模板成了纯色（灰度标准差 0.0），
+            // 于是"44x44 模板 0 特征点"——那是测试数据没覆盖到，不是回退逻辑失效。
+            for (int k = 0; k < 6; k++)
+            {
+                int ox = 84 + (k % 3) * 13;
+                int oy = 64 + (k / 3) * 20;
+                Cv2.Rectangle(scene, new Rect(ox, oy, 10, 14), new Scalar(k % 2 == 0 ? 20 : 230), -1);
+            }
+
             using var tpl = new Mat(scene, new Rect(80, 60, 44, 44)).Clone();   // 短边 44：patch 走 15
 
             var task = new FeatureMatchTask { TemplateMat = tpl };
