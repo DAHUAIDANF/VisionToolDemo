@@ -23,7 +23,7 @@ namespace VisionToolDemo.Vision.Automation
         /// <summary>这个算子是否需要模板/参考图（有则显示模板槽；注入模板都走 ApplyTemplate）</summary>
         public static bool NeedsTemplate(IVisionTask task) => task switch
         {
-            TemplateMatchTask or TemplateDiffTask or FeatureMatchTask or GeometricLocatorTask
+            TemplateMatchTask or TemplateDiffTask or FeatureMatchTask or GeometricLocatorTask or LocateTask
                 or AffineAlignTask or ShapeMatchTask or ForegroundSplitTask or OffsetInspectTask
                 or ImageArithTask or BlendModeTask or InpaintTask
                 or ImageStitchTask or DeadLeavesTask or LscTask
@@ -40,7 +40,7 @@ namespace VisionToolDemo.Vision.Automation
         /// </summary>
         public static bool TemplateRequired(IVisionTask task) => task switch
         {
-            TemplateMatchTask or TemplateDiffTask or FeatureMatchTask or GeometricLocatorTask
+            TemplateMatchTask or TemplateDiffTask or FeatureMatchTask or GeometricLocatorTask or LocateTask
                 or AffineAlignTask or ShapeMatchTask or ForegroundSplitTask or OffsetInspectTask
                 or ImageArithTask or BlendModeTask or InpaintTask or ImageStitchTask
                 or ImageAlignTask or HistMatchTask or MultiScaleMatchTask => true,
@@ -58,6 +58,7 @@ namespace VisionToolDemo.Vision.Automation
                 case TemplateDiffTask t: t.TemplateMat = template; return true;
                 case FeatureMatchTask t: t.TemplateMat = template; return true;
                 case GeometricLocatorTask t: t.TemplateMat = template; return true;
+                case LocateTask t: t.TemplateMat = template; return true;   // 定位算子（多角度+亚像素）
                 case AffineAlignTask t: t.TemplateMat = template; return true;
                 case ShapeMatchTask t: t.TemplateMat = template; return true;
                 case ForegroundSplitTask t: t.ReferenceMat = template; return true;
@@ -102,6 +103,9 @@ namespace VisionToolDemo.Vision.Automation
                     return true;
                 case GeometricLocatorTask t:
                     found = t.Found; x = t.Center.X; y = t.Center.Y; score = t.Score;
+                    return true;
+                case LocateTask t:                      // 定位算子：CenterPx 是 double，下游统一按 float 用
+                    found = t.Found; x = (float)t.CenterPx.X; y = (float)t.CenterPx.Y; score = t.Score;
                     return true;
                 case LensDetectTask t:
                     found = t.Found; x = t.Center.X; y = t.Center.Y;

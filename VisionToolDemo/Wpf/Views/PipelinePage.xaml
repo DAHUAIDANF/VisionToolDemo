@@ -312,7 +312,9 @@
                                 BorderThickness="1" CornerRadius="6" Padding="3"
                                 HorizontalAlignment="Left" Margin="0,6,0,0"
                                 ToolTip="这就是当前模板图（按比例缩略显示）。&#10;缩略图与实际模板是同一张图，可直接确认内容对不对。">
-                            <Image Source="{Binding Panels.Template.Thumbnail}" Stretch="Uniform" MaxWidth="180" MaxHeight="120" />
+                            <!-- 缩略图尺寸压到 150x84：参数区高度有限时，缩略图再大就会把下面
+                                 「导入模板图… / 用图上选区当模板 / 清除模板」挤到可视区外（按钮被裁一半）。 -->
+                            <Image Source="{Binding Panels.Template.Thumbnail}" Stretch="Uniform" MaxWidth="150" MaxHeight="84" />
                         </Border>
                                 <ItemsControl ItemsSource="{Binding Panels.Template.Actions}" Margin="0,6,0,0">
                                     <ItemsControl.ItemsPanel>

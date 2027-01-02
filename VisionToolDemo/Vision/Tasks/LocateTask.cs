@@ -124,7 +124,7 @@ namespace VisionToolDemo.Vision.Tasks
             Mat output = srcMat.Clone();
             if (TemplateMat == null || TemplateMat.Empty())
             {
-                LastSummary = "定位算子还没有模板图（先在参数面板设模板）";
+                LastSummary = "定位算子还没有模板图：在右侧「导入模板图…」导入标准小图，或在原图上拉框后点「用图上选区当模板」";
                 Automation.DetectionStore.Invalidate("定位算子：没有模板图");
                 ElapsedMs = sw.ElapsedMilliseconds;
                 return output;
