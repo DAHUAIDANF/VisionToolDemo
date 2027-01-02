@@ -99,11 +99,19 @@
                 <!-- 图像与覆盖层放在同一个内边距容器里、且都不带 margin：
                      这样两层的坐标原点**结构上**就是同一个，框选不会因为 margin 对不上而偏移 -->
                 <Grid Margin="8">
+                    <!-- 位图缓存（WPF 版"双缓冲"）：图像内容不动，只有 RenderTransform 在变，
+                         缓存后平移走纹理偏移、不重新采样整张大图；缩放时由 ApplyViewTransform
+                         同步改 RenderAtScale 触发一次重栅格化，静止后仍是高清。
+                         注意：矢量的 Overlay 层**不能**开缓存，20x 放大时线条会被栅格化拉糊。 -->
                     <Image x:Name="View" Stretch="Uniform"
                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                            MouseMove="View_MouseMove" MouseLeave="View_MouseLeave"
                            MouseLeftButtonDown="View_MouseLeftButtonDown" MouseLeftButtonUp="View_MouseLeftButtonUp"
-                           MouseWheel="View_MouseWheel" MouseDown="View_MouseDown" MouseUp="View_MouseUp" />
+                           MouseWheel="View_MouseWheel" MouseDown="View_MouseDown" MouseUp="View_MouseUp">
+                        <Image.CacheMode>
+                            <BitmapCache RenderAtScale="1.0" EnableClearType="False" SnapsToDevicePixels="False" />
+                        </Image.CacheMode>
+                    </Image>
                     <Canvas x:Name="Overlay" IsHitTestVisible="False">
                         <Rectangle x:Name="Selection" Stroke="{DynamicResource Warn}" StrokeThickness="2"
                                    Fill="#22FFCC00" Visibility="Collapsed" />

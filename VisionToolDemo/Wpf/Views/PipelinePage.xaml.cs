@@ -108,6 +108,9 @@ namespace VisionToolDemo.Wpf.Views
         // —— 视图缩放 / 平移（滚轮缩放、中键或右键拖动平移）——
         // zoom=1 即"适应窗口"，与历史行为完全一致；pan 是缩放后图像左上角相对 Overlay 原点的偏移。
         private double _viewZoom = 1.0;
+        // 缩放/平移期间降到低质量采样（WPF 的 HighQuality 是每帧重采样整张大图，拖不动），
+        // 停手 200ms 后恢复高质量，保证静止画面清晰。这就是"缓存 + 质量分级"的双缓冲做法。
+        private System.Windows.Threading.DispatcherTimer _viewQualityTimer;
         private double _viewPanX, _viewPanY;
         private bool _panning;                 // 中键/右键拖动平移中
         private Point _panStart;               // 平移起点（Overlay 坐标）
@@ -144,6 +147,18 @@ namespace VisionToolDemo.Wpf.Views
             Vm.SelectTabRequested += tab => ViewTab(tab);
             foreach (var item in NodeCatalog.All.Where(i => !string.IsNullOrEmpty(i.OpName)))
                 _ops.Add(item);
+            // 图像区：位图缓存（XAML 里已设 CacheMode）+ 拖动降采样分级
+            RenderOptions.SetBitmapScalingMode(View, BitmapScalingMode.HighQuality);
+            _viewQualityTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(200),
+            };
+            _viewQualityTimer.Tick += (_, _) =>
+            {
+                _viewQualityTimer.Stop();
+                // 停手后按当前倍率重新高质量采样一次，缩放后不会留下"糊着的"画面
+                RenderOptions.SetBitmapScalingMode(View, BitmapScalingMode.HighQuality);
+            };
             ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
             ThemeManager.RegisterPage(this);
 
@@ -2435,10 +2450,31 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>把当前 zoom/pan 应用到图像控件（先缩放再平移，缩放中心=左上角）</summary>
         private void ApplyViewTransform()
         {
+            // 拖动/缩放期间先降采样：HighQuality 每帧要把 2.36M 像素重采样一遍，
+            // 大图上 13ms/帧（实测 4K→2048 AREA），拖起来就是掉帧。
+            if (_viewQualityTimer != null)
+            {
+                RenderOptions.SetBitmapScalingMode(View, BitmapScalingMode.LowQuality);
+                _viewQualityTimer.Stop();
+                _viewQualityTimer.Start();
+            }
+
             var g = new System.Windows.Media.TransformGroup();
             g.Children.Add(new System.Windows.Media.ScaleTransform(_viewZoom, _viewZoom));
             g.Children.Add(new System.Windows.Media.TranslateTransform(_viewPanX, _viewPanY));
             View.RenderTransform = g;
+
+            // 缓存位图按当前倍率重栅格化：平移（倍率不变）直接命中缓存走纹理偏移，
+            // 缩放则重建一次（代价与不开缓存相当），松手后仍是高清。
+            // 两个边界都要卡住：RenderAtScale 是相对 DIP 的，150% 缩放的工控屏上必须乘 DPI
+            // 否则缓存按 1.0 栅格化再被放大 → 整张图发糊；上限 2x 是因为缓存位图开销是
+            // 倍率的平方（2x 已是 9.4M 像素 ≈ 38MB），再往上不如让它按需重采样。
+            if (View.CacheMode is BitmapCache cache)
+            {
+                double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                cache.RenderAtScale = Math.Clamp(_viewZoom * (dpi > 0 ? dpi : 1.0), 0.25, 2.0);
+            }
+
             DrawSelectionFromNorm();   // 框必须跟着图像一起动
             RedrawCue();              // 十字线也必须跟着图像一起动
         }
