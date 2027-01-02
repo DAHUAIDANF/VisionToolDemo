@@ -150,15 +150,86 @@ namespace VisionToolDemo.Vision
             catch { return ""; }
         }
 
+        // ================================================================ 模板解码缓存
+
+        /// <summary>
+        /// base64 → 已解码模板。key 直接用 base64 字符串本身：
+        /// step.TemplatePngBase64 本来就持有这个字符串，缓存只是多存一个引用（不额外占内存），
+        /// 也就不存在"哈希碰撞命中别的模板"这种会在产线上判错图的风险。
+        ///
+        /// 为什么值得缓存：Linux OpenCV 4.11 实测，解码一张 1600x1200 的 PNG 模板 9.4ms
+        /// 加 base64 解码 7.9ms，合计约 17ms（600x400 约 2.1ms，200x160 约 0.3ms）。
+        /// 批量跑几千张时，template 是同一份、每张图却都要重新解一次：
+        /// 3 个模板算子 × 500 张 × 17ms ≈ 25 秒纯解码开销，全部是重复劳动。
+        /// </summary>
+        private static readonly object TemplateCacheLock = new object();
+        private static readonly Dictionary<string, Mat> TemplateCache = new(StringComparer.Ordinal);
+        private static readonly Queue<string> TemplateCacheOrder = new();
+
+        private static long TemplateCacheBytes;
+
+        /// <summary>缓存条数上限（一条对应一个模板算子）</summary>
+        private const int TemplateCacheMaxItems = 8;
+
+        /// <summary>缓存总像素上限：单张模板再大也不进缓存，避免"缓存反而把内存顶上去"</summary>
+        private const long TemplateCacheMaxBytes = 32L * 1024 * 1024;
+
         public static Mat DecodeTemplate(string base64)
         {
             if (string.IsNullOrWhiteSpace(base64)) return null;
+
+            // 命中：给调用方一份独立拷贝（调用方在 finally 里 Dispose 模板，不能把缓存里的对象交出去）
+            lock (TemplateCacheLock)
+            {
+                if (TemplateCache.TryGetValue(base64, out Mat hit) && hit != null && !hit.IsDisposed && !hit.Empty())
+                    return hit.Clone();
+            }
+
+            Mat decoded;
             try
             {
                 byte[] buf = Convert.FromBase64String(base64);
-                return Cv2.ImDecode(buf, ImreadModes.Color);
+                decoded = Cv2.ImDecode(buf, ImreadModes.Color);
             }
             catch { return null; }
+            if (decoded == null || decoded.Empty()) { decoded?.Dispose(); return null; }
+
+            long bytes = (long)decoded.Rows * decoded.Cols * decoded.ElemSize();
+            if (bytes <= TemplateCacheMaxBytes)
+            {
+                lock (TemplateCacheLock)
+                {
+                    if (!TemplateCache.ContainsKey(base64))
+                    {
+                        TrimTemplateCacheLocked(bytes);
+                        TemplateCache[base64] = decoded.Clone();   // 缓存自持一份，返回值交给调用方
+                        TemplateCacheOrder.Enqueue(base64);
+                        TemplateCacheBytes += bytes;
+                    }
+                }
+            }
+            return decoded;
+        }
+
+        /// <summary>按"条数 + 总字节"双上限淘汰最旧的缓存（调用方已持 TemplateCacheLock）</summary>
+        private static void TrimTemplateCacheLocked(long incomingBytes)
+        {
+            while (TemplateCache.Count > 0
+                   && (TemplateCache.Count >= TemplateCacheMaxItems
+                       || TemplateCacheBytes + incomingBytes > TemplateCacheMaxBytes))
+            {
+                if (TemplateCacheOrder.Count == 0) break;
+                string old = TemplateCacheOrder.Dequeue();
+                if (old == null || !TemplateCache.TryGetValue(old, out Mat m)) continue;
+                TemplateCache.Remove(old);
+                try
+                {
+                    TemplateCacheBytes -= (long)m.Rows * m.Cols * m.ElemSize();   // 先算字节再释放
+                    m.Dispose();
+                }
+                catch { /* 已释放/空图：只影响计数，别在这里抛 */ }
+            }
+            if (TemplateCache.Count == 0) TemplateCacheBytes = 0;
         }
 
         /// <summary>

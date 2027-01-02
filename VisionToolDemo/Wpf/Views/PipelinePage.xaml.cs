@@ -1455,10 +1455,12 @@ namespace VisionToolDemo.Wpf.Views
                 ResultStats.Text = string.Format("已中止 · 完成 {0}/{1} 步", done, _chain.Count);
                 if (TryFindResource("Warn") is System.Windows.Media.Brush abortBrush) ResultStats.Foreground = abortBrush;
                 VisionToolDemo.Vision.AppLog.Info(string.Format("整链被中止：完成 {0}/{1} 步", done, _chain.Count));
+                RefreshChain();   // 运行期不逐帧刷新，这里补一次，让已完成的步骤显示耗时与摘要
                 SetStatus(string.Format("已中止：已完成 {0}/{1} 步，结果图保留在界面上（重跑点「运行整条链」）", done, _chain.Count));
                 return;
             }
 
+            RefreshChain();   // 同上：运行期不做逐帧刷新，跑完统一刷一次
             var last = _chain.LastOrDefault();
             ImageViewInfo.Text = string.Format("整条链 {0} 步完成，共 {1}ms", _chain.Count, totalWatch.ElapsedMilliseconds);
             SetStatus(string.Format("算子链执行完成：{0} 步 / {1}ms{2}", _chain.Count, totalWatch.ElapsedMilliseconds,
@@ -1485,7 +1487,14 @@ namespace VisionToolDemo.Wpf.Views
             SetStatus("已请求中止：当前这一步跑完就停（正在执行的算子不能打断）");
         }
 
-        /// <summary>后台线程 → UI 线程的进度投递：刷新链列表并选中刚完成的步</summary>
+        /// <summary>后台线程 → UI 线程的进度投递：只更新状态栏文字</summary>
+        /// <remarks>
+        /// 这里**刻意不做** RefreshChain() 与 ChainList.SelectedItem 赋值：
+        /// 每步刷新会重置 ItemsSource，而选中项变化又会触发 ChainList_SelectionChanged →
+        /// BuildParams/BuildTemplateRow/BuildModelRow/BuildTrackRow 把右侧参数面板整套重建一次。
+        /// 一条 6 步的链就是 6 次全量控件重建（几十个控件 × 6），纯属把 UI 线程耗在"重画同一块面板"上，
+        /// 而且运行期间参数面板一直跳。跑完/中止/失败之后各刷新一次就够（那里有 RefreshChain）。
+        /// </remarks>
         private void PublishStep(int index)
         {
             try
@@ -1493,8 +1502,6 @@ namespace VisionToolDemo.Wpf.Views
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (!_chainRunning) return;
-                    RefreshChain();
-                    if (index >= 0 && index < _chain.Count) ChainList.SelectedItem = _chain[index];
                     SetStatus(string.Format("运行中…第 {0}/{1} 步完成", index + 1, _chain.Count));
                 }));
             }
