@@ -184,9 +184,9 @@ namespace VisionToolDemo.Vision.Tasks
                     if (!pass)
                     {
                         // 图上直接写结论，避免现场只看摘要里的数字自己算
-                        Cv2.PutText(dst, string.Format("NG: 圆度 {0:F1}% < {1}%", rp, _minRoundness100),
-                            new Point(6, Math.Max(18, dst.Rows - 10)), HersheyFonts.HersheySimplex, 0.6,
-                            Scalar.Red, 1, LineTypes.AntiAlias);
+                        // 中文必须走 GDI+（Hershey 只有 ASCII）
+                        MatDraw.DrawText(dst, string.Format("NG: 圆度 {0:F1}% < {1}%", rp, _minRoundness100),
+                            6, Math.Max(4, dst.Rows - 26), Scalar.Red, 15);
                     }
                 }
                 return dst;

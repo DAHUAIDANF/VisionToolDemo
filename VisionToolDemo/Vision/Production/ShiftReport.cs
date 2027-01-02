@@ -88,7 +88,9 @@ namespace VisionToolDemo.Vision.Production
                         ms.ToString(CultureInfo.InvariantCulture),
                         items.ToString(CultureInfo.InvariantCulture),
                         Csv((chain ?? "").Length > 120 ? chain.Substring(0, 120) : (chain ?? ""))));
-                    File.AppendAllText(path, sb.ToString(), new UTF8Encoding(false));
+                    // 首建文件带 BOM（Excel 双击不乱码）；后续追加不带 BOM，否则每行前面会插一段 BOM
+                    if (needHeader) SafeFile.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+                    else File.AppendAllText(path, sb.ToString(), new UTF8Encoding(false));
                 }
                 catch (Exception ex) { AppLog.Warn("写班次统计失败（不影响运行）", ex); }
             }

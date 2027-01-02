@@ -284,8 +284,9 @@ namespace VisionToolDemo.Vision.Tasks
                         + (SizeMin > 0 ? $" ≥{SizeMin}" : "") + (SizeMax > 0 ? $" ≤{SizeMax}" : "")
                         + (DimensionState == ResultState.Ok ? " OK" : " NG");
                     if (DimensionState == ResultState.Ng)
-                        Cv2.PutText(dst, $"NG: 尺寸 {EdgeDistance:F2}px{mm}", new Point(8, Math.Max(18, dst.Rows - 12)),
-                            HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 255), 2);
+                        // 中文必须走 GDI+：Hershey 字体只有 ASCII，画出来是 "?G: ?? 1.23px"
+                        MatDraw.DrawText(dst, $"NG: 尺寸 {EdgeDistance:F2}px{mm}", 8,
+                            Math.Max(4, dst.Rows - 28), new Scalar(0, 0, 255), 15);
                 }
             }
             else

@@ -279,7 +279,8 @@ namespace VisionToolDemo.Vision.Tasks
                 // 关键数据写在图上，便于截图留档
                 string info = string.Format("R={0:F1}px 圆度={1:F3} 偏心={2}", Radius, Circularity,
                     innerFound ? Eccentricity.ToString("F2") + "px" : "—");
-                Cv2.PutText(dst, info, new Point(8, 22), HersheyFonts.HersheySimplex, 0.55, Scalar.Yellow, 1);
+                // 含中文（圆度/偏心），Hershey 字体画不了
+                MatDraw.DrawText(dst, info, 8, 8, Scalar.Yellow, 14);
             }
             else if (showMode == 1)
             {

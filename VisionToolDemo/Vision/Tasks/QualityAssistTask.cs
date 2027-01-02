@@ -283,8 +283,8 @@ namespace VisionToolDemo.Vision.Tasks
                     double aspect = b > 1e-6 ? a / b : 0;
                     string txt = string.Format("#{0} 轴{1:F0}x{2:F0} 长宽比{3:F1} {4:F0}°",
                         kept, a * 2, b * 2, aspect, ell.Angle);
-                    Cv2.PutText(dst, txt, new Point((int)ell.Center.X - 40, (int)ell.Center.Y - 8),
-                        HersheyFonts.HersheySimplex, 0.4, Scalar.Yellow, 1);
+                    // 含中文（轴/长宽比），Hershey 画不了
+                    MatDraw.DrawText(dst, txt, (int)ell.Center.X - 40, (int)ell.Center.Y - 20, Scalar.Yellow, 11);
                 }
                 if (contours[i].Length >= 3)
                 {
@@ -317,9 +317,10 @@ namespace VisionToolDemo.Vision.Tasks
                 string.Format("建议 形态学核: {0} (=标准差的3倍取奇)", MakeOdd(Math.Max(3, (int)(StdDev / 6)))),
                 string.Format("建议 CLAHE: clip {0:F1} tile {1}x{1}", 2.0 + (StdDev / 30), 8),
             };
+            // 这些建议文本全是中文（“均值/Otsu 阈值/建议 …”），Hershey 画出来是一串问号
             for (int i = 0; i < lines.Length; i++)
-                Cv2.PutText(dst, lines[i], new Point(10, 28 + (i * 24)),
-                    HersheyFonts.HersheySimplex, 0.52, i < 2 ? Scalar.Yellow : Scalar.Lime, 1);
+                MatDraw.DrawText(dst, lines[i], 10, 14 + (i * 24),
+                    i < 2 ? Scalar.Yellow : Scalar.Lime, 13);
 
             LastSummary = string.Format("质量辅助: 均值{0:F1} std{1:F1} Otsu={2:F0} 三角={3:F0}",
                 MeanValue, StdDev, OtsuThreshold, TriangleThreshold);

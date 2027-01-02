@@ -227,9 +227,9 @@ namespace VisionToolDemo.Vision.Tasks
                     : $"亚像素圆测量: 检出 {circles.Count} 个圆";
                 if (MaxFitErrorPct > 0 && !FitOk)
                 {
-                    Cv2.PutText(dst, $"NG: 误差 {FitErrorPct:F1}% > {MaxFitErrorPct}%",
-                        new Point(8, Math.Max(18, dst.Rows - 12)),
-                        HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 255), 2);
+                    // 中文必须走 GDI+（Hershey 只有 ASCII）
+                    MatDraw.DrawText(dst, $"NG: 误差 {FitErrorPct:F1}% > {MaxFitErrorPct}%",
+                        8, Math.Max(4, dst.Rows - 28), new Scalar(0, 0, 255), 15);
                 }
                 return dst;
             }

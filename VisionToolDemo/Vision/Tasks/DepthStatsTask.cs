@@ -84,10 +84,10 @@ namespace VisionToolDemo.Vision.Tasks
                 string.Format("Avg {0:F1}  差 {1:F1}", mean * scale, diff * scale),
                 stepped ? "台阶: 有" : "台阶: 无",
             };
+            // “差/台阶: 有”是中文，Hershey 字体画不了，统一走 GDI+
             for (int i = 0; i < lines.Length; i++)
-                Cv2.PutText(dst, lines[i], new OpenCvSharp.Point(8, 24 + i * 24),
-                    HersheyFonts.HersheySimplex, 0.65,
-                    stepped && i == 2 ? new Scalar(0, 0, 255) : new Scalar(0, 220, 0), 2);
+                MatDraw.DrawText(dst, lines[i], 8, 10 + (i * 24),
+                    stepped && i == 2 ? new Scalar(0, 0, 255) : new Scalar(0, 220, 0), 16);
 
             LastSummary = string.Format("高度统计: Min {0:F1} Max {1:F1} Avg {2:F1} 台阶差 {3:F1}（{4}）",
                 mn * scale, mx * scale, mean * scale, diff * scale, stepped ? "有台阶" : "无台阶");

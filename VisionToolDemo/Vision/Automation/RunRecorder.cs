@@ -208,7 +208,8 @@ namespace VisionToolDemo.Vision.Automation
                     Csv(o?.Stdout ?? ""),
                     Csv(o?.BoolResult ?? "")));
             }
-            SafeFile.WriteAllText(Path.Combine(dir, "result.csv"), sb.ToString(), new UTF8Encoding(false));
+            // 带 BOM：现场用 Excel 双击打开 result.csv 看的是中文列名/摘要，无 BOM 会整片乱码
+            SafeFile.WriteAllText(Path.Combine(dir, "result.csv"), sb.ToString(), new UTF8Encoding(true));
         }
 
         /// <summary>自包含可读报告（report.html）：浏览器直接打开，图片用相对路径引用本轮 captures\ 与 final.png</summary>

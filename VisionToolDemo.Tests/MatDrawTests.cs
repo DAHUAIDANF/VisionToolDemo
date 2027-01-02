@@ -1,0 +1,155 @@
+﻿using System;
+using System.Drawing;
+using OpenCvSharp;
+using VisionToolDemo.Vision;
+using Xunit;
+
+namespace VisionToolDemo.Tests
+{
+    /// <summary>
+    /// 图上中文标注（MatDraw / GDI+ 路径）的契约测试。
+    ///
+    /// 为什么单独测：OpenCv 的 Cv2.PutText 只有 Hershey 字体，画不出中文，
+    /// 全项目含中文的图上标注都必须走 MatDraw。这条路径此前踩过两个坑——
+    ///   1) 字体名硬编码 "Microsoft YaHei UI"，精简系统上不存在 → Font 构造抛异常被吞 → 整块标注凭空消失；
+    ///   2) 按整图尺寸建 Bitmap，4K 图一次 33MB，一屏多行就是 200MB 临时分配。
+    /// 所以这里固定四件事：
+    ///   A) 能画：3 通道 / 4 通道 / 单通道图都必须在文字区域内产生像素变化；
+    ///   B) 不越界：文字区域以外一个像素都不能动（否则会污染结果显示/影响下游取色）；
+    ///   C) 不出图：空文本、空 Mat、完全在图外的坐标都不得抛异常；
+    ///   D) 字体链可用：ResolveFontName 必须返回非空名字，且 Measure 对中文给出正的宽高。
+    /// 注意：本测试文件本身可在 Linux 交叉编译，但真跑需要 WindowsDesktop 运行时（GDI+）。
+    /// </summary>
+    [Collection(AutomationGlobals.CollectionName)]
+    public class MatDrawTests
+    {
+        private const string Chinese = "圆度 92.5% 偏低";
+
+        /// <summary>统计 [x,y,w,h] 区域内与 base 值不同的像素数</summary>
+        private static int ChangedCount(Mat m, Rectangle r, byte baseVal)
+        {
+            int n = 0;
+            for (int y = r.Top; y < r.Bottom; y++)
+                for (int x = r.Left; x < r.Right; x++)
+                    if (m.At<Vec3b>(y, x).Item0 != baseVal || m.At<Vec3b>(y, x).Item1 != baseVal
+                        || m.At<Vec3b>(y, x).Item2 != baseVal) n++;
+            return n;
+        }
+
+        [Fact]
+        public void 三通道图上中文必须落在文字区域内()
+        {
+            using var img = new Mat(120, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            MatDraw.DrawText(img, Chinese, 20, 30, new Scalar(0, 0, 255), 18);
+
+            // 文字框：按 Measure 实测尺寸给足余量
+            var sz = MatDraw.Measure(Chinese, 18);
+            int w = (int)Math.Ceiling(sz.Width) + 8, h = (int)Math.Ceiling(sz.Height) + 8;
+            int changed = ChangedCount(img, new Rectangle(18, 28, w, h), 255);
+            Assert.True(changed > 20, "文字区域内应有明显像素变化，实际变化像素 " + changed);
+
+            // 框外不能被动过：图右侧一大块必须仍是纯白
+            Assert.Equal(0, ChangedCount(img, new Rectangle(360, 0, 40, 120), 255));
+        }
+
+        [Fact]
+        public void 颜色按BGR解释_红色标注应写进红通道()
+        {
+            using var img = new Mat(80, 300, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            MatDraw.DrawText(img, "NG 尺寸", 10, 20, new Scalar(0, 0, 255), 20);
+
+            int redPixels = 0;
+            for (int y = 0; y < 80; y++)
+                for (int x = 0; x < 300; x++)
+                {
+                    var p = img.At<Vec3b>(y, x);
+                    if (p.Item2 > 200 && p.Item0 < 120) redPixels++;   // R 高、B 低
+                }
+            Assert.True(redPixels > 15, "红色标注的像素数太少：" + redPixels);
+        }
+
+        [Fact]
+        public void 四通道与单通道图都要能画()
+        {
+            using var bgra = new Mat(80, 300, MatType.CV_8UC4, new Scalar(255, 255, 255, 255));
+            MatDraw.DrawText(bgra, "中文标注", 10, 20, new Scalar(0, 0, 0), 16);
+            int dark = 0;
+            for (int y = 0; y < 80; y++)
+                for (int x = 0; x < 300; x++)
+                    if (bgra.At<Vec4b>(y, x).Item0 < 128) dark++;
+            Assert.True(dark > 15, "4 通道图上没画出字：" + dark);
+
+            using var gray = new Mat(80, 300, MatType.CV_8UC1, new Scalar(255));
+            MatDraw.DrawText(gray, "中文标注", 10, 20, new Scalar(0, 0, 0), 16);
+            int gdark = 0;
+            for (int y = 0; y < 80; y++)
+                for (int x = 0; x < 300; x++)
+                    if (gray.At<byte>(y, x) < 128) gdark++;
+            Assert.True(gdark > 15, "灰度图上没画出字：" + gdark);
+        }
+
+        [Fact]
+        public void 越界与空输入不得抛异常也不得改图()
+        {
+            using var img = new Mat(60, 200, MatType.CV_8UC3, new Scalar(200, 200, 200));
+            var before = img.Clone();
+
+            MatDraw.DrawText(img, "文字", 500, 500, Scalar.Red, 14);   // 完全在图外（右侧/下方）
+            MatDraw.DrawText(img, "", 10, 10, Scalar.Red, 14);          // 空文本
+            MatDraw.DrawText(null, "文字", 10, 10, Scalar.Red, 14);     // 空 Mat
+            using var empty = new Mat();
+            MatDraw.DrawText(empty, "文字", 10, 10, Scalar.Red, 14);    // 空图形
+            MatDraw.DrawText(img, "左上越界也要能裁剪绘制", -40, -30, Scalar.Red, 14);
+
+            // 前三次调用不能动图：只有最后一次（左上越界）允许绘制，但必须限定在可写范围内
+            using var diff = new Mat();
+            Cv2.Absdiff(before, img, diff);
+            // 越界绘制必须落在图内：整张图仍有变化（说明没被整体拒绝），但变化量远小于"整图被涂满"
+            double mean = Cv2.Mean(diff).Val0;
+            Assert.True(mean > 0.5, "左上越界时应当裁剪后照常绘制，实际整图无变化");
+            Assert.True(mean < 60, "左上越界时绘制范围失控，整图均值变化 " + mean.ToString("F1"));
+        }
+
+        [Fact]
+        public void 极小图与极端字号不得抛异常()
+        {
+            using var one = new Mat(1, 1, MatType.CV_8UC3, new Scalar(0, 0, 0));
+            MatDraw.DrawText(one, "字", 0, 0, Scalar.White, 14);
+
+            using var img = new Mat(40, 120, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            MatDraw.DrawText(img, "极大字号", 2, 2, Scalar.Black, 400);   // 字号远大于图高
+            MatDraw.DrawText(img, "极小字号", 2, 2, Scalar.Black, 1);     // 会被钳到最小 8px
+        }
+
+        [Fact]
+        public void 字体链必须解析出名字且中文可测量()
+        {
+            string name = MatDraw.ResolveFontName();
+            Assert.False(string.IsNullOrWhiteSpace(name), "字体回退链没解析出任何字体名");
+
+            var sz = MatDraw.Measure(Chinese, 16);
+            Assert.True(sz.Width > 16, "中文测宽过小（可能落到不含中文字形的字体）：" + sz.Width);
+            Assert.True(sz.Height > 8, "中文测高过小：" + sz.Height);
+
+            // 同一段文字反复测量必须稳定（缓存了字体，不能每次抖动）
+            var sz2 = MatDraw.Measure(Chinese, 16);
+            Assert.Equal((double)sz.Width, (double)sz2.Width, 1);
+        }
+
+        [Fact]
+        public void 重绘不叠加_同位置画两次结果一致()
+        {
+            using var a = new Mat(100, 320, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var b = new Mat(100, 320, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            // 关掉描边测幂等：同色同位置再画一遍必须几乎逐像素一致
+            // （描边开着时第二遍的黑边会压在第一遍的彩字上，天然会略有差异，那是设计如此，不参与本断言）
+            MatDraw.DrawText(a, "重复绘制", 10, 20, new Scalar(0, 0, 0), 16, false);
+            MatDraw.DrawText(b, "重复绘制", 10, 20, new Scalar(0, 0, 0), 16, false);
+            MatDraw.DrawText(b, "重复绘制", 10, 20, new Scalar(0, 0, 0), 16, false);
+            using var diff = new Mat();
+            Cv2.Absdiff(a, b, diff);
+            double mean = Cv2.Mean(diff).Val0;
+            Assert.True(mean < 2.0, "同一位置重复绘制出现明显偏差，均值 " + mean.ToString("F2"));
+        }
+    }
+}
