@@ -724,9 +724,60 @@ namespace VisionToolDemo.Wpf.Views
             foreach (var row in ParamsVm.Rows) row.Refresh();
         }
 
-        /// <summary>需要模板的算子：导入模板 / 用图上选区裁模板 / 清除</summary>
-        private void Warn(string message)
+        /// <summary>
+        /// 「⇦ 接上游结果」：弹出上游结果项菜单，选一项就把这个参数接到它上面。
+        /// 菜单只能在这里现场生成（结果项是运行时才知道的）；绑定的校验与写入全在 ViewModel，
+        /// View 不碰 ChainStep.Bindings。
+        /// </summary>
+        private void ParamBind_Click(object sender, RoutedEventArgs e)
         {
+            if (!(sender is FrameworkElement fe) || !(fe.Tag is ViewModels.ParamRowViewModel row)) return;
+            if (_paramStep == null) return;
+            var candidates = ParamsVm.BindingCandidatesOf(row);
+            if (candidates.Count == 0)
+            {
+                Warn("这一步还没有可接的上游结果：先把链跑一遍（上游要真的算出数，才谈得上接）");
+                return;
+            }
+
+            var menu = new ContextMenu();
+            int lastNameIdx = -1;
+            MenuItem group = null;
+            foreach (var c in candidates)
+            {
+                if (c.Step != lastNameIdx)
+                {
+                    string opName = Vm.Chain.Count > c.Step ? Vm.Chain[c.Step].OpName : "";
+                    group = new MenuItem { Header = string.Format("第 {0} 步 · {1}", c.Step + 1, opName) };
+                    menu.Items.Add(group);
+                    lastNameIdx = c.Step;
+                }
+                var item = new MenuItem { Header = c.Key };
+                int src = c.Step;
+                string key = c.Key;
+                item.Click += (_, _) =>
+                {
+                    string err = ParamsVm.Bind(row, src, key);
+                    if (err != null) Warn(err);
+                    else row.RefreshBinding();
+                };
+                group.Items.Add(item);
+            }
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "结果项来自上游的结构化结果（运行后才有）", IsEnabled = false });
+            menu.PlacementTarget = fe;
+            menu.IsOpen = true;
+        }
+
+        /// <summary>取消这个参数的上游绑定（改回手填值）</summary>
+        private void ParamUnbind_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is FrameworkElement fe) || !(fe.Tag is ViewModels.ParamRowViewModel row)) return;
+            if (ParamsVm.Unbind(row)) row.RefreshBinding();
+        }
+
+        /// <summary>需要模板的算子：导入模板 / 用图上选区裁模板 / 清除</summary>
+        private void Warn(string message)        {
             SetStatus("提示：" + message);
             Ui.Notice(message, "提示");
         }

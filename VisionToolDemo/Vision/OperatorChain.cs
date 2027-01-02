@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json;
 using OpenCvSharp;
@@ -19,6 +20,37 @@ namespace VisionToolDemo.Vision
 
         /// <summary>模板/参考图（PNG 的 base64；空 = 这个算子不需要模板）</summary>
         public string TemplatePngBase64 { get; set; } = "";
+
+        /// <summary>参数绑定（下游参数引用上游结果项）。旧链文件没有该字段时为 null，
+        /// 执行时按"全部手填"处理，与加绑定之前的行为完全一致。</summary>
+        public List<ChainBinding> Bindings { get; set; }
+    }
+
+    /// <summary>
+    /// 一条参数绑定：把上游某一步的结果项，按比例换算后写进本步的某个数值参数槽位。
+    ///
+    /// 这就是"下游工具的输入端子接上游工具的输出"的最小实现：例如模板匹配算出的中心 X
+    /// 直接作为卡尺的起始位置、圆拟合的直径作为位置度判定的标称值，不用人工抄数。
+    ///
+    /// 为什么用"步骤下标 + 结果项名称"而不是端口对象：链文件是给人看、给现场手改的 JSON，
+    /// 下标与名称都可读；真做端口图再引一层节点 ID，文件反而没法手改。
+    /// </summary>
+    public sealed class ChainBinding
+    {
+        /// <summary>本步第几个数值参数（Values 的下标）</summary>
+        public int Param { get; set; }
+
+        /// <summary>上游步骤下标（0 基，必须小于本步下标）</summary>
+        public int SourceStep { get; set; }
+
+        /// <summary>上游结果项名称，如「中心X」「匹配分数」</summary>
+        public string Key { get; set; } = "";
+
+        /// <summary>换算系数（结果 × Scale + Offset），用于 px→mm 之类的单位换算</summary>
+        public double Scale { get; set; } = 1.0;
+
+        /// <summary>换算偏移（在 Scale 之后相加）</summary>
+        public double Offset { get; set; }
     }
 
     /// <summary>一步的执行结果</summary>
@@ -233,6 +265,98 @@ namespace VisionToolDemo.Vision
         }
 
         /// <summary>
+        /// 把绑定写进本步的数值参数数组。
+        /// 返回 null = 全部成功；否则返回失败原因 —— 该步会被判失败，**不会**拿手填值继续跑：
+        /// 参数没接上就算出结果，等于拿错数出良率，比直接报错更坏。
+        /// applied 记实际写入的槽位数，note 是给结果面板看的"哪几个参数由上游传入"。
+        /// </summary>
+        public static string ApplyBindings(IList<ChainBinding> bindings, IList<ChainStepResult> done,
+            int stepIndex, int[] values, out int applied, out string note)
+        {
+            applied = 0;
+            note = "";
+            if (bindings == null || bindings.Count == 0 || values == null) return null;
+
+            var notes = new List<string>();
+            for (int k = 0; k < bindings.Count; k++)
+            {
+                ChainBinding b = bindings[k];
+                if (b == null) continue;
+                if (b.SourceStep < 0 || b.SourceStep >= stepIndex)
+                    return string.Format("绑定 {0}：来源步骤 {1} 不合法（只能引用本步之前的步骤）", k + 1, b.SourceStep + 1);
+                if (done == null || b.SourceStep >= done.Count)
+                    return string.Format("绑定 {0}：来源步骤 {1} 没有运行结果", k + 1, b.SourceStep + 1);
+                ChainStepResult src = done[b.SourceStep];
+                if (src == null || !src.Ok)
+                    return string.Format("绑定 {0}：来源步骤 {1} 失败，没有可用结果项", k + 1, b.SourceStep + 1);
+                if (b.Param < 0 || b.Param >= values.Length)
+                    return string.Format("绑定 {0}：参数下标 {1} 越界（本步 {2} 个数值槽位）", k + 1, b.Param, values.Length);
+                string key = (b.Key ?? "").Trim();
+                if (key.Length == 0)
+                    return string.Format("绑定 {0}：没有指定结果项", k + 1);
+                if (!TryGetResultNumber(src.Results, key, out double raw, out string keyError))
+                    return string.Format("绑定 {0}：{1}", k + 1, keyError);
+
+                double scaled = raw * b.Scale + b.Offset;
+                if (double.IsNaN(scaled) || double.IsInfinity(scaled))
+                    return string.Format("绑定 {0}：换算结果不是有效数字", k + 1);
+                int iv = scaled >= int.MaxValue ? int.MaxValue
+                    : scaled <= int.MinValue ? int.MinValue
+                    : (int)Math.Round(scaled, MidpointRounding.AwayFromZero);
+                values[b.Param] = iv;
+                applied++;
+                notes.Add(string.Format("{0}←第{1}步·{2}={3}", b.Param, b.SourceStep + 1, key, iv));
+            }
+            note = string.Join("  ", notes);
+            return null;
+        }
+
+        /// <summary>
+        /// 从结构化结果里按名称取一个数值。取不到时必须分清两种原因：
+        /// "没有这一项"（改名/选错步骤）和"这一项不是数字"（拿文字项接了数值槽位）。
+        /// 只说一句"绑定失败"，现场无从下手。
+        /// </summary>
+        public static bool TryGetResultNumber(IList<ResultItem> items, string key, out double value, out string error)
+        {
+            value = 0;
+            error = null;
+            if (items == null || items.Count == 0)
+            {
+                error = "来源步骤没有结构化结果项（该算子不吐结果，或这一步没真正跑起来）";
+                return false;
+            }
+
+            ResultItem hit = null;
+            foreach (ResultItem it in items)
+            {
+                if (it != null && string.Equals((it.Name ?? "").Trim(), key, StringComparison.Ordinal)) { hit = it; break; }
+            }
+            if (hit == null)
+            {
+                var names = new List<string>();
+                foreach (ResultItem it in items)
+                    if (it != null && !string.IsNullOrWhiteSpace(it.Name)) names.Add(it.Name.Trim());
+                error = names.Count == 0
+                    ? string.Format("来源结果里没有可用的结果项（找不到「{0}」）", key)
+                    : string.Format("来源结果里没有「{0}」，可选：{1}", key, string.Join("、", names));
+                return false;
+            }
+
+            string text = (hit.Value ?? "").Trim();
+            if (text.Length == 0)
+            {
+                error = string.Format("结果项「{0}」没有数值", key);
+                return false;
+            }
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                error = string.Format("结果项「{0}」不是数字（值：{1}），不能接到数值参数上", key, text);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
         /// 依次执行整条链。input 的像素不会被修改（每步算子都会返回新图）。
         /// 返回**最后成功那一步**的输出（调用方负责释放）；全部失败或链为空时返回 null。
         /// error 非空表示中途出错（此时 results 里会带上出错那一步的信息）。
@@ -309,11 +433,29 @@ namespace VisionToolDemo.Vision
                                 ? step.Texts[ti] : "";
                         }
                         Mat inputForReport = current;   // 本步输入 = 结果项坐标的参照系（Execute 里会被覆盖）
-                        Mat output = task.Execute(current, VisionHelper.FillParams(task, step.Values));
+                        // 参数绑定：先拿到本步的数值数组，把上游结果项写进去，最后才执行。
+                        // 绑定失败必须阻断本步 —— 拿手填的旧值继续跑，出来的良率是假的。
+                        int[] execValues = VisionHelper.FillParams(task, step.Values);
+                        if (execValues == null) execValues = step.Values ?? Array.Empty<int>();
+                        string bindError = ApplyBindings(step.Bindings, results, i, execValues, out int boundCount, out string bindNote);
+                        if (bindError != null)
+                        {
+                            row.Ok = false;
+                            row.Summary = "参数绑定失败：" + bindError;
+                            error = string.Format("第 {0} 步（{1}）参数绑定失败：{2}", i + 1, step.OpName, bindError);
+                            return last;
+                        }
+                        Mat output = task.Execute(current, execValues);
                         sw.Stop();
 
                         row.Ms = sw.ElapsedMilliseconds;
                         row.Summary = (task as IResultReporter)?.LastSummary ?? "";
+                        if (boundCount > 0)
+                        {
+                            row.Summary = string.IsNullOrEmpty(row.Summary)
+                                ? string.Format("{0} 个参数由上游传入（{1}）", boundCount, bindNote)
+                                : string.Format("{0}；{1} 个参数由上游传入（{2}）", row.Summary, boundCount, bindNote);
+                        }
                         row.Results = CollectResults(task, output, inputForReport);
                         row.Output = output;
                         current = output;

@@ -27,6 +27,29 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         /// <summary>把补齐后的数组交给浏览器预览，保证面板显示与执行读的是同一份</summary>
         void SyncBrowserValues(int[] values);
+
+        // ---------- 参数绑定（下游参数 ← 上游结果项） ----------
+
+        /// <summary>这一步结构上能不能接上游结果（链里非第 1 步、且该行是数值槽位）</summary>
+        bool CanBindStep(PipelineViewModel.ChainStep step);
+
+        /// <summary>这一步可接的上游结果项（步骤下标 + 结果项名）；空表 = 上游还没跑出结果</summary>
+        List<(int Step, string Key)> BindingCandidatesOf(PipelineViewModel.ChainStep step);
+
+        /// <summary>某槽位的绑定显示文字（空 = 未绑定）</summary>
+        string BindingTextOf(PipelineViewModel.ChainStep step, int index);
+
+        /// <summary>某槽位的绑定对象（null = 未绑定）；面板读换算系数用</summary>
+        ChainBinding BindingOf(PipelineViewModel.ChainStep step, int index);
+
+        /// <summary>设置/替换绑定（返回 null = 成功，否则是给用户看的原因）</summary>
+        string SetBinding(PipelineViewModel.ChainStep step, int index, int sourceStep, string key);
+
+        /// <summary>改绑定换算（返回 null = 成功）</summary>
+        string SetBindingScale(PipelineViewModel.ChainStep step, int index, double scale, double offset);
+
+        /// <summary>取消某槽位的绑定</summary>
+        bool ClearBinding(PipelineViewModel.ChainStep step, int index);
     }
 
     /// <summary>参数面板里的一行（可直接绑定到 DataTemplate）。</summary>
@@ -83,6 +106,60 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         /// <summary>算子级 ROI 的「启用区域」行才显示"用图上框选填充"按钮</summary>
         public bool ShowRoiFill => !IsText && Def.ParamName != null && Def.ParamName.StartsWith("启用区域");
+
+        // ---------- 参数绑定 ----------
+
+        /// <summary>
+        /// 这一行能不能显示"接上游"按钮：链里非第 1 步、且是数值槽位（文本槽位接不了数字）。
+        /// 注意只看结构，不看上游有没有跑过 —— 上游没跑过也要能点，点了给一句"先跑一遍"，
+        /// 否则按钮凭空消失，用户只会以为功能坏了。
+        /// </summary>
+        public bool CanBind => _owner != null && !IsText && _owner.CanBindStepOf(this);
+
+        /// <summary>绑定摘要（"⇦ 第2步·中心X"）；空 = 未绑定</summary>
+        public string BindingText => _owner != null ? _owner.BindingTextOf(this) : "";
+
+        /// <summary>已绑定时才显示换算与"取消"</summary>
+        public bool IsBound => BindingText.Length > 0;
+
+        /// <summary>换算系数输入框（×结果）。改完立刻生效，面板与执行读同一份绑定。</summary>
+        public string ScaleText
+        {
+            get => _owner != null ? _owner.ScaleTextOf(this) : "1";
+            set
+            {
+                if (_owner == null || !IsBound) return;
+                _owner.SetScaleOf(this, value, null);
+                RaiseBindingChanged();
+            }
+        }
+
+        /// <summary>换算偏移输入框（在 Scale 之后相加）</summary>
+        public string OffsetText
+        {
+            get => _owner != null ? _owner.OffsetTextOf(this) : "0";
+            set
+            {
+                if (_owner == null || !IsBound) return;
+                _owner.SetScaleOf(this, null, value);
+                RaiseBindingChanged();
+            }
+        }
+
+        /// <summary>外部改了绑定（选好来源或取消）后刷新这一行</summary>
+        public void RefreshBinding()
+        {
+            Raise(nameof(CanBind));
+            RaiseBindingChanged();
+        }
+
+        private void RaiseBindingChanged()
+        {
+            Raise(nameof(BindingText));
+            Raise(nameof(IsBound));
+            Raise(nameof(ScaleText));
+            Raise(nameof(OffsetText));
+        }
 
         /// <summary>输入框里的文本（双向：写回走 owner.SetNumber，夹取后回显生效值）</summary>
         public string NumberText
@@ -267,6 +344,71 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         /// <summary>参数名的可读标签（去掉尾部取值图例）。</summary>
         public string LabelOf(ParamRowViewModel row) => ParamDisplay.LabelText(row?.Def);
+
+        // ==================== 参数绑定（面板 ← 链） ====================
+
+        /// <summary>这一步结构上能不能接上游（链里非第 1 步；浏览器预览模式没有链，接不了）</summary>
+        public bool CanBindStepOf(ParamRowViewModel row)
+            => _step != null && row != null && !row.IsText && _host.CanBindStep(_step);
+
+        /// <summary>可接的上游结果项（给"接上游"菜单列候选用）</summary>
+        public List<(int Step, string Key)> BindingCandidatesOf(ParamRowViewModel row)
+            => _step == null || row == null ? new List<(int, string)>() : _host.BindingCandidatesOf(_step);
+
+        /// <summary>绑定摘要文字（面板小字）</summary>
+        public string BindingTextOf(ParamRowViewModel row)
+            => _step == null || row == null ? "" : (_host.BindingTextOf(_step, row.Index) ?? "");
+
+        /// <summary>换算系数（显示用，去掉多余的 0）</summary>
+        public string ScaleTextOf(ParamRowViewModel row)
+        {
+            ChainBinding b = _step == null || row == null ? null : _host.BindingOf(_step, row.Index);
+            return (b?.Scale ?? 1.0).ToString("0.####", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>换算偏移（显示用）</summary>
+        public string OffsetTextOf(ParamRowViewModel row)
+        {
+            ChainBinding b = _step == null || row == null ? null : _host.BindingOf(_step, row.Index);
+            return (b?.Offset ?? 0.0).ToString("0.####", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 改换算。scaleText/offsetText 传 null 表示"这一项不动"（面板两个输入框各改各的）。
+        /// 输入非法时保留原值并返回原因，面板随即回显生效值 —— 不能把 NaN 写进链文件。
+        /// </summary>
+        public string SetScaleOf(ParamRowViewModel row, string scaleText, string offsetText)
+        {
+            if (_step == null || row == null) return "只有算子链里的步骤才能接上游";
+            ChainBinding b = _host.BindingOf(_step, row.Index);
+            if (b == null) return "这个参数还没接上游";
+            double scale = b.Scale, offset = b.Offset;
+            if (scaleText != null)
+            {
+                if (!double.TryParse(scaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out scale))
+                    return "换算系数不是有效数字";
+            }
+            if (offsetText != null)
+            {
+                if (!double.TryParse(offsetText, NumberStyles.Float, CultureInfo.InvariantCulture, out offset))
+                    return "换算偏移不是有效数字";
+            }
+            return _host.SetBindingScale(_step, row.Index, scale, offset);
+        }
+
+        /// <summary>接一个上游结果项（菜单点选用）</summary>
+        public string Bind(ParamRowViewModel row, int sourceStep, string key)
+        {
+            if (_step == null || row == null) return "只有算子链里的步骤才能接上游";
+            return _host.SetBinding(_step, row.Index, sourceStep, key);
+        }
+
+        /// <summary>取消绑定，回到手填值</summary>
+        public bool Unbind(ParamRowViewModel row)
+        {
+            if (_step == null || row == null) return false;
+            return _host.ClearBinding(_step, row.Index);
+        }
 
         /// <summary>悬停说明（范围/默认/取值图例/算子提示，永远有内容）。</summary>
         public string HelpOf(ParamRowViewModel row) => ParamDisplay.HelpText(row?.Def);

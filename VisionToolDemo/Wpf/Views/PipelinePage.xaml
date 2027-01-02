@@ -22,6 +22,28 @@
                             Margin="0,4,0,0" Padding="8,2" FontSize="11" HorizontalAlignment="Left"
                             Visibility="{Binding ShowRoiFill, Converter={StaticResource BoolToVis}}"
                             Click="RoiFill_Click" />
+                    <!-- 参数绑定：把这个参数接到上游某一步的结果项（如"中心X"），不用人工抄数。
+                         候选菜单由 View 现场生成（结果项是运行时才知道的），这里只放按钮与已绑定状态。 -->
+                    <Button Content="⇦ 接上游结果" Style="{StaticResource FlatButton}"
+                            Margin="0,4,0,0" Padding="8,2" FontSize="11" HorizontalAlignment="Left"
+                            Tag="{Binding}"
+                            Visibility="{Binding CanBind, Converter={StaticResource BoolToVis}}"
+                            Click="ParamBind_Click" />
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0"
+                                Visibility="{Binding IsBound, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding BindingText}" Style="{StaticResource DimText}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Text="  ×" Style="{StaticResource DimText}" VerticalAlignment="Center" />
+                        <TextBox Text="{Binding ScaleText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 Width="54" Padding="4,1" FontSize="11" VerticalAlignment="Center"
+                                 ToolTip="换算系数：结果 × 这个数 + 偏移（px→mm 时填标定值）" />
+                        <TextBlock Text="+" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="4,0" />
+                        <TextBox Text="{Binding OffsetText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 Width="54" Padding="4,1" FontSize="11" VerticalAlignment="Center"
+                                 ToolTip="换算偏移：在乘系数之后相加" />
+                        <Button Content="取消" Style="{StaticResource FlatButton}" Margin="6,0,0,0"
+                                Padding="8,1" FontSize="11" Tag="{Binding}" Click="ParamUnbind_Click" />
+                    </StackPanel>
                     <TextBox Text="{Binding NumberText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              Visibility="{Binding IsWideInput, Converter={StaticResource BoolToVis}}" />
                     <Grid Visibility="{Binding IsSlider, Converter={StaticResource BoolToVis}}">

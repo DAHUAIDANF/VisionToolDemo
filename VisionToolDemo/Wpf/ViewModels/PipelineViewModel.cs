@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -51,6 +52,18 @@ namespace VisionToolDemo.Wpf.ViewModels
             public Mat Output;                 // 上次运行的输出（可空）
             public long Ms;
             public string Summary = "";
+
+            /// <summary>
+            /// 参数绑定：本步的数值参数直接引用上游步骤的结果项（如"中心X""匹配分数"）。
+            /// 空表 = 全部手填 —— 与没有这个功能之前完全一致，旧链文件导入后也是空表。
+            /// </summary>
+            public List<ChainBinding> Bindings = new List<ChainBinding>();
+
+            /// <summary>最近一次运行的结构化结果项（参数绑定选上游结果项、结果面板导出都用它）</summary>
+            public List<ResultItem> Results = new List<ResultItem>();
+
+            /// <summary>本次运行里这一步是否真的成功跑过（参数绑定只允许接"跑成功"的上游）</summary>
+            public bool Ran;
 
             public string Title => OpName;
 
@@ -455,6 +468,149 @@ namespace VisionToolDemo.Wpf.ViewModels
                 return;
             }
             if (task is IStringParamTask sp) sp.NodeText = text;
+        }
+
+        // ==================== 参数绑定（下游参数 ← 上游结果项） ====================
+
+        /// <summary>
+        /// 某步可接的上游结果项：每项是（上游步骤下标, 结果项名）。
+        /// 只列"本步之前、最近一次运行成功、且值确实是数字"的项 —— 把「OK」这种文字项接到数值参数上，
+        /// 现场只会得到一句看不懂的执行失败，不如一开始就不给它出现在菜单里。
+        /// 返回空表时调用方应提示"先跑一遍"。
+        /// </summary>
+        public List<(int Step, string Key)> BindingCandidates(int stepIndex)
+        {
+            var list = new List<(int, string)>();
+            if (stepIndex <= 0 || stepIndex > _chain.Count) return list;
+            for (int i = 0; i < stepIndex; i++)
+            {
+                ChainStep s = _chain[i];
+                if (s?.Results == null) continue;
+                foreach (ResultItem it in s.Results)
+                {
+                    if (it == null || string.IsNullOrWhiteSpace(it.Name)) continue;
+                    if (!double.TryParse((it.Value ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _)) continue;
+                    list.Add((i, it.Name.Trim()));
+                }
+            }
+            return list;
+        }
+
+        /// <summary>该参数槽位上的绑定（没有则 null）</summary>
+        public ChainBinding GetBinding(ChainStep step, int paramIndex)
+            => step?.Bindings?.FirstOrDefault(b => b != null && b.Param == paramIndex);
+
+        // ---------- IParamEditHost 的参数绑定部分（参数面板只认这些，不直接碰链对象） ----------
+
+        /// <summary>这一步能不能接上游：链里第 1 步之前没有结果，接不了</summary>
+        public bool CanBindStep(ChainStep step) => step != null && _chain.IndexOf(step) > 0;
+
+        /// <summary>这一步可接的上游结果项（按本步下标算，只列本步之前）</summary>
+        public List<(int Step, string Key)> BindingCandidatesOf(ChainStep step)
+            => BindingCandidates(step == null ? -1 : _chain.IndexOf(step));
+
+        /// <summary>某槽位的绑定摘要文字（面板小字用）</summary>
+        public string BindingTextOf(ChainStep step, int paramIndex) => BindingText(step, paramIndex);
+
+        /// <summary>某槽位的绑定对象（面板读换算系数用）</summary>
+        public ChainBinding BindingOf(ChainStep step, int paramIndex) => GetBinding(step, paramIndex);
+
+        /// <summary>
+        /// 把一个参数槽位接到上游结果项上（同槽位只保留一条）。
+        /// 返回 null=成功，否则是给用户看的原因。
+        /// 换算（Scale/Offset）保持该槽位原有的值，避免"重新选一次结果项就把 px→mm 抹成 1"。
+        /// </summary>
+        public string SetBinding(ChainStep step, int paramIndex, int sourceStep, string key)
+        {
+            if (step == null) return "先在链里选中一步";
+            if (BlockedWhileRunning("改参数绑定")) return "正在运行，等这一轮跑完再改";
+            int idx = _chain.IndexOf(step);
+            if (idx <= 0) return "第 1 步没有上游，接不了结果";
+            if (sourceStep < 0 || sourceStep >= idx)
+                return string.Format("只能接本步（第 {0} 步）之前的结果", idx + 1);
+            if (string.IsNullOrWhiteSpace(key)) return "先选一个结果项";
+            if (paramIndex < 0) return "参数下标不对";
+
+            ChainBinding old = GetBinding(step, paramIndex);
+            double scale = old?.Scale ?? 1.0;
+            double offset = old?.Offset ?? 0.0;
+            step.Bindings.RemoveAll(b => b == null || b.Param == paramIndex);
+            step.Bindings.Add(new ChainBinding
+            {
+                Param = paramIndex,
+                SourceStep = sourceStep,
+                Key = key.Trim(),
+                Scale = scale,
+                Offset = offset,
+            });
+            SetStatus(string.Format("第 {0} 步的「{1}」已接到第 {2} 步的「{3}」",
+                idx + 1, ParamNameOf(step, paramIndex), sourceStep + 1, key.Trim()));
+            return null;
+        }
+
+        /// <summary>改绑定的换算（结果 × scale + offset），用于 px→mm 之类的单位换算</summary>
+        public string SetBindingScale(ChainStep step, int paramIndex, double scale, double offset)
+        {
+            ChainBinding b = GetBinding(step, paramIndex);
+            if (b == null) return "这个参数还没接上游";
+            if (BlockedWhileRunning("改参数绑定")) return "正在运行，等这一轮跑完再改";
+            if (double.IsNaN(scale) || double.IsInfinity(scale) || scale == 0)
+                return "换算系数不能是 0 或非数字（填 1 表示原样传值）";
+            if (double.IsNaN(offset) || double.IsInfinity(offset)) return "偏移不是有效数字";
+            b.Scale = scale;
+            b.Offset = offset;
+            SetStatus(string.Format("换算已改为 ×{0}{1}", scale, offset == 0 ? "" : (offset > 0 ? " +" + offset : " " + offset)));
+            return null;
+        }
+
+        /// <summary>取消某槽位的绑定（回到手填值）</summary>
+        public bool ClearBinding(ChainStep step, int paramIndex)
+        {
+            if (step?.Bindings == null) return false;
+            if (BlockedWhileRunning("改参数绑定")) { SetStatus("正在运行，等这一轮跑完再改"); return false; }
+            int n = step.Bindings.RemoveAll(b => b == null || b.Param == paramIndex);
+            if (n > 0) SetStatus("已取消「" + ParamNameOf(step, paramIndex) + "」的上游绑定，改回手填值");
+            return n > 0;
+        }
+
+        /// <summary>绑定的显示文字（无绑定 = 空串）。给参数行下面那行小字用。</summary>
+        public string BindingText(ChainStep step, int paramIndex)
+        {
+            ChainBinding b = GetBinding(step, paramIndex);
+            if (b == null) return "";
+            string s = string.Format("⇦ 第{0}步·{1}", b.SourceStep + 1, b.Key);
+            if (Math.Abs(b.Scale - 1.0) > 1e-9 || Math.Abs(b.Offset) > 1e-9)
+                s += string.Format("  ×{0}{1}", b.Scale.ToString("0.####", CultureInfo.InvariantCulture),
+                    b.Offset == 0 ? "" : ((b.Offset > 0 ? " +" : " ") + b.Offset.ToString("0.####", CultureInfo.InvariantCulture)));
+            return s;
+        }
+
+        /// <summary>
+        /// 把链上前 stepIndex 步的结果包装成 ChainStepResult，交给 OperatorChain.ApplyBindings。
+        /// "来源步骤跑成功了没有、结果项在不在、值是不是数字"只有一个实现，
+        /// 界面执行与批量执行就不会各写一套、各错一处。
+        /// </summary>
+        private List<ChainStepResult> ChainResultsBefore(int stepIndex)
+        {
+            var list = new List<ChainStepResult>(Math.Max(0, stepIndex));
+            for (int i = 0; i < stepIndex && i < _chain.Count; i++)
+            {
+                ChainStep s = _chain[i];
+                list.Add(new ChainStepResult
+                {
+                    OpName = s.OpName,
+                    Ok = s.Ran,
+                    Results = s.Results ?? new List<ResultItem>(),
+                });
+            }
+            return list;
+        }
+
+        /// <summary>参数名（提示与状态文字里用，取不到就给下标）</summary>
+        private static string ParamNameOf(ChainStep step, int paramIndex)        {
+            var descs = step?.Task?.ParamDescriptions;
+            if (descs != null && paramIndex >= 0 && paramIndex < descs.Length) return descs[paramIndex].ParamName;
+            return "参数" + paramIndex;
         }
 
         /// <summary>
@@ -926,7 +1082,12 @@ namespace VisionToolDemo.Wpf.ViewModels
             bool useChainRoi = chainRoi.HasValue;
 
             // 上一轮的输出统一在这里释放（后台线程也要用这些 Mat，所以必须在启动前做）
-            foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = ""; }
+            foreach (var s in _chain)
+            {
+                s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = "";
+                s.Ran = false;                        // 成功标记必须清：不清的话这一轮没跑到第 3 步，
+                s.Results = new List<ResultItem>();   // 第 4 步还能接到第 3 步的旧结果项
+            }
 
             _ngStep = -1;
             // 先清空结果面板：本次运行若中途失败提前返回，用户看到的是运行中，
@@ -1101,6 +1262,15 @@ namespace VisionToolDemo.Wpf.ViewModels
                     // 直接 Execute 会 paramValues[0] 越界。统一用默认值补足到 ParamDescriptions 长度
                     //（支持算子级 ROI 的算子再多补 5 个 ROI 参数位，未启用=整图处理，兼容旧链）。
                     int[] stepValues = PadValues(task, step.Values);
+                    // 参数绑定：把上游结果项写进本步参数，再执行。
+                    // 与 OperatorChain.Run（批量/无人值守）共用同一份写入逻辑 —— 两条执行路径如果各写一套，
+                    // 就会出现"界面跑出来 OK、无人值守跑出来 NG"这种最难查的分叉。
+                    // FillParams 在长度够时返回同一引用，所以绑定值写进去就是执行时读的那一份。
+                    stepValues = VisionHelper.FillParams(task, stepValues);
+                    string bindError = OperatorChain.ApplyBindings(
+                        step.Bindings, ChainResultsBefore(i), i, stepValues, out int boundCount, out string bindNote);
+                    if (bindError != null)
+                        throw new InvalidOperationException("参数绑定失败：" + bindError);
                     string roiNote = null;      // ROI 的摘要后缀（框选尺寸）
                     Mat output;
                     if (useChainRoi)
@@ -1171,6 +1341,13 @@ namespace VisionToolDemo.Wpf.ViewModels
                         output = output.Clone();
                     step.Output = output;
                     step.Summary = (task as IResultReporter)?.LastSummary + (roiNote ?? "") ?? "";
+                    if (boundCount > 0)
+                        step.Summary = string.IsNullOrEmpty(step.Summary)
+                            ? string.Format("{0} 个参数由上游传入（{1}）", boundCount, bindNote)
+                            : string.Format("{0}；{1} 个参数由上游传入", step.Summary, boundCount);
+                    // 本步结果项缓存：参数绑定选上游结果项、也供面板复用
+                    step.Results = OperatorChain.CollectResults(task, output, step.Input);
+                    step.Ran = true;
                     // 注意：**不要**释放 current —— 它就是上一步的 Output，界面上还要显示它。
                     // 每一步的输出都留在 step.Output 里，下一轮运行或切换图片时统一释放。
                     current = output;
@@ -1178,6 +1355,8 @@ namespace VisionToolDemo.Wpf.ViewModels
                 catch (Exception ex)
                 {
                     step.Summary = "失败：" + ex.Message;
+                    step.Ran = false;
+                    step.Results = new List<ResultItem>();
                     outcome.NgStep = i;
                     outcome.ErrorStep = step.OpName;
                     outcome.ErrorMessage = ex.Message;
@@ -1329,6 +1508,13 @@ namespace VisionToolDemo.Wpf.ViewModels
                     Values = (int[])(s.Values ?? Array.Empty<int>()).Clone(),
                     Texts = s.Texts != null && s.Texts.Length > 0 ? (string[])s.Texts.Clone() : null,
                     TemplatePngBase64 = OperatorChain.EncodeTemplate(s.Template),
+                    Bindings = s.Bindings != null && s.Bindings.Count > 0
+                        ? s.Bindings.Select(b => new ChainBinding
+                        {
+                            Param = b.Param, SourceStep = b.SourceStep, Key = b.Key,
+                            Scale = b.Scale, Offset = b.Offset,
+                        }).ToList()
+                        : null,
                 });
             return list;
         }
@@ -1346,6 +1532,14 @@ namespace VisionToolDemo.Wpf.ViewModels
                         Values = d.Values ?? Array.Empty<int>(),
                         Texts = d.Texts ?? Array.Empty<string>(),
                         Template = OperatorChain.DecodeTemplate(d.TemplatePngBase64),
+                        // 旧链文件没有 Bindings 字段（null）→ 空表，行为与加绑定前一致
+                        Bindings = d.Bindings == null
+                            ? new List<ChainBinding>()
+                            : d.Bindings.Where(b => b != null).Select(b => new ChainBinding
+                            {
+                                Param = b.Param, SourceStep = b.SourceStep, Key = b.Key ?? "",
+                                Scale = b.Scale, Offset = b.Offset,
+                            }).ToList(),
                     });
             _selected = null;
             OnPropertyChanged(nameof(SelectedStep));

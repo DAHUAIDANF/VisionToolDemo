@@ -48,6 +48,44 @@ namespace VisionToolDemo.Tests
         {
             SyncCalls++; LastArray = values;
         }
+
+        // ---------- 参数绑定：假宿主不模拟链路，只保证接口可用 + 记录写回 ----------
+
+        public bool BindAllowed = true;                       // true = 这一步结构上能接上游
+        public readonly List<ChainBinding> Bindings = new();  // 假链的绑定表（槽位 → 绑定）
+
+        public bool CanBindStep(PipelineViewModel.ChainStep step) => BindAllowed && step != null;
+
+        public List<(int Step, string Key)> BindingCandidatesOf(PipelineViewModel.ChainStep step)
+            => step == null ? new List<(int, string)>() : new List<(int, string)> { (0, "中心X") };
+
+        public string BindingTextOf(PipelineViewModel.ChainStep step, int index)
+        {
+            var b = BindingOf(step, index);
+            return b == null ? "" : "⇦ 第" + (b.SourceStep + 1) + "步·" + b.Key;
+        }
+
+        public ChainBinding BindingOf(PipelineViewModel.ChainStep step, int index)
+            => Bindings.FirstOrDefault(b => b.Param == index);
+
+        public string SetBinding(PipelineViewModel.ChainStep step, int index, int sourceStep, string key)
+        {
+            if (step == null) return "没有链步";
+            Bindings.RemoveAll(b => b.Param == index);
+            Bindings.Add(new ChainBinding { Param = index, SourceStep = sourceStep, Key = key });
+            return null;
+        }
+
+        public string SetBindingScale(PipelineViewModel.ChainStep step, int index, double scale, double offset)
+        {
+            var b = BindingOf(step, index);
+            if (b == null) return "这个参数还没接上游";
+            b.Scale = scale; b.Offset = offset;
+            return null;
+        }
+
+        public bool ClearBinding(PipelineViewModel.ChainStep step, int index)
+            => Bindings.RemoveAll(b => b.Param == index) > 0;
     }
 
     public class ParameterEditorViewModelTests
@@ -139,6 +177,70 @@ namespace VisionToolDemo.Tests
                 Assert.Equal("ROI 区域", rows[defsCount + k].Group);
             }
             Assert.StartsWith("启用区域", rows[defsCount].Name);
+        }
+
+        [Fact(DisplayName = "参数面板：第 1 步没有上游、文本行接不了数字，都不显示「接上游」按钮")]
+        public void Bind_HiddenWhenNoUpstream()
+        {
+            var host = new FakeEditHost { BindAllowed = false };
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task, OpName = "脏污坏点检测" };
+
+            var rows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
+
+            Assert.All(rows, r => Assert.False(r.CanBind));
+
+            // 浏览器预览模式（没有链步）同样不显示
+            host.BindAllowed = true;
+            var browserRows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, null);
+            Assert.All(browserRows, r => Assert.False(r.CanBind));
+        }
+
+        [Fact(DisplayName = "参数面板：绑定后显示来源、换算改动写回宿主、取消后恢复手填")]
+        public void Bind_ShowsSourceAndWritesScale()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task, OpName = "脏污坏点检测" };
+
+            var rows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
+            var row = rows[1];
+            Assert.True(row.CanBind);
+            Assert.False(row.IsBound);
+
+            Assert.Null(vm.Bind(row, 0, "中心X"));
+            row.RefreshBinding();
+
+            Assert.True(row.IsBound);
+            Assert.Contains("中心X", row.BindingText);
+            Assert.Equal("1", row.ScaleText);
+
+            row.ScaleText = "0.5";
+            Assert.Equal(0.5, host.Bindings[0].Scale, 6);
+
+            Assert.True(vm.Unbind(row));
+            row.RefreshBinding();
+            Assert.False(row.IsBound);
+            Assert.Equal("", row.BindingText);
+        }
+
+        [Fact(DisplayName = "参数面板：换算输入非法时保留原值，不把 NaN 写进链文件")]
+        public void Bind_InvalidScaleKeepsOld()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task, OpName = "脏污坏点检测" };
+            var rows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
+            var row = rows[1];
+            vm.Bind(row, 0, "中心X");
+
+            Assert.Contains("不是有效数字", vm.SetScaleOf(row, "abc", null));
+            Assert.Equal(1.0, host.Bindings[0].Scale, 6);        // 原值没动
+            Assert.Contains("不是有效数字", vm.SetScaleOf(row, null, "x"));
+            Assert.Equal(0.0, host.Bindings[0].Offset, 6);
         }
 
         [Fact(DisplayName = "参数面板：浏览器模式（无链步）时补位数组交回 VM，面板与预览共享同一份")]
