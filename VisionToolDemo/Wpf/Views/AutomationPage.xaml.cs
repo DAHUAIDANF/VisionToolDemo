@@ -1320,16 +1320,31 @@ namespace VisionToolDemo.Wpf.Views
             };
             win.SetResourceReference(Window.BackgroundProperty, "Bg");
             win.SetResourceReference(Window.ForegroundProperty, "Fg");
-            var panel = new StackPanel { Margin = new Thickness(16) };
-            panel.Children.Add(new TextBlock
+            // 用 Grid 两行（说明 Auto + 列表 *）而不是 StackPanel：
+            // StackPanel 在纵向上给子元素无限高度，里面的 ScrollViewer 会被撑到内容全高，
+            // 于是既不出滚动条、也滚不动（窗口外那部分直接看不到）。Grid 的 * 行才有确定高度，滚动才生效。
+            var grid = new Grid { Margin = new Thickness(16) };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var intro = new TextBlock
             {
                 Text = "选择一个内置示例载入画布（当前画布会被替换）。样本覆盖变量/表达式/条件/循环/规则，以及网页自动化与「USB 相机拍一张 → 上监视墙」的完整闭环，可直接运行或改造。",
                 TextWrapping = TextWrapping.Wrap,
                 Style = (Style)FindResource("DimText"),
                 Margin = new Thickness(0, 0, 0, 12),
-            });
+            };
+            Grid.SetRow(intro, 0);
+            grid.Children.Add(intro);
             // 示例卡片列表包进滚动条：样本多时窗口高度放不下，可上下滚动查看（DPI 缩放也不裁）
-            var listHost = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var listHost = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                // 焦点给到列表，鼠标滚轮落在卡片上也能滚；无焦点时 WPF 不会把滚轮转给 ScrollViewer
+                Focusable = true,
+            };
+            Grid.SetRow(listHost, 1);
+            grid.Children.Add(listHost);
             var listPanel = new StackPanel();
             foreach (var sample in AutomationSamples.Items)
             {
@@ -1361,8 +1376,7 @@ namespace VisionToolDemo.Wpf.Views
                 listPanel.Children.Add(card);
             }
             listHost.Content = listPanel;
-            panel.Children.Add(listHost);
-            win.Content = panel;
+            win.Content = grid;
             win.ShowDialog();
         }
 
