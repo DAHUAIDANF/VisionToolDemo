@@ -36,6 +36,7 @@ namespace VisionToolDemo.Tests
                 IncludeSubDirs = false,
                 AutoRefresh = true,
                 IntervalSeconds = 7,
+                FollowRun = false,
                 TrayMode = true,
                 SlotStyle = MontagePicker.SlotStyleNumberRow,
                 SlotPrefix = "位",
@@ -56,6 +57,7 @@ namespace VisionToolDemo.Tests
             Assert.False(back.IncludeSubDirs);
             Assert.True(back.AutoRefresh);
             Assert.Equal(7, back.IntervalSeconds);
+            Assert.False(back.FollowRun);          // 关掉也要原样读回（调机模式）
             Assert.True(back.TrayMode);
             Assert.Equal(MontagePicker.SlotStyleNumberRow, back.SlotStyle);
             Assert.Equal("位", back.SlotPrefix);
@@ -108,6 +110,7 @@ namespace VisionToolDemo.Tests
         {
             MontageConfig cfg = MontageConfigFile.Load(Path.Combine(Path.GetTempPath(), "vt_no_such_" + Guid.NewGuid().ToString("N") + ".txt"));
             Assert.True(cfg.TrayMode);
+            Assert.True(cfg.FollowRun);            // 没配过也要开：升级后直接就是生产模式
             Assert.Equal(2, cfg.Rows);
             Assert.Equal(2, cfg.Columns);
             Assert.Equal(4, cfg.Cells.Count);

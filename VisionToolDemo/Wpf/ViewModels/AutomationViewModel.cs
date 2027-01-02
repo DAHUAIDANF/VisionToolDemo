@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
 using VisionToolDemo.Vision.External;
+using VisionToolDemo.Vision.Monitor;
 using VisionToolDemo.Vision.Production;
 using VisionToolDemo.Wpf.Mvvm;
 
@@ -800,6 +801,11 @@ namespace VisionToolDemo.Wpf.ViewModels
                 var lines = result.Lines.ToArray();
                 string dir = await Task.Run(() => RunRecorder.Save(_graph, result, lines, mmPerPixel));
                 RefreshRecords();
+
+                // 本轮结果图（含每节点 PNG）已落盘：通知监视墙自动刷新，
+                // 生产时墙上就能看到这一轮的定位图/AOI 图，不需要人去点「刷新」。
+                // 信号内部吞掉订阅方异常，刷墙失败不会影响本轮运行结论。
+                MontageRefreshSignal.Raise("工作流");
 
                 // 用户按「停止」结束的，不能报成"完成"也不能报成"中止+错误文本"
                 bool stoppedByUser = result.Error == "已按「停止」中止";

@@ -123,6 +123,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="看图目录" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <TextBox Grid.Column="1" Text="{Binding RootDir, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
@@ -147,6 +148,9 @@
                                  VerticalContentAlignment="Center" ToolTip="自动刷新间隔（秒）1~120" />
                         <TextBlock Text="秒" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="4,0,0,0" />
                     </StackPanel>
+                    <CheckBox Grid.Column="9" Content="跟随流程刷新" IsChecked="{Binding FollowRun, Mode=TwoWay}"
+                              VerticalAlignment="Center" Margin="14,0,0,0"
+                              ToolTip="默认开：工作流/流水线每跑完一轮自动刷一次墙，生产时不用人点。调机不想被刷就取消勾选" />
                 </Grid>
 
                 <TextBlock Text="{Binding HelpText}" Style="{StaticResource FaintText}" Margin="0,7,0,0"

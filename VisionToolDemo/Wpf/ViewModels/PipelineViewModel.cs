@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using Microsoft.ML.OnnxRuntime;   // 加载模型时构造 InferenceSession 做"能不能打开"的当场验证
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
+using VisionToolDemo.Vision.Monitor;
 using VisionToolDemo.Vision.Production;
 using VisionToolDemo.Vision.Tasks;
 using VisionToolDemo.Wpf.Mvvm;
@@ -1145,6 +1146,9 @@ namespace VisionToolDemo.Wpf.ViewModels
                 totalWatch.Stop();
                 _chainRunning = false;
                 RunStateChanged?.Invoke(false);
+                // NG / 中止 / 成功都汇到这里：整链一轮结束，通知监视墙刷新。
+                // 放在 finally 是为了 NG 提前返回也能刷到（生产的 NG 图恰恰最需要看）。
+                MontageRefreshSignal.Raise("流水线");
             }
 
             if (outcome.ErrorMessage != null && outcome.NgStep < 0)

@@ -52,6 +52,13 @@ namespace VisionToolDemo.Vision.Monitor
         /// <summary>自动刷新间隔（秒）</summary>
         public int IntervalSeconds { get; set; } = 5;
 
+        /// <summary>
+        /// 跟随流程刷新：工作流/流水线每跑完一轮就自动刷一次墙（生产时不需要人去点刷新）。
+        /// 默认开 —— 生产场景要的就是这个；调机时若不想被刷，关掉即可。
+        /// 旧配置文件里没有这一项时按开处理（现场升级后直接就是生产模式）。
+        /// </summary>
+        public bool FollowRun { get; set; } = true;
+
         /// <summary>托盘阵列模式：标签 = 位号，取图 = 该位号最新一张</summary>
         public bool TrayMode { get; set; } = true;
 
@@ -116,6 +123,7 @@ namespace VisionToolDemo.Vision.Monitor
                                 ? sec : cfg.IntervalSeconds;
                             break;
                         case "托盘阵列": cfg.TrayMode = val.Trim() != "0"; break;
+                        case "跟随流程": cfg.FollowRun = val.Trim() != "0"; break;
                         case "位号样式": cfg.SlotStyle = IntInRange(val, 0, 2, cfg.SlotStyle); break;
                         case "位号前缀": cfg.SlotPrefix = Unescape(val); break;
                         default:
@@ -153,6 +161,7 @@ namespace VisionToolDemo.Vision.Monitor
                 sb.Append("自动刷新=").AppendLine(cfg.AutoRefresh ? "1" : "0");
                 sb.Append("间隔秒=").AppendLine(cfg.IntervalSeconds.ToString(CultureInfo.InvariantCulture));
                 sb.Append("托盘阵列=").AppendLine(cfg.TrayMode ? "1" : "0");
+                sb.Append("跟随流程=").AppendLine(cfg.FollowRun ? "1" : "0");
                 sb.Append("位号样式=").AppendLine(cfg.SlotStyle.ToString(CultureInfo.InvariantCulture));
                 sb.Append("位号前缀=").AppendLine(Escape(cfg.SlotPrefix ?? ""));
                 for (int i = 0; i < cfg.Cells.Count; i++)

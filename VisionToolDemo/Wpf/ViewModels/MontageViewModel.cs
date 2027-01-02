@@ -167,6 +167,10 @@ namespace VisionToolDemo.Wpf.ViewModels
         private string _cellCountText = "";
         private int _productCount = 4;
         private bool _showSettings = true;
+        private bool _followRun = true;
+        private bool _visible;
+        private bool _refreshQueued;      // 正在刷时又来了一轮流程：这一轮刷完再刷一次
+        private bool _pendingRefresh;     // 页面不在前台时攒下的刷新请求
 
         public MontageViewModel()
         {
@@ -181,6 +185,10 @@ namespace VisionToolDemo.Wpf.ViewModels
             LoadConfig();
             RebuildCells();
             _cellCountText = DescribeCount();
+
+            // 生产时墙要跟着流程走：工作流/流水线每跑完一轮发一次信号，这里自动取图。
+            // 订阅挂在 VM 上（=页面实例=主窗口寿命），不需要取消；页面没创建过就没有订阅者，流程照跑。
+            MontageRefreshSignal.RoundCompleted += OnRoundCompleted;
         }
 
         // ===================== 命令 =====================
@@ -355,6 +363,34 @@ namespace VisionToolDemo.Wpf.ViewModels
             }
         }
 
+        /// <summary>
+        /// 跟随流程刷新（默认开）：工作流/流水线每跑完一轮自动取图，生产时不用人去点。
+        /// 关掉之后只有「刷新」按钮、每格 ↻ 与定时刷新会取图（调机时不想被刷就关）。
+        /// </summary>
+        public bool FollowRun
+        {
+            get => _followRun;
+            set
+            {
+                if (!Set(ref _followRun, value)) return;
+                SaveConfig();
+                if (value)
+                {
+                    // 打开时把离开页面期间攒下的请求补一次，否则要等到下一轮才有图
+                    if (_pendingRefresh)
+                    {
+                        _pendingRefresh = false;
+                        if (_visible) RefreshAll();
+                    }
+                    Status = "已开启跟随流程：每跑完一轮自动刷新监视墙";
+                }
+                else
+                {
+                    Status = "已关闭跟随流程：只在点刷新或定时刷新时取图";
+                }
+            }
+        }
+
         /// <summary>状态栏文字（刷新了什么、失败原因都写这里）</summary>
         public string Status { get => _status; private set => Set(ref _status, value); }
 
@@ -365,19 +401,60 @@ namespace VisionToolDemo.Wpf.ViewModels
             "文件名里要带位号（如 定位_A3_0007.png），否则这一格会显示「没匹配到」，状态栏会点名缺哪几个位号。\n" +
             "换托盘时不用手算行列：填「产品数」点「排阵列」，6 个产品自动排 2 行 3 列。\n" +
             "每格右上角四个按钮：刷新本格 / 设置（来源·筛选·第几新·选文件）/ 看原图 / 打开该图文件夹；双击格子同样看原图（滚轮缩放、拖动平移）。\n" +
-            "行 1~6、列 1~8；关掉顶部设置条可让阵列占满整页。默认不自动刷新，要盯趋势再勾。";
+            "行 1~6、列 1~8；关掉顶部设置条可让阵列占满整页。默认不自动刷新，要盯趋势再勾。\n" +
+            "「跟随流程刷新」（默认开）：工作流/流水线每跑完一轮，墙自动刷新一次，生产时不用人点；\n" +
+            "页面不在前台时先攒着，切回来补刷一次；调机不想被刷就取消勾选。";
 
         // ===================== 生命周期 =====================
 
-        /// <summary>页面被切换显示时调用（首次自动刷新 + 按需启动定时器）</summary>
+        /// <summary>页面被切换显示时调用（首次自动刷新 + 按需启动定时器 + 补刷离开期间攒下的轮次）</summary>
         public void OnShown()
         {
-            if (Cells.All(c => !c.HasImage)) RefreshAll();
+            _visible = true;
+            if (_pendingRefresh && _followRun)
+            {
+                // 在别的页面时流程跑过几轮，切回来先补刷一次，不要让墙上停在旧图
+                _pendingRefresh = false;
+                RefreshAll();
+            }
+            else if (Cells.All(c => !c.HasImage))
+            {
+                RefreshAll();
+            }
             SyncTimer();
         }
 
         /// <summary>页面离开时调用：停掉定时器，避免在别的页面上继续读盘</summary>
-        public void OnHidden() => _timer?.Stop();
+        public void OnHidden()
+        {
+            _visible = false;
+            _timer?.Stop();
+        }
+
+        /// <summary>
+        /// 流程跑完一轮（工作流 / 流水线）时的回调。
+        /// 注意：这个回调可能在后台线程上，真正取图一律回到 UI 线程做。
+        /// </summary>
+        private void OnRoundCompleted(string source)
+        {
+            MontageRefreshAction action = MontageRefreshSignal.Decide(_followRun, _visible, _busy);
+            switch (action)
+            {
+                case MontageRefreshAction.RefreshNow:
+                    OnUi(() =>
+                    {
+                        Status = "流程跑完一轮（" + source + "），自动刷新…";
+                        RefreshAll();
+                    });
+                    break;
+                case MontageRefreshAction.Queue:
+                    _refreshQueued = true;
+                    break;
+                case MontageRefreshAction.Defer:
+                    _pendingRefresh = true;
+                    break;
+            }
+        }
 
         // ===================== 格子构建 =====================
 
@@ -516,6 +593,13 @@ namespace VisionToolDemo.Wpf.ViewModels
                     }
                     Status = string.Format("已刷新 {0}/{1} 格{2} · {3:HH:mm:ss}", ok, results.Count, missing, DateTime.Now);
                     _busy = false;
+                    // 这一轮刷的图可能是"上一轮之前"的产物：刷新期间流程又跑完了，就立刻再来一次，
+                    // 保证生产时墙上的永远是最近一轮的图（节拍快于取图时也只是合并成一次，不会堆任务）。
+                    if (_refreshQueued)
+                    {
+                        _refreshQueued = false;
+                        RefreshAll();
+                    }
                 });
             });
         }
@@ -737,6 +821,7 @@ namespace VisionToolDemo.Wpf.ViewModels
                 _includeSubDirs = cfg.IncludeSubDirs;
                 _autoRefresh = cfg.AutoRefresh;
                 _intervalSeconds = Math.Clamp(cfg.IntervalSeconds, 1, 120);
+                _followRun = cfg.FollowRun;
                 _trayMode = cfg.TrayMode;
                 _slotStyle = Math.Clamp(cfg.SlotStyle, 0, 2);
                 _slotPrefix = cfg.SlotPrefix ?? "";
@@ -771,6 +856,7 @@ namespace VisionToolDemo.Wpf.ViewModels
                 IncludeSubDirs = _includeSubDirs,
                 AutoRefresh = _autoRefresh,
                 IntervalSeconds = _intervalSeconds,
+                FollowRun = _followRun,
                 TrayMode = _trayMode,
                 SlotStyle = _slotStyle,
                 SlotPrefix = _slotPrefix,
