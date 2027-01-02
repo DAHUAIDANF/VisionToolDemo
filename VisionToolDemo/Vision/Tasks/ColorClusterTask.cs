@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using OpenCvSharp;
 
@@ -25,8 +25,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 8,
                 DefaultValue = 4,
                 DisplayFormat = "K:{0}",
-                Tip = "取值范围 2~8，默认 4；先按默认值跑通，再按实测结果微调。"
-            },
+                Tip = "K-means 的类别数 K。按实际颜色种类选（2~8），多一类就多一分对噪声的敏感。"},
             new TaskParamDesc
             {
                 ParamName = "迭代次数",

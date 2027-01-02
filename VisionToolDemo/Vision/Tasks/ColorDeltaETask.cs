@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 using System.Collections.Generic;
 
@@ -74,7 +74,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 50,
                 DisplayFormat = "cx:{0}%",
-                Tip = "取值范围 0~100，默认 50；先按默认值跑通，再按实测结果微调。",
+                Tip = "参考色取样点的横坐标，按图宽百分比（0=最左，100=最右）。取样点必须落在良品色区域内部。",
                 Group = "取样"
             },
             new TaskParamDesc
@@ -84,7 +84,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 50,
                 DisplayFormat = "cy:{0}%",
-                Tip = "取值范围 0~100，默认 50；先按默认值跑通，再按实测结果微调。",
+                Tip = "参考色取样点的纵坐标，按图高百分比（0=最上，100=最下）。换料/换色后要重新确认取样点。",
                 Group = "取样"
             },
             new TaskParamDesc
@@ -94,7 +94,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 10,
                 DisplayFormat = "size:{0}%",
-                Tip = "取值范围 2~100，默认 10；先按默认值跑通，再按实测结果微调。",
+                Tip = "取样方格的边长百分比（相对图宽），2~100。区太小容易被噪点带偏，太大可能跨到异色区。",
                 Group = "取样"
             },
             new TaskParamDesc
@@ -116,7 +116,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "out:{0}",
-                Tip = "取值范围 0~2，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=二值掩膜（接 Blob/面积统计）；1=原图叠加超标区（目视确认用）；2=伪彩热图（看色差梯度，调阈值用）。",
                 Group = "色差"
             },
             new TaskParamDesc
@@ -141,7 +141,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 0,
                 DisplayFormat = "≥{0}%",
                 Group = "判定",
-                Tip = "良品分数线：参考色区域的像素占比低于该值判 NG（色偏/漏印/换料）。\n" +
+                Tip = "良品分数线：参考色区域的像素占比低于该值判 NG（色偏/漏印/换料）。\n。" +
                       "0 = 不判（保持旧口径：占比 >0 即 OK）。\n" +
                       "例：整图应有一块 15% 面积的目标色，填 10 表示少于 10% 就算不合格。"
             }

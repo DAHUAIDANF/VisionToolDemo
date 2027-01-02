@@ -98,7 +98,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "低频<{0}%", Group = "判定", Tip = "低于 Nyquist 的这个比例算低频。" },
             new TaskParamDesc { ParamName = "显示 0频谱1结果", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "显示:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。", Group = "输出" },
+                Tip = "0=显示频谱（看条纹的方向与周期，调参用）；1=显示检测结果叠加图（验收/留档用）。", Group = "输出" },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)

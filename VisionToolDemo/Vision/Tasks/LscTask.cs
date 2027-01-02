@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -60,7 +60,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 0,
                 DisplayFormat = "目标:{0}",
-                Tip = "取值范围 0~255，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "校正后希望达到的平均灰度（0~255），一般取良品图的平均灰度值。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -82,7 +82,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 16,
                 DefaultValue = 8,
                 DisplayFormat = "增益≤{0}x",
-                Tip = "取值范围 1~16，默认 8；先按默认值跑通，再按实测结果微调。",
+                Tip = "单像素最大增益倍数（%）。暗角会被放大成噪声，实测边缘噪声明显就把它调小。",
                 ForceOdd = false
             }
         };

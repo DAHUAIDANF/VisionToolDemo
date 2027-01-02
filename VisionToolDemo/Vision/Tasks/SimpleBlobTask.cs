@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -43,8 +43,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 99,
                 DefaultValue = 30,
                 DisplayFormat = "圆度≥{0}%",
-                Tip = "取值范围 10~99，默认 30；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "圆度下限（%）。圆孔/圆点用 60~90；只关心面积不关心形状就调到 0~20。"}
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

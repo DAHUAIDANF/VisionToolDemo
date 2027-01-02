@@ -18,7 +18,7 @@ public class BrightContrastTask : IVisionTask
                 Max = 300,
                 DefaultValue = 100,
                 DisplayFormat = "对比度:{0}",
-                Tip = "取值范围 0~300，默认 100；先按默认值跑通，再按实测结果微调。",
+                Tip = "百分比，100=原样。小于 100 变灰、大于 100 增强对比；超过 150 时亮部很容易截断成 255 丢细节。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -28,7 +28,7 @@ public class BrightContrastTask : IVisionTask
                 Max = 100,
                 DefaultValue = 0,
                 DisplayFormat = "亮度:{0}",
-                Tip = "取值范围 -100~100，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "加到每个像素的偏移（灰度级），正值变亮、负值变暗。过大会把亮部推到 255 失去层次。",
                 ForceOdd = false
             }
         };

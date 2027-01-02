@@ -31,7 +31,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5,
                 DefaultValue = 3,
                 DisplayFormat = "mask:{0}",
-                Tip = "取值范围 3~5，默认 3；先按默认值跑通，再按实测结果微调。",
+                Tip = "距离计算的精度掩模：3=快（近似欧氏，有少量方向误差），5=更精确但慢一些。",
                 ForceOdd = true
             }
         };

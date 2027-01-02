@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using OpenCvSharp;
@@ -84,7 +84,7 @@ namespace VisionToolDemo.Vision.Tasks
         public TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc { ParamName = "识别引擎（0内置 1外部）", Min = 0, Max = 1, DefaultValue = 1,
-                DisplayFormat = "引擎:{0}", Group = "引擎", Tip = "1Tesseract（默认优先）：调用 Tesseract 引擎，" +
+                DisplayFormat = "引擎:{0}", Group = "引擎", Tip = "1Tesseract（默认优先）：调用 Tesseract 引擎，。" +
                 "能识别中英文与任意字体（多行/任意排版），语言包在程序目录 tessdata 下；缺失时自动回退内置引擎并在结果里说明。\n" +
                 "0内置：自带矢量字模，零依赖、离线可用，对 0/O、1/I、8/B 这类易混字符更稳（工业喷码首选）。" +
                 "支持多行文本，自动按行分组识别。" },
@@ -105,10 +105,10 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "字宽>={0}",
                 Tip = "低于这个值的结果按无效或噪声处理。", Group = "分割" },
             new TaskParamDesc { ParamName = "最大字宽", Min = 2, Max = 4000, DefaultValue = 2000,
-                DisplayFormat = "字宽<={0}", Group = "分割", Tip = "大于此宽度视为多个字符粘连，" +
+                DisplayFormat = "字宽<={0}", Group = "分割", Tip = "大于此宽度视为多个字符粘连，。" +
                 "会按宽度比例再切。设很大即关闭该保护。" },
             new TaskParamDesc { ParamName = "合并间距", Min = 0, Max = 100, DefaultValue = 2,
-                DisplayFormat = "合并:{0}px", Group = "分割", Tip = "水平间距小于此值的两个块视为同一字符" +
+                DisplayFormat = "合并:{0}px", Group = "分割", Tip = "水平间距小于此值的两个块视为同一字符。" +
                 "（如 i 的点、断裂的笔画）。连通域模式下有效。" },
             new TaskParamDesc { ParamName = "字库 0数字1数字+字母2全部", Min = 0, Max = 2, DefaultValue = 1,
                 DisplayFormat = "字库:{0}", Group = "字符集", Tip = "限定候选字符集能显著降低误识。" +
@@ -118,15 +118,15 @@ namespace VisionToolDemo.Vision.Tasks
                 "0 关闭。喷码有飞点/毛刺时设 3~5 能提升切分质量。" },
             new TaskParamDesc { ParamName = "显示 0框1文本", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "显示:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。", Group = "输出" },
+                Tip = "0=只画识别框；1=把识别到的文字画在图上（验收与留档更直观，会略微影响读图清晰度）。", Group = "输出" },
             // 新增参数一律追加到末尾：参数在流水线 JSON 里按索引保存，插中间会让老图错位。
             new TaskParamDesc { ParamName = "多行识别 0单行1自动分行", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "多行:{0}", Group = "分割",
-                Tip = "0单行：整幅图只认一行（按 X 排序），适合只有一行喷码、忽略画面里无关行的情况。\n" +
+                Tip = "0单行：整幅图只认一行（按 X 排序），适合只有一行喷码、忽略画面里无关行的情况。\n。" +
                 "1自动分行（默认）：先按水平投影把多行文本切成行带，再逐行识别、按行换行输出。" },
             new TaskParamDesc { ParamName = "发布检测目标 0否1是", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "发布:{0}", Group = "输出",
-                Tip = "识别完成后把文字位置发布为“检测目标”，供后面的“鼠标点击（目标来源=上次检测）”直接使用：\n" +
+                Tip = "识别完成后把文字位置发布为“检测目标”，供后面的“鼠标点击（目标来源=上次检测）”直接使用：\n。" +
                 "  · 节点属性 →「文本」框留空 → 发布整块文字的中心；\n" +
                 "  · 填目标文字（如 确定 / LOT-123 / OK）→ 只发布包含该文字的那块的中心。\n" +
                 "位置是图像坐标，鼠标点击节点会自动加上截图区域原点换算成屏幕坐标。\n" +

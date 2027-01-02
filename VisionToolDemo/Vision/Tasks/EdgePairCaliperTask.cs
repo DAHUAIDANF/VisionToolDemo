@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using OpenCvSharp;
@@ -90,7 +90,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 300,
                 DefaultValue = 30,
                 DisplayFormat = "平滑:{0}px",
-                Tip = "取值范围 0~300，默认 30；先按默认值跑通，再按实测结果微调。",
+                Tip = "一维灰度剖面的平滑窗口半宽（像素）。噪声大就加大（剖面更稳），太大会把窄边缘/紧邻的双边糊成一条。",
                 Group = "卡尺"
             },
             new TaskParamDesc
@@ -115,7 +115,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DisplayFormat = "rep:{0}",
                 ForceOdd = true,
                 Group = "卡尺",
-                Tip = "沿垂直方向重复测多少次取中位数。边缘毛糙/有毛刺时调大（7~15）更稳；" +
+                Tip = "沿垂直方向重复测多少次取中位数。边缘毛糙/有毛刺时调大（7~15）更稳；。" +
                       "目标很细时调小，避免重复线跨出目标。"
             }
         ];

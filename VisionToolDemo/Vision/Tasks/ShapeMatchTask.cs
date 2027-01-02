@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -81,7 +81,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 80,
                 DisplayFormat = "分数≥{0}%",
                 Group = "形状匹配",
-                Tip = "分数 = 模板边缘方向与图像边缘方向的一致程度，对光照/对比度变化免疫。\n" +
+                Tip = "分数 = 模板边缘方向与图像边缘方向的一致程度，对光照/对比度变化免疫。\n。" +
                       "实测标定（决定默认值的依据）：\n" +
                       "  · 真实匹配（含亮度改变、高斯噪声、模糊、JPEG 质量35）稳定在 99% 以上；\n" +
                       "  · 纯随机纹理的基线约 60%。\n" +
@@ -96,7 +96,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 180,
                 DefaultValue = 30,
                 DisplayFormat = "±{0}°",
-                Tip = "取值范围 0~180，默认 30；先按默认值跑通，再按实测结果微调。",
+                Tip = "允许的旋转搜索范围（±度）。形状匹配对角度敏感，范围给准能大幅压掉误配。",
                 Group = "形状匹配"
             },
             new TaskParamDesc
@@ -152,7 +152,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 250,
                 DisplayFormat = "pts≤{0}",
                 Group = "性能",
-                Tip = "参与匹配的模板边缘点上限，按梯度强度取最强的那些。\n" +
+                Tip = "参与匹配的模板边缘点上限，按梯度强度取最强的那些。\n。" +
                 "匹配耗时与**这个数**成正比（不是与图像大小成正比）：\n" +
                 "  250（默认）—— 8MP 多角度约 0.4 秒，精度对常见形状足够；\n" +
                 "  100       —— 最快，矩形/圆等简单形状够用（实测精度不降）；\n" +
@@ -169,7 +169,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 4,
                 DisplayFormat = "1/{0}",
                 Group = "性能",
-                Tip = "两级搜索：先在 1/N 分辨率上粗搜找出候选位置，再回整图在候选附近精修。\n" +
+                Tip = "两级搜索：先在 1/N 分辨率上粗搜找出候选位置，再回整图在候选附近精修。\n。" +
                       "匹配耗时与**候选位置数**成正比，粗搜把位置数减少 N² 倍，" +
                       "实测 8MP 多角度由 11.6 秒降到约 1 秒（N=4）。\n" +
                       "精修是在整图坐标下做的，所以**位置精度不降**。\n" +

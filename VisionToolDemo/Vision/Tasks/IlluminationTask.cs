@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -34,8 +34,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 300,
                 DefaultValue = 100,
                 DisplayFormat = "增益:{0}%",
-                Tip = "取值范围 50~300，默认 100；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "光照校正后的整体亮度增益，100=不额外增减。校正后偏暗就加大，过亮会截断高光。"}
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

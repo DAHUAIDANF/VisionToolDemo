@@ -18,7 +18,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 40,
                 DefaultValue = 10,
                 DisplayFormat = "gamma:{0:F1}",
-                Tip = "取值范围 1~40，默认 10；先按默认值跑通，再按实测结果微调。",
+                Tip = "gamma = 该值 ÷ 10。10（=1.0）不变；5（=0.5）提亮暗部、压高光；20（=2.0）压暗整体。",
                 ForceOdd = false
             }
         };

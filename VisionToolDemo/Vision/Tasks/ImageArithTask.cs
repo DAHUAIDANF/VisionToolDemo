@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -46,7 +46,7 @@ namespace VisionToolDemo.Vision.Tasks
                 "1图：与参考图逐像素运算（需要先在界面上设置参考图）。" },
             new TaskParamDesc { ParamName = "常量值", Min = 0, Max = 255, DefaultValue = 128,
                 DisplayFormat = "常量:{0}",
-                Tip = "取值范围 0~255，默认 128；先按默认值跑通，再按实测结果微调。", Group = "运算" },
+                Tip = "参与运算的常量（选“操作数=常量”时生效）。按运算类型决定含义：加减是灰度偏移、乘除是倍数。", Group = "运算" },
             new TaskParamDesc { ParamName = "增益（×100）", Min = 1, Max = 1000, DefaultValue = 100,
                 DisplayFormat = "增益:{0}", Group = "后处理", Tip = "结果整体乘以该系数。100 = 1.0x。" +
                 "绝对差结果通常很暗，增益 300~500 能放大缺陷便于观察。" },
@@ -55,7 +55,7 @@ namespace VisionToolDemo.Vision.Tasks
                 "做减法/绝对差时配合偏移把结果抬到中灰，避免负值被截断成黑色。" },
             new TaskParamDesc { ParamName = "输出 0灰度1伪彩", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "输出:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。", Group = "输出" },
+                Tip = "0=单通道灰度输出（接阈值/Blob）；1=伪彩输出（便于目视分辨差值的正负与大小）。", Group = "输出" },
         ];
 
         public string SaveState()

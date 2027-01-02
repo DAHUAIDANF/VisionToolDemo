@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using OpenCvSharp;
@@ -115,7 +115,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 600,
                 DefaultValue = 100,
                 DisplayFormat = "带宽:{0}",
-                Tip = "取值范围 1~600，默认 100；先按默认值跑通，再按实测结果微调。",
+                Tip = "径向搜索带宽（像素），实际半宽 = 带宽/2。圆边偏移/椭圆变形大时加大，稳定件用 20~40 即可。",
                 ForceOdd = false
             }
         };

@@ -19,7 +19,7 @@ public class MorphologyExTask : IVisionTask
                 Max = 3,
                 DefaultValue = 1,
                 DisplayFormat = "op:{0}",
-                Tip = "取值范围 0~3，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "0 开=去小亮点/毛刺；1 闭=补小暗缝；2 顶帽=提取亮细节（小凸起/亮点）；3 黑帽=提取暗细节（凹坑/划伤）。",
                 ForceOdd = false
             },
             new TaskParamDesc

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -41,10 +41,10 @@ namespace VisionToolDemo.Vision.Tasks
                 "1标定：取同一条流水线里“畸变FOV标定”算子最近一次的结果（必须先跑过标定）。" },
             new TaskParamDesc { ParamName = "横向焦距", Min = 1, Max = 1000000, DefaultValue = 1000,
                 DisplayFormat = "fx:{0}",
-                Tip = "取值范围 1~1000000，默认 1000；先按默认值跑通，再按实测结果微调。", Group = "标定" },
+                Tip = "fx（像素）。有标定结果就直接填；没有标定可按 图宽 ÷ (2×tan(水平视场角/2)) 估算。", Group = "标定" },
             new TaskParamDesc { ParamName = "纵向焦距", Min = 1, Max = 1000000, DefaultValue = 1000,
                 DisplayFormat = "fy:{0}",
-                Tip = "取值范围 1~1000000，默认 1000；先按默认值跑通，再按实测结果微调。", Group = "标定" },
+                Tip = "fy（像素）。一般与 fx 接近；两者差异很大说明像元非方形或标定数据有误。", Group = "标定" },
             new TaskParamDesc { ParamName = "主点横坐标", Min = -100000, Max = 1000000, DefaultValue = 0,
                 DisplayFormat = "cx:{0}", Group = "标定", Tip = "主点 X。填 0 自动取图像中心（推荐，除非标定给出了别的值）。" },
             new TaskParamDesc { ParamName = "主点纵坐标", Min = -100000, Max = 1000000, DefaultValue = 0,
@@ -57,9 +57,9 @@ namespace VisionToolDemo.Vision.Tasks
             new TaskParamDesc { ParamName = "径向畸变三（×1000000）", Min = -1000000, Max = 1000000, DefaultValue = 0,
                 DisplayFormat = "k3:{0}", Group = "畸变", Tip = "径向三阶系数，实际值 = 该数 ÷ 1000000。" },
             new TaskParamDesc { ParamName = "切向畸变一（×1000000）", Min = -1000000, Max = 1000000, DefaultValue = 0,
-                DisplayFormat = "p1:{0}", Group = "畸变", Tip = "切向畸变系数，实际值 = 该数 ÷ 1000000。" },
+                DisplayFormat = "p1:{0}", Group = "畸变", Tip = "切向畸变系数 p1（×10⁶），描述透镜与像面不平行引起的 x 方向偏移。标定值为 0 时填 0。"},
             new TaskParamDesc { ParamName = "切向畸变二（×1000000）", Min = -1000000, Max = 1000000, DefaultValue = 0,
-                DisplayFormat = "p2:{0}", Group = "畸变", Tip = "切向畸变系数，实际值 = 该数 ÷ 1000000。" },
+                DisplayFormat = "p2:{0}", Group = "畸变", Tip = "切向畸变系数 p2（×10⁶），描述 y 方向偏移。多数工业镜头的切向畸变远小于径向（p1/p2 常在 ±0.001 内）。"},
             new TaskParamDesc { ParamName = "保留比例（×100）", Min = 10, Max = 150, DefaultValue = 100,
                 DisplayFormat = "保留:{0}%", Group = "输出", Tip = "100 = 保留全部像素（四周可能有黑边）。" +
                 "调小会裁掉黑边并放大画面（无黑边，但视野略小）。" },

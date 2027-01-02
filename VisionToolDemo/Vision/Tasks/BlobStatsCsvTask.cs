@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -78,7 +78,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5000,
                 DefaultValue = 30,
                 DisplayFormat = "label≤{0}",
-                Tip = "取值范围 0~5000，默认 30；先按默认值跑通，再按实测结果微调。",
+                Tip = "最多导出多少个连通域（按面积从大到小）。只关心主要缺陷就调小到 10~30，避免 CSV 被毛刺/噪点淹没。",
                 Group = "标注"
             },
             new TaskParamDesc
@@ -89,7 +89,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "csv:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=导出全部连通域（做全量统计）；1=只导出被标注过的区域（核对标注质量，不参与统计）。",
                 Group = "标注"
             },
             new TaskParamDesc

@@ -41,8 +41,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 500,
                 DefaultValue = 80,
                 DisplayFormat = "低:{0}",
-                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
-            },
+                Tip = "Canny 低阈值：低于它一定不是边。噪声大/纹理杂就调高（弱边不进来），细边漏检就调低；一般取高阈值的 1/2~1/3。"},
             new TaskParamDesc
             {
                 ParamName = "边缘高阈值",
@@ -50,8 +49,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1000,
                 DefaultValue = 180,
                 DisplayFormat = "高:{0}",
-                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。"
-            },
+                Tip = "Canny 高阈值：高于它必定是边，介于两阈值之间的只有连着强边才保留。一般 = 低阈值 ×2~3。"},
             new TaskParamDesc
             {
                 ParamName = "最短线段",
@@ -59,8 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1000,
                 DefaultValue = 50,
                 DisplayFormat = "MinLen:{0}",
-                Tip = "取值范围 10~1000，默认 50；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "霍夫检测的最短线段长度（像素），短于此直接丢弃。短边漏检就调小，杂乱短线太多就调大。"}
         };
 
         private class DirCluster

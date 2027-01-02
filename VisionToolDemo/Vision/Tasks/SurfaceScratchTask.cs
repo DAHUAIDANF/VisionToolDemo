@@ -95,7 +95,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Tip = "由标定板量出的物理尺寸换算值。换了镜头或工作距离必须重测，否则微米值全错。", Group = "换算" },
             new TaskParamDesc { ParamName = "输出叠加图", Min = 0, Max = 1, DefaultValue = 1,
                 DisplayFormat = "叠加:{0}",
-                Tip = "取值范围 0~1，默认 1；先按默认值跑通，再按实测结果微调。", Group = "输出" },
+                Tip = "1=把检测到的划伤标在原图上（验收与留档）；0=只输出掩膜（接后续 Blob 统计面积/长度）。", Group = "输出" },
             new TaskParamDesc { ParamName = "划伤数上限", Min = 0, Max = 10000, DefaultValue = 0,
                 DisplayFormat = "数≤{0}", Group = "判定", Tip = "良品分数线：划伤条数不超过该值判 OK。" +
                 "0 = 不判（此时只有\"0 处\"才给 OK）。" },

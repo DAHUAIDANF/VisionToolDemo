@@ -18,7 +18,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 15,
                 DefaultValue = 5,
                 DisplayFormat = "d:{0}",
-                Tip = "取值范围 1~15，默认 5；先按默认值跑通，再按实测结果微调。",
+                Tip = "邻域直径 d（像素），越大越平滑也越慢。5~9 适合轻降噪；d 越大 sigma 参数的影响越弱。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -28,7 +28,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 150,
                 DefaultValue = 75,
                 DisplayFormat = "sigmaC:{0}",
-                Tip = "取值范围 1~150，默认 75；先按默认值跑通，再按实测结果微调。",
+                Tip = "sigmaColor：允许多大的灰度/颜色差参与平均。加大=连差异大的像素也平均（边缘变糊），减小=只平滑相近像素（保边强、降噪弱）。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -38,7 +38,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 150,
                 DefaultValue = 75,
                 DisplayFormat = "sigmaS:{0}",
-                Tip = "取值范围 1~150，默认 75；先按默认值跑通，再按实测结果微调。",
+                Tip = "sigmaSpace：空间权重的衰减半径。加大=远处像素也参与（更强平滑），减小=只用近邻（保留细节）。",
                 ForceOdd = false
             }
         };

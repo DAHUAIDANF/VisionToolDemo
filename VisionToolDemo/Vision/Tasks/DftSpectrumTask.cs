@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -23,8 +23,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1000,
                 DefaultValue = 100,
                 DisplayFormat = "增益:{0}%",
-                Tip = "取值范围 10~1000，默认 100；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "频谱图显示亮度放大倍数，100=原样。只看结构可降到 50，频谱发暗看不清就加大。"}
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

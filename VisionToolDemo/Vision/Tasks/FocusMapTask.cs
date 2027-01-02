@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -41,7 +41,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "metric:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=Sobel 梯度平方（对缓慢失焦更敏感，适合找焦面）；1=拉普拉斯（对细节/高频敏感，但对噪声同样敏感，脏图优先用 0）。",
                 Group = "清晰度"
             },
             new TaskParamDesc
@@ -52,7 +52,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 31,
                 DefaultValue = 5,
                 DisplayFormat = "win:{0}",
-                Tip = "取值范围 3~31，默认 5；先按默认值跑通，再按实测结果微调。",
+                Tip = "计算清晰度的局部窗口边长（像素）。越大越平滑但位置分辨越粗；8~32 常用。",
                 ForceOdd = true,
                 Group = "清晰度"
             },
@@ -64,7 +64,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 10,
                 DisplayFormat = "gain:{0}x",
-                Tip = "取值范围 1~100，默认 10；先按默认值跑通，再按实测结果微调。",
+                Tip = "热图亮度增益（%）。越大清晰区越亮，便于目视判断焦面走向；不会影响掩膜判定。",
                 Group = "清晰度"
             },
             new TaskParamDesc
@@ -75,7 +75,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2,
                 DefaultValue = 0,
                 DisplayFormat = "out:{0}",
-                Tip = "取值范围 0~2，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=伪彩热图（看整体清晰度分布）；1=灰度清晰度图；2=清晰度不足区域的掩膜（接 Blob 统计面积）。",
                 Group = "清晰度"
             },
             new TaskParamDesc

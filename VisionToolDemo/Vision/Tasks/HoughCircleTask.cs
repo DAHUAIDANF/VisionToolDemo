@@ -21,7 +21,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5,
                 DefaultValue = 1,
                 DisplayFormat = "dp:{0}",
-                Tip = "取值范围 1~5，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "dp = 累加器分辨率倒数：1=与原图同分辨率（准），2=半分辨率（快、圆心精度略降）。大图先用 2 试。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -51,7 +51,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 30,
                 DisplayFormat = "accumThresh:{0}",
-                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
+                Tip = "圆检出所需的最小投票数（累加器阈值），越小越容易检出也越容易误检。漏检调小、误检调大；配合半径范围一起收。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -61,7 +61,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 5,
                 DisplayFormat = "minR:{0}",
-                Tip = "检测半径的上下限，按工件实际最小/最大半径填，别贴着实际值卡。",
+                Tip = "圆的最小半径（像素）。多规格工件取最小的那个，并留 2~3px 余量，否则边缘抖动会漏检。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -71,7 +71,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 300,
                 DefaultValue = 100,
                 DisplayFormat = "maxR:{0}",
-                Tip = "检测半径的上下限，按工件实际最小/最大半径填，别贴着实际值卡。",
+                Tip = "圆的最大半径（像素）。多规格工件取最大的那个，并留 2~3px 余量，防止圆边被削掉。",
                 ForceOdd = false
             }
         };

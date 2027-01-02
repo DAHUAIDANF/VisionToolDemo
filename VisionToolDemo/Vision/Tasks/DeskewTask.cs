@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -34,8 +34,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 45,
                 DefaultValue = 30,
                 DisplayFormat = "上限:{0}°",
-                Tip = "取值范围 1~45，默认 30；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "允许搜索的最大倾斜角（度）。工件摆放偏差小就调小（更快更稳），超过此角度的图不会被校正。"}
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

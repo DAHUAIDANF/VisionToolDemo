@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
@@ -85,19 +85,19 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "颜色:{0}",
                 Group = "涂抹色",
-                Tip = "0=涂成指定灰度；1=涂成指定的 RGB 彩色"
+                Tip = "0=涂成指定灰度；1=涂成指定的 RGB 彩色。"
             },
-            new TaskParamDesc { ParamName = "灰度值", Min = 0, Max = 255, DefaultValue = 128, DisplayFormat = "灰度:{0}", Group = "涂抹色", Tip = "颜色类型=0 时使用" },
-            new TaskParamDesc { ParamName = "红色", Min = 0, Max = 255, DefaultValue = 255, DisplayFormat = "R:{0}", Group = "涂抹色", Tip = "颜色类型=1 时使用" },
-            new TaskParamDesc { ParamName = "绿色", Min = 0, Max = 255, DefaultValue = 0, DisplayFormat = "G:{0}", Group = "涂抹色", Tip = "颜色类型=1 时使用" },
-            new TaskParamDesc { ParamName = "蓝色", Min = 0, Max = 255, DefaultValue = 0, DisplayFormat = "B:{0}", Group = "涂抹色", Tip = "颜色类型=1 时使用" },
+            new TaskParamDesc { ParamName = "灰度值", Min = 0, Max = 255, DefaultValue = 128, DisplayFormat = "灰度:{0}", Group = "涂抹色", Tip = "颜色类型=0 时使用。" },
+            new TaskParamDesc { ParamName = "红色", Min = 0, Max = 255, DefaultValue = 255, DisplayFormat = "R:{0}", Group = "涂抹色", Tip = "填充色的 R 分量（0~255），只在颜色类型=1（自定义颜色）时生效。"},
+            new TaskParamDesc { ParamName = "绿色", Min = 0, Max = 255, DefaultValue = 0, DisplayFormat = "G:{0}", Group = "涂抹色", Tip = "填充色的 G 分量（0~255），只在颜色类型=1 时生效。"},
+            new TaskParamDesc { ParamName = "蓝色", Min = 0, Max = 255, DefaultValue = 0, DisplayFormat = "B:{0}", Group = "涂抹色", Tip = "填充色的 B 分量（0~255），只在颜色类型=1 时生效。"},
             new TaskParamDesc { ParamName = "笔刷半径", Min = 2, Max = 200, DefaultValue = 12, DisplayFormat = "半径:{0}px", Tip = "涂抹笔刷半径（真实像素）" },
             new TaskParamDesc
             {
                 ParamName = "涂抹方式 0鼠标1坐标",
                 Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "方式:{0}",
-                Tip = "0=鼠标涂抹：在「原图」上按住左键拖动；1=坐标涂抹：按下方 X/Y 坐标一次涂一个圆"
+                Tip = "0=鼠标涂抹：在「原图」上按住左键拖动；1=坐标涂抹：按下方 X/Y 坐标一次涂一个圆。"
             },
             new TaskParamDesc { ParamName = "坐标横值", Min = 0, Max = 100000, DefaultValue = 0, DisplayFormat = "X:{0}", Group = "坐标涂抹", Tip = "涂抹方式=1 时：圆心 X（像素）" },
             new TaskParamDesc { ParamName = "坐标纵值", Min = 0, Max = 100000, DefaultValue = 0, DisplayFormat = "Y:{0}", Group = "坐标涂抹", Tip = "涂抹方式=1 时：圆心 Y（像素）" },

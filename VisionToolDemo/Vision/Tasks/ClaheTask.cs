@@ -24,8 +24,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 40,
                 DefaultValue = 4,
                 DisplayFormat = "clip:{0}",
-                Tip = "取值范围 1~40，默认 4；先按默认值跑通，再按实测结果微调。"
-            },
+                Tip = "分块直方图的裁剪限幅，越大对比越强、也越容易放大噪声。2~4 通常够用，弱纹理可到 8。"},
             new TaskParamDesc
             {
                 ParamName = "网格大小",
@@ -33,8 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 32,
                 DefaultValue = 8,
                 DisplayFormat = "网格:{0}",
-                Tip = "取值范围 2~32，默认 8；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "分块数（每边）。越大越局部（细节强、容易出块状感），越小越接近全局均衡；8 是通用起点。"}
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

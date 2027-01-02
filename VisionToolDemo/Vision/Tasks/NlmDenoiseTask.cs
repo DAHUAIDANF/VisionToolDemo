@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -32,7 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 15,
                 DefaultValue = 7,
                 DisplayFormat = "模板:{0}",
-                Tip = "取值范围 3~15，默认 7；先按默认值跑通，再按实测结果微调。",
+                Tip = "用于相似度比较的 patch 边长（奇数），7 常用。越大越稳也越慢。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -42,7 +42,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 35,
                 DefaultValue = 21,
                 DisplayFormat = "搜索:{0}",
-                Tip = "取值范围 7~35，默认 21；先按默认值跑通，再按实测结果微调。",
+                Tip = "在多大范围内找相似 patch（奇数），21 常用。越大去噪越彻底、耗时按平方增长。",
                 ForceOdd = true
             }
         };

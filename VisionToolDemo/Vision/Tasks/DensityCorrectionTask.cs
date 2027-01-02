@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -27,7 +27,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 254,
                 DefaultValue = 0,
                 DisplayFormat = "输入下限:{0}",
-                Tip = "取值范围 0~254，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "输入灰度拉伸区间下限。把 [输入下限, 输入上限] 映射到 [输出下限, 输出上限]；填实际图里的最暗值可把动态范围拉满。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -37,7 +37,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "输入上限:{0}",
-                Tip = "取值范围 1~255，默认 255；先按默认值跑通，再按实测结果微调。",
+                Tip = "输入区间上限，必须大于输入下限。填实际最亮值可提亮暗部、压低过曝。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -47,7 +47,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 0,
                 DisplayFormat = "输出下限:{0}",
-                Tip = "取值范围 0~255，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "拉伸后的目标下限，0=保留全黑。抬到 20~30 可避免后续阈值把暗区整块判成背景。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -57,7 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "输出上限:{0}",
-                Tip = "取值范围 0~255，默认 255；先按默认值跑通，再按实测结果微调。",
+                Tip = "拉伸后的目标上限，255=保留全白。压到 220~240 可给后续滤波留余量。",
                 ForceOdd = false
             }
         };

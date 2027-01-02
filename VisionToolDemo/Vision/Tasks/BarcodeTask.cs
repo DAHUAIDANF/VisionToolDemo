@@ -97,7 +97,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 4000,
                 DefaultValue = 1600,
                 DisplayFormat = "上限:{0}px",
-                Tip = "取值范围 0~4000，默认 1600；先按默认值跑通，再按实测结果微调。",
+                Tip = "检测器允许的最大边长（像素）。大图/远距离拍摄要调大（否则直接放弃检测），小图调小更快；调到 0 表示不限制，4000 以上对节拍影响明显。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -119,7 +119,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 150,
                 DefaultValue = 90,
                 DisplayFormat = "锐度:{0}%",
-                Tip = "取值范围 50~150，默认 90；先按默认值跑通，再按实测结果微调。",
+                Tip = "DPM 点阵码的清晰度门槛（%），低于此值不尝试点阵解码。点阵糊却频繁误读就调高，真码读不出就调低。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -143,7 +143,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 1,
                 DisplayFormat = "ZXing:{0}",
-                Tip = "取值范围 0~1，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "1=启用 ZXing 兜底引擎（多码同图、印刷 2D、1D 补充），0=只用 OpenCV+自研引擎。漏读先保持 1；码型单一且节拍吃紧时才关。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -156,7 +156,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DefaultValue = 0,
                 DisplayFormat = "格式:{0}",
                 ForceOdd = false,
-                Tip = "0 全部（默认）：二维码+一维码+点阵；\n" +
+                Tip = "0 全部（默认）：二维码+一维码+点阵；\n。" +
                       "1 仅2D：QR/DataMatrix/Aztec/PDF417/点阵（跳过一维码）；\n" +
                       "2 仅1D：EAN/UPC/Code128/Code39/ITF/Codabar 等一维码（跳过二维码）；\n" +
                       "3 仅QR：只识别二维码（最不易误检）。"

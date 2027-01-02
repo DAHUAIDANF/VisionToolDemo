@@ -18,7 +18,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100,
                 DefaultValue = 20,
                 DisplayFormat = "clip:{0:F1}",
-                Tip = "取值范围 1~100，默认 20；先按默认值跑通，再按实测结果微调。",
+                Tip = "clipLimit = 该值 ÷ 10。2.0~4.0 常用；超过 6.0 噪点会明显放大，浅色工件上的细微划伤反而更难看清。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -28,7 +28,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 16,
                 DefaultValue = 8,
                 DisplayFormat = "tiles:{0}",
-                Tip = "取值范围 2~16，默认 8；先按默认值跑通，再按实测结果微调。",
+                Tip = "CLAHE 分块数（每边）。8 通用；大图（4K 以上）或用在大面积渐变背景可到 16。",
                 ForceOdd = false
             }
         };

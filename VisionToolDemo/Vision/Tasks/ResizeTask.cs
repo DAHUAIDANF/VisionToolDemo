@@ -20,7 +20,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 100,
                 DisplayFormat = "缩放:{0}%",
-                Tip = "取值范围 10~200，默认 100；先按默认值跑通，再按实测结果微调。",
+                Tip = "100=原尺寸，50=缩到一半，200=放大一倍。要缩到固定像素尺寸时，按（目标尺寸 ÷ 原尺寸 × 100）算百分比。",
                 ForceOdd = false
             }
         };

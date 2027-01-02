@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Newtonsoft.Json;
 using OpenCvSharp;
 using System.Collections.Generic;
@@ -149,7 +149,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 600,
                 DefaultValue = 100,
                 DisplayFormat = "带宽:{0}",
-                Tip = "取值范围 1~600，默认 100；先按默认值跑通，再按实测结果微调。",
+                Tip = "沿卡尺方向的搜索带宽（像素），实际半宽 = 带宽/2。目标边位置波动大就加大；加大后更容易抓到旁边的干扰边。",
                 ForceOdd = false
             },
             // —— 新增参数必须追加在**末尾**（参数按下标存进流水线 JSON，中间插入会错位）——
@@ -178,7 +178,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 100000,
                 DefaultValue = 0,
                 DisplayFormat = "当量:{0}um",
-                Tip = "标定得到的 1 像素代表多少微米。填了之后实测尺寸同时给出 mm，" +
+                Tip = "标定得到的 1 像素代表多少微米。填了之后实测尺寸同时给出 mm，。" +
                       "图纸公差是 mm 时不用自己换算。\n0 = 只报 px。\n" +
                       "判定仍是 px 与上下限的等价比较，换算成 mm 只影响显示，不改变结论。"
             }

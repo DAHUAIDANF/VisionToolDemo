@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -51,7 +51,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "mode:{0}",
-                Tip = "0=面积质心，1=拟合圆圆心，2=最小外接圆圆心。按需要的定位基准选。",
+                Tip = "0=特征点配准（ORB 提点 + 估相似变换，可纠正平移/旋转/缩放，需工件有纹理）；1=相位相关配准（频域互功率谱求平移，弱纹理但光照稳定时最稳，不能纠正旋转）。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -62,7 +62,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 5000,
                 DefaultValue = 1000,
                 DisplayFormat = "feat:{0}",
-                Tip = "0=面积质心，1=拟合圆圆心，2=最小外接圆圆心。按需要的定位基准选。",
+                Tip = "ORB 特征点上限，只对特征点模式有效。纹理弱/角点少时加到 1500~2000 才够配准；纹理丰富 800 足够，调大只会变慢并引入更多外点。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -84,7 +84,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "tf:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=相似变换（平移+旋转+统一缩放，通用）；1=只估平移（图只有平移、或工件有重复纹理易误配时用，最稳）。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -95,7 +95,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "size:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=输出与基准图同尺寸（下游 ROI/量测坐标可直接复用基准图坐标系）；1=保持输入图尺寸（只关心对齐效果、不需要坐标统一）。",
                 Group = "配准"
             },
             new TaskParamDesc
@@ -105,7 +105,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2,
                 DefaultValue = 0,
                 DisplayFormat = "border:{0}",
-                Tip = "取值范围 0~2，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "变换后图外区域的填充：0=黑（接二值/阈值最安全）、1=白（浅底工件）、2=保留输入原色（避免纯黑边界干扰后续滤波）。",
                 Group = "配准"
             }
         };

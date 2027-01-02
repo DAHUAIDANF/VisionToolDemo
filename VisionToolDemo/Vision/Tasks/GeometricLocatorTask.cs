@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -57,7 +57,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 180,
                 DefaultValue = 45,
                 DisplayFormat = "±{0}°",
-                Tip = "取值范围 0~180，默认 45；先按默认值跑通，再按实测结果微调。",
+                Tip = "允许的旋转搜索范围（±度）。工件只会小幅偏转就给 5~15，范围越窄越快也越不易误配。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -79,7 +79,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 400,
                 DefaultValue = 100,
                 DisplayFormat = "缩放:{0}%",
-                Tip = "取值范围 10~400，默认 100；先按默认值跑通，再按实测结果微调。",
+                Tip = "模板相对原尺寸的缩放百分比，100=原尺寸。来料尺寸有波动时改这里；波动超过 ±15% 建议改用“多尺度模板匹配”。",
                 ForceOdd = false
             }
         };

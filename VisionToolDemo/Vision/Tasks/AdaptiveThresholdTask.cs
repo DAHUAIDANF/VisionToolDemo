@@ -30,7 +30,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 31,
                 DefaultValue = 11,
                 DisplayFormat = "块:{0}",
-                Tip = "取值范围 3~31，默认 11；先按默认值跑通，再按实测结果微调。",
+                Tip = "局部邻域边长（必须奇数），11=中等尺度。背景有渐变/光斑调大到 21~31（否则暗区被整体判黑），细密纹理调小到 7~11（否则细节被邻域平均抹掉）。",
                 ForceOdd = true
             },
             new TaskParamDesc
@@ -40,7 +40,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 20,
                 DefaultValue = 2,
                 DisplayFormat = "C:{0}",
-                Tip = "取值范围 -20~20，默认 2；先按默认值跑通，再按实测结果微调。",
+                Tip = "从局部均值减去的常量 C，越大前景越少（判黑更严）。良品背景被判成前景就加大，目标被漏掉就减小；-20~20 是常用区间，一般先 ±2~5 微调。",
                 ForceOdd = false
             },
             ..RoiRegion.ParamDescs(),

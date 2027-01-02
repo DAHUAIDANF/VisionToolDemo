@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -25,8 +25,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2000,
                 DefaultValue = 0,
                 DisplayFormat = "W:{0}",
-                Tip = "取值范围 0~2000，默认 0；先按默认值跑通，再按实测结果微调。"
-            },
+                Tip = "校正后图像宽度，0=按四角点自动推算。要与下游 ROI 坐标系对齐时固定成标定时的宽度。"},
             new TaskParamDesc
             {
                 ParamName = "输出高度0自动",
@@ -34,8 +33,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 2000,
                 DefaultValue = 0,
                 DisplayFormat = "H:{0}",
-                Tip = "取值范围 0~2000，默认 0；先按默认值跑通，再按实测结果微调。"
-            }
+                Tip = "校正后图像高度，0=自动推算。宽高比与实物不符会导致后续 mm 换算偏差。"}
         };
 
         public Mat Execute(Mat srcMat, int[] paramValues)

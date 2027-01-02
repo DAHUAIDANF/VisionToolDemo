@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -41,7 +41,7 @@ namespace VisionToolDemo.Vision.Tasks
                 ParamName = "分析圆心纵坐标（%）",
                 Min = 0, Max = 100, DefaultValue = 50,
                 DisplayFormat = "cy:{0}%",
-                Tip = "取值范围 0~100，默认 50；先按默认值跑通，再按实测结果微调。",
+                Tip = "分析区域中心的纵坐标，按图高百分比（0=最上，100=最下）。楔形星图中心要对准圆盘中心。",
                 Group = "定位"
             },
             new TaskParamDesc
@@ -58,7 +58,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Min = 4, Max = 36, DefaultValue = 12,
                 DisplayFormat = "dirs:{0}",
                 Group = "测量",
-                Tip = "沿多少个角度分别测调制度。选 12 可得每 15° 一条曲线的各向 MTF；" +
+                Tip = "沿多少个角度分别测调制度。选 12 可得每 15° 一条曲线的各向 MTF；。" +
                       "只关心单一方向时可设为 4 或更少。"
             },
             new TaskParamDesc

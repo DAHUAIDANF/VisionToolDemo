@@ -40,7 +40,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 50,
                 DefaultValue = 5,
                 DisplayFormat = "epsilon:{0}",
-                Tip = "取值范围 1~50，默认 5；先按默认值跑通，再按实测结果微调。",
+                Tip = "approxPolyDP 的 epsilon（像素），越大顶点越少越粗糙。要抓真实拐角用 2~5；只要外接框可到 10~20。",
                 ForceOdd = false
             }
         };

@@ -18,7 +18,7 @@ public class RotateTask : IVisionTask
                 Max = 180,
                 DefaultValue = 0,
                 DisplayFormat = "角度:{0}°",
-                Tip = "取值范围 -180~180，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "逆时针为正（度）。0° 直接返回副本不重采样；整 90° 倍数建议用“正交旋转/翻转”避免插值损失。",
                 ForceOdd = false
             }
         };

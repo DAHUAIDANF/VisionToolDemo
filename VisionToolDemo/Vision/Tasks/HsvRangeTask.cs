@@ -20,7 +20,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 179,
                 DefaultValue = 0,
                 DisplayFormat = "H低:{0}",
-                Tip = "取值范围 0~179，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "H 通道下限（OpenCV 色相范围 0~179，不是 0~360）。红色跨 0 时需分两段（0~10 与 170~179）。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -30,7 +30,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 179,
                 DefaultValue = 30,
                 DisplayFormat = "H高:{0}",
-                Tip = "取值范围 0~179，默认 30；先按默认值跑通，再按实测结果微调。",
+                Tip = "H 通道上限。下限大于上限表示跨 0 的环绕区间（如 170→10）。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -40,7 +40,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 120,
                 DisplayFormat = "S低:{0}",
-                Tip = "取值范围 0~255，默认 120；先按默认值跑通，再按实测结果微调。",
+                Tip = "S 通道下限。灰白/反光区域的 S 很低，抬高它可先排除掉这些干扰。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -50,7 +50,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "S高:{0}",
-                Tip = "取值范围 0~255，默认 255；先按默认值跑通，再按实测结果微调。",
+                Tip = "S 通道上限。要排除高饱和的异色干扰时降低它。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -60,7 +60,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 100,
                 DisplayFormat = "V低:{0}",
-                Tip = "取值范围 0~255，默认 100；先按默认值跑通，再按实测结果微调。",
+                Tip = "V 通道下限。压掉暗背景与阴影区。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -70,7 +70,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 255,
                 DefaultValue = 255,
                 DisplayFormat = "V高:{0}",
-                Tip = "取值范围 0~255，默认 255；先按默认值跑通，再按实测结果微调。",
+                Tip = "V 通道上限。金属反光区 V 接近 255，压低它可把这些亮斑从目标里剔除。",
                 ForceOdd = false
             }
         };

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using OpenCvSharp;
@@ -71,7 +71,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 3,
                 DefaultValue = 1,
                 DisplayFormat = "模式:{0}",
-                Tip = "取值范围 1~3，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "1=矩形框选，2=圆形框选，3=笔刷手绘。按目标形状选，框选面积要盖住目标并留少量余量。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -81,7 +81,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 50,
                 DefaultValue = 0,
                 DisplayFormat = "羽化:{0}px",
-                Tip = "取值范围 0~50，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "掩膜边缘羽化半径（高斯核 2n+1），0=硬边。硬边在后续滤波/拼接时会留下接缝，建议 3~15。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -92,7 +92,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 200,
                 DefaultValue = 30,
                 DisplayFormat = "线宽:{0}px",
-                Tip = "取值范围 2~200，默认 30；先按默认值跑通，再按实测结果微调。",
+                Tip = "手绘笔刷宽度（像素），只在作用模式=3 时有效。",
                 ForceOdd = false
             }
         };

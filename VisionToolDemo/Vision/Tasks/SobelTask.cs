@@ -19,7 +19,7 @@ public class SobelTask : IVisionTask
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "dx:{0}",
-                Tip = "取值范围 1~2，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "dx。1=一阶（常规边缘），2=二阶（响应更细但对噪声敏感）。dx=1,dy=0 提垂直边缘；dx=1,dy=1 提对角。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -29,7 +29,7 @@ public class SobelTask : IVisionTask
                 Max = 2,
                 DefaultValue = 1,
                 DisplayFormat = "dy:{0}",
-                Tip = "取值范围 1~2，默认 1；先按默认值跑通，再按实测结果微调。",
+                Tip = "dy。dy=1,dx=0 提水平边缘。dx 与 dy 都为 0 时输出全黑，属无效组合。",
                 ForceOdd = false
             },
             new TaskParamDesc

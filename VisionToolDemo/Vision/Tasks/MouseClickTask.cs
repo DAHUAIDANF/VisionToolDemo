@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -44,31 +44,31 @@ namespace VisionToolDemo.Vision.Tasks
         [
             new TaskParamDesc { ParamName = "目标来源 0上次检测1固定坐标", Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "来源:{0}", Group = "定位",
-                Tip = "0上次检测：点“模板匹配 / 形状匹配 / 几何定位”等算子最近一次命中的目标中心。\n" +
+                Tip = "0上次检测：点“模板匹配 / 形状匹配 / 几何定位”等算子最近一次命中的目标中心。\n。" +
                 "   在一轮自动化里这个目标会在每轮开始时清空，避免用到上一轮的陈旧位置。\n" +
                 "1固定坐标：直接点下面的 X/Y（屏幕坐标）。" },
             new TaskParamDesc { ParamName = "横坐标", Min = -10000, Max = 10000, DefaultValue = 0,
                 DisplayFormat = "X:{0}",
-                Tip = "取值范围 -10000~10000，默认 0；先按默认值跑通，再按实测结果微调。", Group = "定位" },
+                Tip = "目标点 X（屏幕坐标）。来源=图像坐标时由视觉结果换算；可为负（多屏左侧）。", Group = "定位" },
             new TaskParamDesc { ParamName = "纵坐标", Min = -10000, Max = 10000, DefaultValue = 0,
                 DisplayFormat = "Y:{0}",
-                Tip = "取值范围 -10000~10000，默认 0；先按默认值跑通，再按实测结果微调。", Group = "定位" },
+                Tip = "目标点 Y（屏幕坐标）。多屏时注意主副屏原点差异。", Group = "定位" },
             new TaskParamDesc { ParamName = "偏移横坐标", Min = -2000, Max = 2000, DefaultValue = 0,
                 DisplayFormat = "dX:{0}", Group = "定位",
-                Tip = "在目标中心基础上再偏移若干像素。用于点目标的某个局部" +
+                Tip = "在目标中心基础上再偏移若干像素。用于点目标的某个局部。" +
                 "（例如按钮的上半部分，或避开图标正中心的文字）。" },
             new TaskParamDesc { ParamName = "偏移纵坐标", Min = -2000, Max = 2000, DefaultValue = 0,
                 DisplayFormat = "dY:{0}",
-                Tip = "取值范围 -2000~2000，默认 0；先按默认值跑通，再按实测结果微调。", Group = "定位" },
+                Tip = "在目标位置基础上叠加的随机偏移（像素，均匀分布），模拟人工点击。0=精确点击。", Group = "定位" },
             new TaskParamDesc { ParamName = "按键 0左1右2中", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "键:{0}",
-                Tip = "取值范围 0~2，默认 0；先按默认值跑通，再按实测结果微调。", Group = "动作" },
+                Tip = "0=左键（单击/双击）、1=右键（弹菜单）、2=中键（滚轮键）。", Group = "动作" },
             new TaskParamDesc { ParamName = "方式 0单击1双击2只移动", Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "方式:{0}", Group = "动作",
                 Tip = "2只移动：只把鼠标移过去不按下。用于悬停出菜单，或先确认位置对不对。" },
             new TaskParamDesc { ParamName = "动作后等待（毫秒）", Min = 0, Max = 10000, DefaultValue = 300,
                 DisplayFormat = "等待:{0}ms", Group = "动作",
-                Tip = "动作完成后等待多久再继续。界面响应通常需要 200~800ms；" +
+                Tip = "动作完成后等待多久再继续。界面响应通常需要 200~800ms；。" +
                 "填 0 容易在目标程序还没反应过来时就开始下一步，导致连锁失败。" },
             // 新增参数一律追加在末尾（参数按索引保存）
             new TaskParamDesc
@@ -76,7 +76,7 @@ namespace VisionToolDemo.Vision.Tasks
                 ParamName = "坐标变量模式 0不用1变量图像坐标2变量屏幕坐标",
                 Min = 0, Max = 2, DefaultValue = 0,
                 DisplayFormat = "坐标变量:{0}", Group = "坐标",
-                Tip = "0 = 不用变量（按上面的“目标来源”）。\n" +
+                Tip = "0 = 不用变量（按上面的“目标来源”）。\n。" +
                 "1/2 = 坐标从**全局变量**里取，【节点属性 → 输入内容】的「文本」框可写：\n" +
                 "      · 一个变量名（它的值是 420,285 这种）；\n" +
                 "      · 两个变量名，如 x,y —— x 当横坐标、y 当纵坐标；\n" +
@@ -89,7 +89,7 @@ namespace VisionToolDemo.Vision.Tasks
                 ParamName = "随机偏移 0关1开",
                 Min = 0, Max = 1, DefaultValue = 0,
                 DisplayFormat = "随机:{0}", Group = "动作",
-                Tip = "0 = 关闭（默认）。\n" +
+                Tip = "0 = 关闭（默认）。\n。" +
                 "1 = 在最终点击位置基础上叠加随机偏移，模拟真人操作、降低被识别为“机器操作”的概率。\n" +
                 "每次执行独立随机（均匀分布 ±半径）。干跑模式同样计算并显示“本来会点的位置”。" },
             new TaskParamDesc

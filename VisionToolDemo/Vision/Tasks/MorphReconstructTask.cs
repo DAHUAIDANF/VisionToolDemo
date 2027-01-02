@@ -1,4 +1,4 @@
-using OpenCvSharp;
+﻿using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -32,7 +32,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 3,
                 DefaultValue = 0,
                 DisplayFormat = "mode:{0}",
-                Tip = "取值范围 0~3，默认 0；先按默认值跑通，再按实测结果微调。",
+                Tip = "0=填洞（补内部空洞、保留外形）；1=开重建（去小亮点但大结构保持原形）；2=闭重建（补小缝不糊大轮廓）；3=清边界（去掉贴边连通块，避免贴边缺陷干扰）。",
                 Group = "形态学"
             },
             new TaskParamDesc

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -23,8 +23,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 1,
                 DefaultValue = 0,
                 DisplayFormat = "方向:{0}",
-                Tip = "取值范围 0~1，默认 0；先按默认值跑通，再按实测结果微调。"
-            },
+                Tip = "0=按列投影（垂直投影，找竖直方向的峰/谷与边界）；1=按行投影（水平方向）。"},
             new TaskParamDesc
             {
                 ParamName = "平滑核",
