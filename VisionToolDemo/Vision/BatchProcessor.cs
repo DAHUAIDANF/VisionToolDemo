@@ -198,7 +198,13 @@ namespace VisionToolDemo.Vision
                         {
                             Mat img = st?.Output;
                             if (img == null || ReferenceEquals(img, src) || ReferenceEquals(img, result)) continue;
-                            if (disposed.Add(img)) img.Dispose();
+                            if (disposed.Add(img))
+                            {
+                                img.Dispose();
+                                // 释放后把引用置空：行数据还要留在 rows 里导出，谁再摸这张图
+                                // 只会得到 null，而不是 ObjectDisposedException 把导出带崩
+                                st.Output = null;
+                            }
                         }
                     }
                     sw.Stop();

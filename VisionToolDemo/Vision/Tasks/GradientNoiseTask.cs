@@ -72,7 +72,9 @@ namespace VisionToolDemo.Vision.Tasks
             }
 
             // 渐变：生成渐变底图，与原图混合（透明度=强度）
-            Mat grad = new Mat(srcMat.Rows, srcMat.Cols, color ? MatType.CV_8UC3 : MatType.CV_8UC1);
+            // using：这张渐变底图是"原图尺寸"的临时图（4K 8UC3 约 24MB），混合完就该还回去，
+            // 否则每次执行都留一张在非托管堆里，等 GC + finalizer 才回收
+            using Mat grad = new Mat(srcMat.Rows, srcMat.Cols, color ? MatType.CV_8UC3 : MatType.CV_8UC1);
             int w = grad.Cols, h = grad.Rows;
             for (int y = 0; y < h; y++)
             {

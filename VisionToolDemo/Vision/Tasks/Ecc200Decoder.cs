@@ -92,6 +92,9 @@ namespace VisionToolDemo.Vision.Tasks
 
         static readonly Dictionary<(int rows, int cols), int[,]> MapCache = [];
 
+        /// <summary>MapCache 的锁：批量/多相机并行时可能同时解码多个码，静态字典并发写会损坏</summary>
+        static readonly object MapCacheLock = new();
+
         // 该行×列（或其互换）是否受支持
         public static bool Supports(int rows, int cols)
         {
@@ -302,7 +305,10 @@ namespace VisionToolDemo.Vision.Tasks
         static int[,] GetMap(int gridH, int gridC, int total)
         {
             var key = (gridH, gridC);
-            if (MapCache.TryGetValue(key, out int[,] cached)) return cached;
+            lock (MapCacheLock)
+            {
+                if (MapCache.TryGetValue(key, out int[,] cached)) return cached;
+            }
 
             byte[] baseBits = Place(new byte[total], gridH, gridC);
             var map = new int[gridH, gridC];
@@ -327,7 +333,13 @@ namespace VisionToolDemo.Vision.Tasks
                 }
             }
 
-            MapCache[key] = map;
+            lock (MapCacheLock)
+            {
+                // 合法符号尺寸本身有限，但检测端对噪声图可能算出各种 gridH/gridC 组合；
+                // 给个上限，超了清空重算（单次重算约几毫秒，只影响下次进这个尺寸）
+                if (MapCache.Count >= 64) MapCache.Clear();
+                MapCache[key] = map;
+            }
             return map;
         }
 

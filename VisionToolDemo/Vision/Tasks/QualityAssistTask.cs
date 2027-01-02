@@ -236,7 +236,8 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Subtract(g32, new Scalar(lo), g32);
                 using Mat scaled = new Mat();
                 Cv2.Multiply(g32, alpha, scaled);
-                dst = new Mat();
+                // 不在这里重新 new Mat：dst 已经建好了，再 new 一次就把上面那个空 Mat 漏掉
+                // （ConvertTo 的 rtype 与 dst 不同类型时会自己 release + create，尺寸/类型都对）
                 scaled.ConvertTo(dst, MatType.CV_16UC1);
             }
 

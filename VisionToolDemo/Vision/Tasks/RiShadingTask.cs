@@ -189,7 +189,9 @@ namespace VisionToolDemo.Vision.Tasks
                 }
                 else work.CopyTo(field);
 
-                Mat gain = new Mat(field.Size(), MatType.CV_32FC1);
+                // using：gain 只用于算增益场，对外暴露的是 Clone 出去的独立副本（GainMap），
+                // 这张全尺寸 float 图（4K ≈ 33MB）用完整张就该释放
+                using Mat gain = new Mat(field.Size(), MatType.CV_32FC1);
                 for (int y = 0; y < field.Rows; y++)
                     for (int x = 0; x < field.Cols; x++)
                     {

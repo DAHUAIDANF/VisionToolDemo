@@ -40,3 +40,32 @@ python tools\check_cn_putext.py --json   :: 机器可读，便于接 CI
 格式 `文件相对路径 :: 第二参数原文 :: 理由`，一行为一条，`#` 开头是注释。
 只有逐个确认过不含中文的才能写；判断不了先别写，去查来源。
 基线按"文件 + 参数原文"精确匹配，不是按行号，所以代码上下挪动不会失效。
+
+## check_memory_leaks.py
+
+**拦什么**（三类"改代码时最容易重新引入"的形状）
+
+| 规则 | 含义 | 典型后果 |
+|---|---|---|
+| `L1 WEAK_PAGE_ROOT` | 调了 `ThemeManager.RegisterPage`，但不是一次性页面、也没 `UnregisterPage` | 关掉的窗口被静态表钉住，每开关一次泄漏一个窗口（含位图缓存、定时器、线程闭包） |
+| `L2 MAT_NO_RELEASE` | 局部 `var m = new Mat(...)`，同文件既无 `m.Dispose()` 也无 `return m` | 每执行一次泄漏一张图（4K 8UC3 ≈ 24MB），等 GC + finalizer 才回收，7×24 跑会堆到爆 |
+| `L3 STATIC_UNBOUNDED` | `static readonly Dictionary/List` 没有上限也没有 `Clear()/Remove()` | 静态表随运行小时数线性长 |
+
+**为什么**：项目每次执行算子都在原生堆上分配 OpenCvSharp `Mat`，单次泄漏看不出来，
+只有跑几小时内存曲线才露头；而现场最怕的正是"昨天还好、今天跑一夜就占用 6GB"。
+静态检查抓不住全部（真正的打开/关闭配对要跑起来看），但它能挡住同一种错误被重新写回来。
+
+**已实现的容量上限**（脚本之外的运行期保护）：`MatDraw.HersheyMetrics` 512 条、
+`CharRecognizer._cache` 4096 条、`Ecc200Decoder.MapCache` 64 条、`SafeFile` 写锁闸引用计数归零即摘除。
+
+**怎么跑**
+
+```bat
+tools\check_memory_leaks.bat               :: Windows，正常检查，有问题返回 1
+python3 tools/check_memory_leaks.py         :: Linux / CI
+tools\check_memory_leaks.bat --json        :: 机器可读
+tools\check_memory_leaks.bat --warn-only   :: 只报告不阻断
+```
+
+基线在 `tools/memory_leak_baseline.txt`（格式 `规则码 :: 位置 :: 理由`，理由必须写清为什么可以不修）。
+问题修好后基线里那条会变成 `STALE`，提示删掉它——不删就等于永久豁免。

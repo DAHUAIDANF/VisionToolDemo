@@ -1,0 +1,5 @@
+# 内存风险检查基线：只有人工确认"这处不是泄漏"的项才允许写进来。
+# 格式：规则码 :: 位置 :: 理由（理由必须写清楚为什么可以不修）
+# 位置写相对于仓库根的路径；行号变了要同步改，否则会变成"失效基线条目"提示。
+L3 STATIC_UNBOUNDED :: VisionToolDemo/Vision/VisionTaskRegistry.cs:10 :: 算子实例表在启动时按反射注册一次，条目数 = 算子数（约 190），运行期只读不增
+L3 STATIC_UNBOUNDED :: VisionToolDemo/Vision/VisionTaskRegistry.cs:11 :: 类型表与上一条一一对应，同样是启动期一次性填充

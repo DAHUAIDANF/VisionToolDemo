@@ -71,31 +71,66 @@ namespace VisionToolDemo.Vision
         // （实测 IOException），再叠加前一个线程拿走临时文件，还会出现 FileNotFoundException。
         // 表现就是“参数改了没存上”，而且弹窗说保存失败——现场最容易当成软件毛病的一类问题。
         private static readonly object _gateSync = new object();
-        private static readonly Dictionary<string, object> _gates =
-            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 
-        private static object GateFor(string path)
+        /// <summary>
+        /// 每路径一把锁的闸门。**引用计数**，最后一个使用者离开就整条移除：
+        /// 结果图/批次报告/日志文件名都带时间戳或序号，路径几乎不重复，只增不删的字典
+        /// 会随运行小时数线性长（几千次批量后上千条 string + object 留在静态表里）。
+        /// 引用计数保证"只要还有人在写同一路径，条目就不会被移除"，串行性不受影响。
+        /// </summary>
+        private sealed class Gate
         {
-            string key;
-            try { key = Path.GetFullPath(path); } catch { key = path; }
+            public readonly object Sync = new object();
+            public int Refs;
+        }
+
+        private static readonly Dictionary<string, Gate> _gates =
+            new Dictionary<string, Gate>(StringComparer.OrdinalIgnoreCase);
+
+        private static string GateKey(string path)
+        {
+            try { return Path.GetFullPath(path); } catch { return path; }
+        }
+
+        private static Gate RentGate(string key)
+        {
             lock (_gateSync)
             {
-                object gate;
-                if (!_gates.TryGetValue(key, out gate))
+                if (!_gates.TryGetValue(key, out Gate gate))
                 {
-                    gate = new object();
+                    gate = new Gate();
                     _gates[key] = gate;
                 }
+                gate.Refs++;
                 return gate;
+            }
+        }
+
+        private static void ReturnGate(string key, Gate gate)
+        {
+            lock (_gateSync)
+            {
+                if (--gate.Refs > 0) return;
+                // 最后一个使用者离开：顺手把空条目摘掉（此刻没人握着它，之后再来的人会新建一把空锁）
+                _gates.Remove(key);
             }
         }
 
         private static void WriteAtomically(string path, Action<Stream> write)
         {
             // 进程内同一路径的写入必须串行；跨进程靠临时文件名带进程号区分
-            lock (GateFor(path))
+            string key = GateKey(path);
+            Gate gate = RentGate(key);
+            try
             {
-                WriteAtomicallyCore(path, write);
+                lock (gate.Sync)
+                {
+                    WriteAtomicallyCore(path, write);
+                }
+            }
+            finally
+            {
+                ReturnGate(key, gate);   // 异常路径也必须归还计数，否则闸门永远留在表里
             }
         }
 

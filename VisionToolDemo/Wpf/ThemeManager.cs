@@ -64,8 +64,19 @@ namespace VisionToolDemo.Wpf
         /// <summary>Verbose 模式下的逐键明细缓冲：每次切换只落盘一次，绝不逐键写文件</summary>
         private static readonly List<string> _paintNotes = new();
 
-        /// <summary>页面级合并了 Styles.xaml 的根元素（每页一套独立 brush 实例，与 Application 级不同步）。</summary>
-        private static readonly List<FrameworkElement> _pageRoots = new();
+        /// <summary>
+        /// 页面级合并了 Styles.xaml 的根元素（每页一套独立 brush 实例，与 Application 级不同步）。
+        ///
+        /// **必须是弱引用**：主窗口与 7 个页面是懒加载一次性创建的，强引用无所谓；但
+        /// TrackPreviewWindow（实时跟踪预览）是**每次点按钮 new 一个、关掉就废**的窗口，
+        /// 它也走 RegisterPage。强引用下关掉的预览窗口连同位图缓存、DispatcherTimer、
+        /// 取帧线程闭包一起被这个静态表钉住永不回收 —— 每开一次泄漏一份，越用越涨。
+        /// 弱引用 + UnregisterPage 双保险：忘了注销也只是多一条死引用，下次注册时剔掉。
+        /// </summary>
+        private static readonly List<WeakReference<FrameworkElement>> _pageRoots = new();
+
+        /// <summary>_pageRoots 的锁（注册/注销/应用主题分别在 UI 线程与构造期调用）</summary>
+        private static readonly object _rootLock = new object();
 
         /// <summary>打包配色表：Color → uint(ARGB)</summary>
         private static Dictionary<string, uint> PackedOf(int index)
@@ -85,8 +96,14 @@ namespace VisionToolDemo.Wpf
         /// </summary>
         public static void RegisterPage(FrameworkElement root)
         {
-            if (root == null || _pageRoots.Contains(root)) return;
-            _pageRoots.Add(root);
+            if (root == null) return;
+            lock (_rootLock)
+            {
+                PruneDeadRootsLocked();
+                foreach (var w in _pageRoots)
+                    if (w.TryGetTarget(out var exist) && ReferenceEquals(exist, root)) return;
+                _pageRoots.Add(new WeakReference<FrameworkElement>(root));
+            }
             if (Application.Current == null) return;
             try
             {
@@ -95,6 +112,39 @@ namespace VisionToolDemo.Wpf
                     Repaint(m, Themes[Current], ref scanned);
             }
             catch (Exception ex) { Log("页面注册同步异常: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// 注销页面根（窗口关闭时调用）。弱引用本身已经不会钉住对象，这里只是及时把死条目剔掉，
+        /// 免得长期反复开关窗口后列表里堆一堆空壳。
+        /// </summary>
+        public static void UnregisterPage(FrameworkElement root)
+        {
+            lock (_rootLock) PruneDeadRootsLocked(root);
+        }
+
+        /// <summary>剔掉已被回收的页面根；给定 target 时同时剔掉它自己（注销用）</summary>
+        private static void PruneDeadRootsLocked(FrameworkElement target = null)
+        {
+            for (int i = _pageRoots.Count - 1; i >= 0; i--)
+            {
+                bool alive = _pageRoots[i].TryGetTarget(out var t);
+                if (!alive || (target != null && ReferenceEquals(t, target)))
+                    _pageRoots.RemoveAt(i);
+            }
+        }
+
+        /// <summary>取页面根的当前快照（应用主题时用：遍历期间列表可能被注销改动）</summary>
+        private static List<FrameworkElement> SnapshotRoots()
+        {
+            var list = new List<FrameworkElement>();
+            lock (_rootLock)
+            {
+                PruneDeadRootsLocked();
+                foreach (var w in _pageRoots)
+                    if (w.TryGetTarget(out var t)) list.Add(t);
+            }
+            return list;
         }
 
         /// <summary>切换到指定主题并持久化；无 WPF 环境（无头/冒烟）时静默跳过</summary>
@@ -118,7 +168,7 @@ namespace VisionToolDemo.Wpf
                 if (Application.Current == null) { Save(); return; }
                 changed += Repaint(Application.Current.Resources, t, ref scanned);
                 // 页面级合并的 Styles.xaml 实例是独立 brush，必须一并就地改色，主题才能即时生效
-                foreach (var root in _pageRoots)
+                foreach (var root in SnapshotRoots())
                 {
                     try
                     {

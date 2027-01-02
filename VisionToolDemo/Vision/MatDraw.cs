@@ -163,6 +163,10 @@ namespace VisionToolDemo.Vision
                 }
                 float inkTop = 0f;
                 using (var f = CreateFont(px)) inkTop = InkBox("H", f).top;
+                // 键里带 scale×1000：调用方一律用常量 scale，但只要有算子按图像尺寸算字号，
+                // 键就会随每张图连续变化 → 只增不删的字典会一直长。上限内清空重算是安全的：
+                // 命中率下降最多多几次 Measure，绝不会出错。
+                if (HersheyMetrics.Count >= 512) HersheyMetrics.Clear();
                 var res = (px, inkTop);
                 HersheyMetrics[key] = res;
                 return res;

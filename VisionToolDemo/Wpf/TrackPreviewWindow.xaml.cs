@@ -199,6 +199,8 @@ namespace VisionToolDemo.Wpf
         private void Shutdown()
         {
             _stop = true;
+            // 预览窗口是"开一次建一次"的：不从主题页表里注销，关掉的窗口会被静态表钉住（每开一次泄漏一份）
+            try { ThemeManager.UnregisterPage(this); } catch { }
             try { _timer.Stop(); } catch { }
             var t = _grabThread;
             _grabThread = null;

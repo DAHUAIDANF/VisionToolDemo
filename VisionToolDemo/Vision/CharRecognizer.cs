@@ -38,6 +38,12 @@ namespace VisionToolDemo.Vision
 
         private static readonly Dictionary<string, double[]> _cache = [];
 
+        /// <summary>
+        /// 缓存锁：静态 Dictionary 不是线程安全的，批量处理/多相机并行时会有多个线程同时识别字符。
+        /// 特征向量本身只读共享，锁只护住字典的读/写与清空这几步。
+        /// </summary>
+        private static readonly object _cacheLock = new();
+
         /// <summary>一次识别结果</summary>
         public readonly struct Match
         {
@@ -82,15 +88,24 @@ namespace VisionToolDemo.Vision
         public static double[] GetGlyphFeature(char c)
         {
             string key = c.ToString();
-            if (_cache.TryGetValue(key, out double[] cached)) return cached;
+            lock (_cacheLock)
+            {
+                if (_cache.TryGetValue(key, out double[] cached)) return cached;
+            }
             using Mat g = RenderGlyph(c);
             if (g == null || g.Empty())
             {
-                _cache[key] = null;
+                lock (_cacheLock) { _cache[key] = null; }
                 return null;
             }
             double[] f = NormalizeAndFeature(g);
-            _cache[key] = f;
+            lock (_cacheLock)
+            {
+                // 字符集由调用方传入（可能是用户自定义的几百上千个汉字），一个字符的参考特征
+                // 是上千个 double，只增不删会随字符集扩张吃到几十上百 MB。上限内清空只是重算。
+                if (_cache.Count >= 4096) _cache.Clear();
+                _cache[key] = f;
+            }
             return f;
         }
 

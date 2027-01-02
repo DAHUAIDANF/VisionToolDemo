@@ -148,5 +148,34 @@ namespace VisionToolDemo.Tests
             Assert.Contains(File.ReadAllText(path), contents);
             Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
         }
+
+        /// <summary>
+        /// 闸门表是"用完即摘除"的（引用计数归零就 Remove），所以一条路径被写过一次之后，
+        /// 它的锁对象已经不在表里了；下次再来多个线程同时写它，会新建一把空锁。
+        /// 这条测试就是把这条路走一遍：先写几百条不同路径（模拟结果图/报告文件名带时间戳，
+        /// 闸表不断新增又摘除），再回头并发写第一条路径 —— 仍然必须串行，不能两个线程各拿一把锁。
+        /// </summary>
+        [Fact]
+        public void WriteAllText_ManyDistinctPathsThenConcurrentReuseOfOne_StillSerializes()
+        {
+            for (int i = 0; i < 200; i++)
+                SafeFile.WriteAllText(Path.Combine(_dir, "row-" + i + ".txt"), "第 " + i + " 行");
+
+            string path = Path.Combine(_dir, "row-0.txt");
+            var contents = new List<string>();
+            for (int i = 0; i < 16; i++)
+                contents.Add(new string((char)('A' + i), 3000 + i));
+
+            var errors = new ConcurrentBag<Exception>();
+            Parallel.For(0, contents.Count, i =>
+            {
+                try { SafeFile.WriteAllText(path, contents[i]); }
+                catch (Exception ex) { errors.Add(ex); }
+            });
+
+            Assert.Empty(errors.Select(e => e.GetType().Name + "：" + e.Message));
+            Assert.Contains(File.ReadAllText(path), contents);
+            Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        }
     }
 }

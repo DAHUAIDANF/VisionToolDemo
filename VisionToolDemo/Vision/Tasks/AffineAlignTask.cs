@@ -174,7 +174,10 @@ namespace VisionToolDemo.Vision.Tasks
             Cv2.WarpAffine(srcMat, dst, warp, outSize,
                 InterpolationFlags.Linear, bt, borderValue);
 
-            LastTransform = warp.Clone();
+            // 直接接管这张刚估出来的矩阵（不再 Clone 一份），省一次分配，
+            // 也避免"Clone 之后原图没人 Dispose"每次执行漏一个小 Mat（下次算配准时 116 行会释放它）
+            LastTransform?.Dispose();
+            LastTransform = warp;
             Aligned = true;
 
             double angle = Math.Atan2(warp.At<double>(1, 0), warp.At<double>(0, 0)) * 180.0 / Math.PI;
