@@ -184,7 +184,7 @@ namespace VisionToolDemo.Vision.Tasks
                 for (int n = 2; System.IO.File.Exists(file); n++)
                     file = System.IO.Path.Combine(dir, string.Format("截图_{0}_{1}{2}", stamp, n, ext));
 
-                if (!Cv2.ImWrite(file, img)) { error = "写入失败（目录是否可写?）"; return false; }
+                if (!VisionHelper.ImWriteUnicode(file, img)) { error = "写入失败（目录是否可写?）"; return false; }
                 path = file;
                 return true;
             }

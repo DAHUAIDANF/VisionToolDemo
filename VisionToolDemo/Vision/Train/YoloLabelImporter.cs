@@ -67,7 +67,7 @@ namespace VisionToolDemo.Vision.Train
 
                 // 读一次图拿到真实宽高（YOLO 归一化坐标必须依赖原图尺寸才能还原）
                 int imgW = 0, imgH = 0;
-                using (var mat = Cv2.ImRead(imgPath, ImreadModes.Color))
+                using (var mat = VisionHelper.ImReadUnicode(imgPath, ImreadModes.Color))
                 {
                     if (mat == null || mat.Empty()) continue;
                     imgW = mat.Cols;

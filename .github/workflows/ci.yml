@@ -49,8 +49,13 @@ jobs:
       - name: 编译基准工程（只编译不跑：基准要人工按需跑，不能拖慢每次推送）
         run: dotnet build VisionToolDemo.Benchmarks/VisionToolDemo.Benchmarks.csproj -c Release --nologo
 
-      - name: 单元测试
-        run: dotnet test VisionToolDemo.Tests/VisionToolDemo.Tests.csproj -c Release --no-build --nologo --logger "trx;LogFileName=test-results.trx"
+      # 核心门禁：只跑与本机环境无关的用例。带 Env trait 的（需要作者本机训练集 /
+      # 无头会话下的 GDI+ 度量 / 真实网络端口）由下面的 env 任务单独跑，不阻塞这里。
+      - name: 单元测试（核心门禁）
+        run: >
+          dotnet test VisionToolDemo.Tests/VisionToolDemo.Tests.csproj -c Release --no-build --nologo
+          --filter "Env!=NeedsLocalDataset&Env!=NeedsGdi&Env!=NeedsNetwork"
+          --logger "trx;LogFileName=test-results.trx"
 
       - name: 静态检查：MVVM 绑定
         run: python tools/check_mvvm_bindings.py
@@ -67,4 +72,42 @@ jobs:
         with:
           name: test-results
           path: VisionToolDemo.Tests/TestResults/*.trx
+          if-no-files-found: ignore
+
+  env-tests:
+    name: 环境相关测试（不阻塞）
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 还原
+        run: dotnet restore VisionToolDemo.Tests/VisionToolDemo.Tests.csproj
+
+      - name: 编译主工程与测试工程
+        run: |
+          dotnet build VisionToolDemo/VisionToolDemo.csproj -c Release --no-restore --nologo
+          dotnet build VisionToolDemo.Tests/VisionToolDemo.Tests.csproj -c Release --nologo
+
+      # 这些用例要作者本机的训练集、无头会话下的 GDI+ 度量、或真实端口。
+      # 单独跑是为了留下证据（失败时可下载报告），但红不红都不代表代码回归。
+      - name: 环境相关用例
+        run: >
+          dotnet test VisionToolDemo.Tests/VisionToolDemo.Tests.csproj -c Release --no-build --nologo
+          --filter "Env=NeedsLocalDataset|Env=NeedsGdi|Env=NeedsNetwork"
+          --logger "trx;LogFileName=env-test-results.trx"
+
+      - name: 上传环境相关测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: env-test-results
+          path: VisionToolDemo.Tests/TestResults/**
           if-no-files-found: ignore

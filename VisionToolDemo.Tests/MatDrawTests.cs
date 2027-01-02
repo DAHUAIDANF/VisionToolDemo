@@ -21,6 +21,7 @@ namespace VisionToolDemo.Tests
     /// 注意：本测试文件本身可在 Linux 交叉编译，但真跑需要 WindowsDesktop 运行时（GDI+）。
     /// </summary>
     [Collection(AutomationGlobals.CollectionName)]
+    [Trait("Env", "NeedsGdi")]            // 走 GDI+ 落字：无交互会话的 runner 上字体/度量与桌面不同，单独跑
     public class MatDrawTests
     {
         private const string Chinese = "圆度 92.5% 偏低";

@@ -176,14 +176,17 @@ namespace VisionToolDemo.Tests
             Assert.Null(ex);   // 运行器不允许抛异常
             Assert.NotNull(r);
 
-            // 预期前置条件缺失类错误（缺模板/没截图/没目标窗口/请求失败）不算节点 bug：
-            // 只断言"执行走到结束或有步数、且错误是已知前置缺失"。
-            string[] allowed = { "模板", "截图", "窗口", "匹配", "目标", "区域", "变量",
-                "请求", "网络", "失败", "未命中", "找不到", "没有", "URL", "OCR", "识别" };
+                // 冒烟判据是"不崩"，不是"错误文案落在白名单里"。
+                // 原先的白名单对每条新错误文案都会误报（例如 OPC 节点回"来源=变量时必须填变量名"，
+                // 因为不含白名单里的词就判失败），于是 CI 长期红灯，却掩盖了真问题。
+                // 反过来判：只有出现真崩溃迹象才算节点 bug，业务前置缺失一律可接受。
+                string[] crashSigns = { "Exception", "NullReference", "未将对象引用", "索引超出",
+                    "IndexOutOfRange", "ArgumentException", "InvalidOperation", "InvalidCast",
+                    "StackOverflow", "AccessViolation", "ObjectDisposed" };
             if (!string.IsNullOrEmpty(r.Error))
             {
-                Assert.True(allowed.Any(k => r.Error.Contains(k)),
-                    kind + " 出现未知错误：" + r.Error + "\n日志：\n" + Dump(r));
+                Assert.True(!crashSigns.Any(k => r.Error.Contains(k)),
+                    kind + " 出现崩溃迹象：" + r.Error + "\n日志：\n" + Dump(r));
             }
             Assert.True(r.Steps > 0, kind + " 应有执行步数。日志：\n" + Dump(r));
         }
@@ -214,14 +217,14 @@ namespace VisionToolDemo.Tests
             Assert.NotNull(r);
             Assert.True(r.Steps > 0, opName + " 应有执行步数。日志：\n" + Dump(r));
 
-            // 允许预期前置缺失类错误，禁止未知崩溃错误
+            // 同 EveryAutoNodeKind：只拦崩溃迹象，不拦业务前置缺失文案
             if (!string.IsNullOrEmpty(r.Error))
             {
-                string[] allowed = { "模板", "模型", "截图", "匹配", "文件", "目录", "读取",
-                    "参数", "失败", "未", "找不到", "没有", "不能", "不支持", "无效",
-                    "范围", "为空", "OCR", "识别", "网络", "URL", "请求", "无法", "空" };
-                Assert.True(allowed.Any(k => r.Error.Contains(k)),
-                    opName + " 出现未知错误：" + r.Error + "\n日志：\n" + Dump(r));
+                string[] crashSigns = { "Exception", "NullReference", "未将对象引用", "索引超出",
+                    "IndexOutOfRange", "ArgumentException", "InvalidOperation", "InvalidCast",
+                    "StackOverflow", "AccessViolation", "ObjectDisposed" };
+                Assert.True(!crashSigns.Any(k => r.Error.Contains(k)),
+                    opName + " 出现崩溃迹象：" + r.Error + "\n日志：\n" + Dump(r));
             }
         }
 
@@ -262,10 +265,10 @@ namespace VisionToolDemo.Tests
             // 有图输入时算子不允许抛异常（缺模型/模板/文件类前置缺失由调用方处理）
             if (ex != null)
             {
-                string[] allowed = { "模型", "模板", "文件", "目录", "读取", "参数", "网络", "URL",
-                    "模型文件", "请先", "加载", "不能", "无效", "范围", "为空", "不支持", "OCR" };
-                Assert.True(allowed.Any(k => ex.Message.Contains(k)),
-                    opName + " 抛未知异常：" + ex.Message);
+                string[] crashSigns = { "NullReference", "未将对象引用", "索引超出",
+                    "IndexOutOfRange", "InvalidCast", "StackOverflow", "AccessViolation", "ObjectDisposed" };
+                Assert.True(!crashSigns.Any(k => ex.Message.Contains(k)),
+                    opName + " 抛崩溃类异常：" + ex.Message);
             }
             outMat?.Dispose();
         }

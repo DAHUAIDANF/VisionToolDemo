@@ -17,6 +17,7 @@ namespace VisionToolDemo.Tests
     /// 3) 回归：普通滑窗（人脸增强=0）在真实图上也能出框（不因修复 Haar 路径而回归）。
     /// 用 WIDER FACE 验证集样例图（wider_few=5 人合影 / wider_many=行进乐队多人队列）。
     /// </summary>
+    [Trait("Env", "NeedsLocalDataset")]   // 依赖本机训练集与已训练 onnx，CI 跑不了
     public class WiderFaceEnhanceTests
     {
         private readonly ITestOutputHelper _output;

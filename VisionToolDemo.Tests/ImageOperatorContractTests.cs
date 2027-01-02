@@ -52,6 +52,23 @@ namespace VisionToolDemo.Tests
         private static int[] Defaults(IVisionTask t)
             => t.ParamDescriptions.Select(p => p.DefaultValue).ToArray();
 
+
+        /// <summary>
+        /// 逐像素最大绝对差（0 表示两图完全相同）。
+        ///
+        /// 不能用 Cv2.CountNonZero(diff)：那个函数只接受单通道图，对 3 通道 BGR 图会抛
+        /// OpenCVException: cn == 1。预处理算子的输出多数是 3 通道，所以必须走 MinMaxLoc
+        /// （它对多通道是合法的，返回跨通道极值）。
+        /// </summary>
+        private static double MaxAbsDiff(Mat a, Mat b)
+        {
+            Assert.Equal(a.Type(), b.Type());
+            using Mat diff = new();
+            Cv2.Absdiff(a, b, diff);
+            Cv2.MinMaxLoc(diff, out _, out double maxVal, out _, out _);
+            return maxVal;
+        }
+
         public static IEnumerable<object[]> All()
             => Preprocessors().Select(t => new object[] { t.TaskName });
 
@@ -86,7 +103,7 @@ namespace VisionToolDemo.Tests
             using Mat diff = new();
             Assert.Equal(a.Type(), b.Type());
             Cv2.Absdiff(a, b, diff);
-            Assert.True(Cv2.CountNonZero(diff) == 0, $"{name}: 两次执行结果不一致（重复性不满足）");
+            Assert.True(MaxAbsDiff(a, b) == 0, $"{name}: 两次执行结果不一致（重复性不满足）");
         }
 
         [Theory]
@@ -99,9 +116,7 @@ namespace VisionToolDemo.Tests
             IVisionTask task = Make(name);
             using Mat _ = task.Execute(scene, Defaults(task));
 
-            using Mat diff = new();
-            Cv2.Absdiff(scene, refCopy, diff);
-            Assert.True(Cv2.CountNonZero(diff) == 0, $"{name}: 改写了输入图（上下游会互相踩）");
+Assert.True(MaxAbsDiff(scene, refCopy) == 0, $"{name}: 改写了输入图（上下游会互相踩）");
         }
 
         [Theory]

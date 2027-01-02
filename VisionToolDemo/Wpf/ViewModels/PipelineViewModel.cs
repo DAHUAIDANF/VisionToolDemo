@@ -501,7 +501,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             if (step == null) { Warn("先在链里选中一个算子"); return false; }
             try
             {
-                using (var mat = OpenCvSharp.Cv2.ImRead(path, OpenCvSharp.ImreadModes.Color))
+                using (var mat = VisionHelper.ImReadUnicode(path, OpenCvSharp.ImreadModes.Color))
                 {
                     if (mat == null || mat.Empty()) { Warn("这张图读不出来：" + path); return false; }
                     step.Template?.Dispose();
@@ -1293,7 +1293,7 @@ namespace VisionToolDemo.Wpf.ViewModels
                 else
                 {
                     // bmp/tif 等：交给 ImWrite 按扩展名选编码器
-                    if (!OpenCvSharp.Cv2.ImWrite(path, mat)) return "编码失败（" + ext + "）";
+                    if (!VisionHelper.ImWriteUnicode(path, mat)) return "编码失败（" + ext + "）";
                 }
 
                 AuditLog.Write("保存图像", path + (isSource ? " / 原图" : " / 结果图"));

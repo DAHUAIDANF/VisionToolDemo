@@ -14,6 +14,7 @@ namespace VisionToolDemo.Tests
     /// 用训练集_复杂 的 chip/gear/pin/spring 四类模型，拼一张含 6 个元件的大图，
     /// 验证一张图能把多个目标全部识别并各自画框（人像姓名 / 产品 NG 多缺陷同理）。
     /// </summary>
+    [Trait("Env", "NeedsLocalDataset")]   // 依赖本机训练集（硬编码在作者的桌面上），CI 跑不了
     public class MultiTargetDeepLearnTests
     {
         private readonly ITestOutputHelper _output;

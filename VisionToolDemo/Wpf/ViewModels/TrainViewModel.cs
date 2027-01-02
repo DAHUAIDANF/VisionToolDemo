@@ -1376,7 +1376,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             string path = Path.Combine((TrainDir ?? "").Trim(), _annotCurImg);
             try
             {
-                using (OpenCvSharp.Mat mat = OpenCvSharp.Cv2.ImRead(path, OpenCvSharp.ImreadModes.Color))
+                using (OpenCvSharp.Mat mat = VisionHelper.ImReadUnicode(path, OpenCvSharp.ImreadModes.Color))
                 {
                     if (mat == null || mat.Empty())
                     {

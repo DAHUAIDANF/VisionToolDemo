@@ -132,7 +132,7 @@ namespace VisionToolDemo.Vision.Automation
 
                 var final = result.FinalImage;
                 if (final != null && !final.Empty())
-                    Cv2.ImWrite(Path.Combine(dir, "final.png"), final);
+                    VisionHelper.ImWriteUnicode(Path.Combine(dir, "final.png"), final);
 
                 // 节点级归档（数据 + 图片）：
                 //   captures\node{id}_{节点名}.jpg   每个节点的结果图（result.NodeImages，扩展名跟存图设置）

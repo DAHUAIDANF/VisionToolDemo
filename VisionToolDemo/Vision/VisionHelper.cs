@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision
@@ -211,6 +212,56 @@ namespace VisionToolDemo.Vision
                 Cv2.CvtColor(u8, dst, ColorConversionCodes.GRAY2BGR);
             u8.Dispose();
             return dst;
+        }
+
+        /// <summary>
+        /// 与系统区域设置无关的读图：先按字节读盘，再在内存里解码。
+        ///
+        /// 为什么不能用 Cv2.ImRead：OpenCvSharp 的 Windows 原生入口用 ANSI char* 传路径
+        /// （StubHelpers.CSTRMarshaler → Marshal.StringToAnsiString），当系统代码页不是中文时，
+        /// 含中文的路径会直接抛 Cannot marshal: Encountered unmappable character。
+        /// 客户机装英文 Windows 时，读一张中文目录下的图就崩，与本机能不能跑无关。
+        /// </summary>
+        public static Mat ImReadUnicode(string path, ImreadModes mode = ImreadModes.Color)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return new Mat();
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes.Length == 0) return new Mat();
+                return Cv2.ImDecode(bytes, mode);
+            }
+            catch
+            {
+                // 坏图一律按"读不到"处理，返回空 Mat，与 Cv2.ImRead 的契约一致（不抛）
+                return new Mat();
+            }
+        }
+
+        /// <summary>
+        /// 与系统区域设置无关的存图：先在内存编码，再用 .NET 写盘（Unicode 路径安全）。
+        /// prms 与 Cv2.ImWrite 的压缩参数数组同义（如 jpg 质量），传空则用库默认值。
+        /// </summary>
+        public static bool ImWriteUnicode(string path, Mat mat, int[] prms = null)
+        {
+            try
+            {
+                if (mat == null || mat.Empty() || string.IsNullOrWhiteSpace(path)) return false;
+                string ext = Path.GetExtension(path);
+                if (string.IsNullOrEmpty(ext)) return false;
+                byte[] buf;
+                if (prms == null || prms.Length == 0)
+                    Cv2.ImEncode(ext, mat, out buf);
+                else
+                    Cv2.ImEncode(ext, mat, out buf, prms);
+                if (buf == null || buf.Length == 0) return false;
+                File.WriteAllBytes(path, buf);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

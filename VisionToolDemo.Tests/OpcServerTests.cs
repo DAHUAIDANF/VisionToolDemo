@@ -23,6 +23,7 @@ namespace VisionToolDemo.Tests
     /// 云端 Linux 起不了 WPF，这部分只能在这里做值层面的验证。
     /// </summary>
     [Collection(AutomationGlobals.CollectionName)]
+    [Trait("Env", "NeedsNetwork")]        // 要真占端口起 OPC UA 服务端，runner 上端口/服务状态不可控
     public class OpcServerTests
     {
         [Fact]

@@ -306,7 +306,7 @@ namespace VisionToolDemo.Vision
                 // 用 Unchanged 读取，16 位深度图（灰度 16U）原样保留，供 3D 深度算子
                 // （伪彩/点云/体素/高度）使用；否则默认 ImreadModes.Color 会把 16bit 图
                 // 降成 8U，导致所有 3D 深度算子"输入不是 16U 深度图"直接跳过。
-                mat = Cv2.ImRead(path, ImreadModes.Unchanged);
+                mat = VisionHelper.ImReadUnicode(path, ImreadModes.Unchanged);
                 if (mat == null || mat.Empty())
                 {
                     error = "读不出图像（格式不支持或文件损坏）";

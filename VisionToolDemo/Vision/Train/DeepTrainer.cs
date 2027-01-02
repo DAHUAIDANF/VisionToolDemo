@@ -276,7 +276,7 @@ namespace VisionToolDemo.Vision.Train
                     if (!string.Equals(imgPath, cachedPath, StringComparison.OrdinalIgnoreCase))
                     {
                         cached?.Dispose();
-                        cached = Cv2.ImRead(imgPath, ImreadModes.Color);
+                        cached = VisionHelper.ImReadUnicode(imgPath, ImreadModes.Color);
                         cachedPath = imgPath;
                         LastLoadImageDecodes++;
                     }
@@ -366,7 +366,7 @@ namespace VisionToolDemo.Vision.Train
         {
             try
             {
-                using var mat = Cv2.ImRead(path, ImreadModes.Color);
+                using var mat = VisionHelper.ImReadUnicode(path, ImreadModes.Color);
                 if (mat == null || mat.Empty()) return null;
                 return MatToRgb(mat, side);
             }

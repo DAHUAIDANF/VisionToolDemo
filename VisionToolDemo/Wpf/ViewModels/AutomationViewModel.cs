@@ -312,7 +312,7 @@ namespace VisionToolDemo.Wpf.ViewModels
         {
             try
             {
-                using (var mat = OpenCvSharp.Cv2.ImRead(imagePath, OpenCvSharp.ImreadModes.Color))
+                using (var mat = VisionHelper.ImReadUnicode(imagePath, OpenCvSharp.ImreadModes.Color))
                 {
                     if (mat == null || mat.Empty())
                     {

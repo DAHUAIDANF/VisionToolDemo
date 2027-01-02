@@ -132,7 +132,7 @@ namespace VisionToolDemo.Vision
             {
                 string name = string.Format(CultureInfo.InvariantCulture,
                     "帧_{0:0000}_{1:0.###}s.png", index, t);
-                Cv2.ImWrite(Path.Combine(saveDir, name), frame);
+                VisionHelper.ImWriteUnicode(Path.Combine(saveDir, name), frame);
             }
             catch { /* 存不下来不该影响抽帧结果 */ }
         }

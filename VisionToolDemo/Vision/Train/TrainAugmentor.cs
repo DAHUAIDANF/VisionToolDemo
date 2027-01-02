@@ -73,7 +73,7 @@ namespace VisionToolDemo.Vision.Train
                 string srcPath = Path.Combine(folder, srcRel);
                 if (!File.Exists(srcPath)) continue;
 
-                using Mat src = Cv2.ImRead(srcPath, ImreadModes.Color);
+                using Mat src = VisionHelper.ImReadUnicode(srcPath, ImreadModes.Color);
                 if (src == null || src.Empty()) continue;
                 int W = src.Cols, H = src.Rows;
 
@@ -106,7 +106,7 @@ namespace VisionToolDemo.Vision.Train
                         outBoxes.Add(new YoloBox(OutDirName + "/" + outName, nx, ny, nw, nh, b.Label));
                         wrote = true;
                     }
-                    if (wrote && !Cv2.ImWrite(outPath, dst))
+                    if (wrote && !VisionHelper.ImWriteUnicode(outPath, dst))
                         log?.Invoke("写图失败（已跳过）：" + outPath);
                 }
             }
@@ -208,7 +208,7 @@ namespace VisionToolDemo.Vision.Train
                 int W = 0, H = 0;
                 if (File.Exists(path))
                 {
-                    using var mat = Cv2.ImRead(path, ImreadModes.Color);
+                    using var mat = VisionHelper.ImReadUnicode(path, ImreadModes.Color);
                     if (mat != null && !mat.Empty()) { W = mat.Cols; H = mat.Rows; }
                 }
                 if (W <= 0 || H <= 0) continue;   // 拿不到尺寸就无法归一化，跳过而不是写错数据
