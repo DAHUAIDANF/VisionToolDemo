@@ -315,5 +315,43 @@ namespace VisionToolDemo.Tests
             Assert.Equal(150, q.KeepPercent);
             Assert.Equal(1, q.Source);
         }
+
+        [Fact(DisplayName = "真实算子：OCV 的 12 槽位与 OcvParams 形状一致，短数组按槽位默认值补齐")]
+        public void RealTask_Ocv_OcvParams_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.OcvTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(OcvParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(12, defaults.Length);
+            OcvParams p = ParamCodec.FromValues<OcvParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 老配方只填了前 4 项：其余按槽位默认值补齐，不因短数组抛 IndexOutOfRange
+            OcvParams shortRecipe = ParamCodec.FromValues<OcvParams>(task, defaults.Take(4).ToArray());
+            Assert.Equal(defaults[0], shortRecipe.Engine);
+            Assert.Equal(defaults[9], shortRecipe.CompareMode);
+            Assert.Equal(defaults[11], shortRecipe.MinConfidence);
+        }
+
+        [Fact(DisplayName = "真实算子：表面划伤检测的 11 槽位与 SurfaceScratchParams 形状一致")]
+        public void RealTask_SurfaceScratch_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.SurfaceScratchTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(SurfaceScratchParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(11, defaults.Length);
+            SurfaceScratchParams p = ParamCodec.FromValues<SurfaceScratchParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 两个"上限"槽位是 0=不判：越界值必须夹回各自的 Max，不能把负数带进判定
+            int[] evil = (int[])defaults.Clone();
+            evil[9] = -5;
+            evil[10] = 999999;
+            SurfaceScratchParams q = ParamCodec.FromValues<SurfaceScratchParams>(task, evil);
+            Assert.Equal(0, q.CountLimit);
+            Assert.Equal(100000, q.AreaLimitX1000);
+        }
     }
 }

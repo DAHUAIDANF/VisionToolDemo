@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 using VisionToolDemo.Vision.Automation;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -95,18 +96,22 @@ namespace VisionToolDemo.Vision.Tasks
                 return srcMat.Clone();
             }
 
-            int engine = p.Length > 0 ? p[0] : 0;
-            int lang = p.Length > 1 ? p[1] : 0;
-            int threshold = p.Length > 2 ? Math.Clamp(p[2], 0, 255) : 127;
-            int polarity = p.Length > 3 ? p[3] : 1;
-            int minH = p.Length > 4 ? Math.Clamp(p[4], 2, 2000) : 8;
-            int minW = p.Length > 5 ? Math.Clamp(p[5], 1, 2000) : 2;
-            int maxW = p.Length > 6 ? Math.Clamp(p[6], 2, 4000) : 2000;
-            int mergeGap = p.Length > 7 ? Math.Clamp(p[7], 0, 100) : 2;
-            int charset = p.Length > 8 ? Math.Clamp(p[8], 0, 2) : 1;
-            int compareMode = p.Length > 9 ? Math.Clamp(p[9], 0, 2) : 2;
-            int allowDiff = p.Length > 10 ? Math.Clamp(p[10], 0, 10) : 0;
-            double minConfPct = p.Length > 11 ? Math.Clamp(p[11], 0, 100) : 0;
+            // 取值走强类型层（P2）：12 个槽位换成命名字段。夹取/补齐交给编解码，
+            // 原来那一串 "p.Length > N ? Math.Clamp(p[N], min, max) : 默认" 与它逐项等价
+            // （min/max/默认值本来就取同一条参数表）。
+            OcvParams pr = ParamCodec.FromValues<OcvParams>(this, p);
+            int engine = pr.Engine;
+            int lang = pr.Lang;
+            int threshold = pr.Threshold;
+            int polarity = pr.Polarity;
+            int minH = pr.MinCharHeight;
+            int minW = pr.MinCharWidth;
+            int maxW = pr.MaxCharWidth;
+            int mergeGap = pr.MergeGap;
+            int charset = pr.CharSet;
+            int compareMode = pr.CompareMode;
+            int allowDiff = pr.AllowDiff;
+            double minConfPct = pr.MinConfidence;
 
             // 识别直接复用「字符识别OCR」：现场调曝光/阈值时两边行为必须一致，
             // 否则会出现"OCR 里认对了、OCV 里认错了"这种最难解释的差异。

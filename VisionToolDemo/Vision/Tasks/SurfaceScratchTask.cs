@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -114,16 +115,19 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
-            int dark = paramValues[0];
-            int lineLen = Math.Max(3, paramValues[1]);
+            // 取值走强类型层（P2）：11 个槽位换成命名字段，夹取交给编解码（[Min,Max] 与参数表同源）。
+            // 结构元长度的"强制奇数"仍留在本算子：它不是通用取奇，而是形态学核的硬性要求。
+            SurfaceScratchParams sp = ParamCodec.FromValues<SurfaceScratchParams>(this, paramValues);
+            int dark = sp.Dark;
+            int lineLen = Math.Max(3, sp.LineLength);
             if (lineLen % 2 == 0) lineLen++;
-            int contrast = paramValues[2];
-            int dirs = Math.Max(2, Math.Min(12, paramValues[3]));
-            double minLen = paramValues[4];
-            double minLin = paramValues[5] / 100.0;
-            double maxW = paramValues[6];
-            double mmPerPx = paramValues[7] / 1000.0;
-            int overlay = paramValues[8];
+            int contrast = sp.Contrast;
+            int dirs = Math.Max(2, Math.Min(12, sp.Directions));
+            double minLen = sp.MinLength;
+            double minLin = sp.MinLinearityX100 / 100.0;
+            double maxW = sp.MaxWidth;
+            double mmPerPx = sp.MicronPerPixel / 1000.0;
+            int overlay = sp.Overlay;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
 
@@ -220,8 +224,8 @@ namespace VisionToolDemo.Vision.Tasks
                 AreaPercent = 100.0 * areaSum / (srcMat.Cols * (double)srcMat.Rows);
             }
 
-            CountLimit = paramValues.Length > 9 ? Math.Max(0, paramValues[9]) : 0;
-            AreaLimitX1000 = paramValues.Length > 10 ? Math.Max(0, paramValues[10]) : 0;
+            CountLimit = Math.Max(0, sp.CountLimit);
+            AreaLimitX1000 = Math.Max(0, sp.AreaLimitX1000);
             CountState = DefectVerdict.CountState(count, CountLimit);
             AreaState = DefectVerdict.AreaState(AreaPercent, DefectVerdict.LimitFromPermille(AreaLimitX1000));
             VerdictState = DefectVerdict.Overall(CountState, AreaState);
