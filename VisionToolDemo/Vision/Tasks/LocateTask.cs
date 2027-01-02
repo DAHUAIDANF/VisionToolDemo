@@ -336,20 +336,28 @@ namespace VisionToolDemo.Vision.Tasks
         private void Annotate(Mat output, bool mm)
         {
             if (double.IsNaN(Score) || BestBox.Width <= 0) return;
+            // 标注尺寸跟着图的大小走：64×64 的 chip 在视觉页会被放大十几倍显示，
+            // 固定的 2px 框线 / ±14px 十字 / 0.5 字号放大后会把目标整个盖住（实机上就是一团绿）。
+            double k = MatDraw.AnnotateScale(output);
+            int lineW = Math.Max(1, (int)Math.Round(2 * k));
+            int half = Math.Max(3, (int)Math.Round(14 * k));
             var color = Found ? new Scalar(0, 200, 0) : new Scalar(0, 140, 255);
             var c = new Point((int)Math.Round(CenterPx.X), (int)Math.Round(CenterPx.Y));
-            Cv2.Rectangle(output, BestBox, color, 2);
-            Cv2.Line(output, new Point(c.X - 14, c.Y), new Point(c.X + 14, c.Y), color, 1);
-            Cv2.Line(output, new Point(c.X, c.Y - 14), new Point(c.X, c.Y + 14), color, 1);
+            Cv2.Rectangle(output, BestBox, color, lineW);
+            Cv2.Line(output, new Point(c.X - half, c.Y), new Point(c.X + half, c.Y), color, Math.Max(1, lineW / 2));
+            Cv2.Line(output, new Point(c.X, c.Y - half), new Point(c.X, c.Y + half), color, Math.Max(1, lineW / 2));
 
             // 角度指示：从中心沿当前姿态画一段，直观看出偏转方向对不对
             double rad = AngleDeg * Math.PI / 180.0;
-            int len = Math.Max(20, BestBox.Width / 2);
+            int len = Math.Max(4, (int)Math.Round(Math.Max(20, BestBox.Width / 2) * k));
             Cv2.Line(output,
                 c,
                 new Point((int)Math.Round(c.X + len * Math.Cos(rad)), (int)Math.Round(c.Y + len * Math.Sin(rad))),
-                color, 2);
+                color, lineW);
 
+            // 小图不刷文字：8px 是 GDI+ 字号的止损下限，64px 的图上仍会占掉 1/8 高并溢出图像边界被裁；
+            // 坐标/角度/分数在算子链卡片和结果面板里都有，图上留框和十字更看得清
+            if (!MatDraw.AnnotateLabelsAllowed(output)) return;
             string text = mm
                 ? string.Format("({0:F2},{1:F2})mm {2:F2}deg", CenterPx.X * MmPerPixelUsed, CenterPx.Y * MmPerPixelUsed, AngleDeg)
                 : string.Format("({0:F1},{1:F1})px {2:F2}deg", CenterPx.X, CenterPx.Y, AngleDeg);

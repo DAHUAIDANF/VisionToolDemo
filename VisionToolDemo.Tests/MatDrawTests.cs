@@ -232,5 +232,35 @@ namespace VisionToolDemo.Tests
             double mean = Cv2.Mean(diff).Val0;
             Assert.True(mean < 2.0, "同一位置重复绘制出现明显偏差，均值 " + mean.ToString("F2"));
         }
+
+        [Fact]
+        public void 标注尺度_小图按比例缩到底_大图不放大()
+        {
+            // 视觉页会把结果图放大显示：64×64 的 chip 能放大十几倍，
+            // 标注（框线/十字/字号）若仍用原图像素固定值就会糊满画面，所以尺度必须跟短边走
+            using var tiny = new Mat(64, 64, MatType.CV_8UC3, Scalar.Black);
+            using var chip = new Mat(240, 240, MatType.CV_8UC3, Scalar.Black);
+            using var normal = new Mat(480, 480, MatType.CV_8UC3, Scalar.Black);
+            using var big = new Mat(1200, 1600, MatType.CV_8UC3, Scalar.Black);
+
+            Assert.Equal(0.15, MatDraw.AnnotateScale(tiny), 3);     // 64/480=0.133 → 触底 0.15
+            Assert.Equal(0.5, MatDraw.AnnotateScale(chip), 3);       // 240/480
+            Assert.Equal(1.0, MatDraw.AnnotateScale(normal), 3);
+            Assert.Equal(1.0, MatDraw.AnnotateScale(big), 3);        // 只缩不放，大图不额外加粗
+            Assert.Equal(1.0, MatDraw.AnnotateScale(null), 3);       // 没图可量时退回 1.0，绝不抛
+        }
+
+        [Fact]
+        public void 标注文字_短边不足128不刷_128起才刷()
+        {
+            // GDI+ 字号有 8px 下限：64px 的图上 8px 字会占掉 1/8 高并溢出边界被裁，
+            // 这类图（chip / 小 ROI）的关键数字在链卡片与结果面板里，图上只留框和十字
+            using var thin = new Mat(64, 480, MatType.CV_8UC3, Scalar.Black);
+            using var enough = new Mat(128, 480, MatType.CV_8UC3, Scalar.Black);
+
+            Assert.False(MatDraw.AnnotateLabelsAllowed(thin));
+            Assert.True(MatDraw.AnnotateLabelsAllowed(enough));
+            Assert.False(MatDraw.AnnotateLabelsAllowed(null));
+        }
     }
 }

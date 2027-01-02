@@ -232,6 +232,32 @@ namespace VisionToolDemo.Vision
         }
 
         /// <summary>
+        /// 图上标注（框线 / 十字 / 角度线 / 文字）的尺寸缩放系数：以短边 480px 为 1.0，小图按比例缩。
+        ///
+        /// 为什么需要：视觉页会把结果图整体放大到预览区（64×64 的 chip 能放大十几倍），
+        /// 标注若仍按原图像素的固定值画（2px 框线、±14px 十字、0.5 字号），放大后就会糊满画面、
+        /// 把被测目标整个盖住。下限 0.15 是"再小就只剩 1px 线、没有意义"的止损位。
+        /// </summary>
+        public static double AnnotateScale(Mat img, double reference = 480.0, double min = 0.15)
+        {
+            if (img == null || img.Empty()) return 1.0;
+            double shortSide = Math.Min(img.Width, img.Height);
+            double k = shortSide / Math.Max(1.0, reference);
+            return Math.Max(Math.Max(0.01, min), Math.Min(1.0, k));
+        }
+
+        /// <summary>
+        /// 这张图上是否还值得刷文字标注。短边小于 minShortSide（默认 128px）的小图不刷：
+        /// GDI+ 字号有 8px 下限，再缩也缩不下去，而小图放大显示后 8px 的字会占掉画面 1/8 高；
+        /// 这类图（chip / 小 ROI）的坐标角度信息本来就在算子链卡片和结果面板里，图上只留框和十字更看得清。
+        /// </summary>
+        public static bool AnnotateLabelsAllowed(Mat img, int minShortSide = 128)
+        {
+            if (img == null || img.Empty()) return false;
+            return Math.Min(img.Width, img.Height) >= minShortSide;
+        }
+
+        /// <summary>
         /// `Cv2.PutText` 的签名兼容版本，内部走 GDI+（支持中文）。
         ///
         /// 为什么做成同签名：全项目 60+ 处绘图调用可以只改一个方法名，**坐标一处都不用动**。

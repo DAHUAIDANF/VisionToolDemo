@@ -208,5 +208,38 @@ namespace VisionToolDemo.Tests
             }
             finally { task.TemplateMat.Dispose(); }
         }
+
+        [Fact]
+        public void Execute_SmallChip_AnnotateDoesNotSmearTheImage()
+        {
+            // 64×64 的 chip 在视觉页会被放大十几倍：标注（框线/十字/角度线/文字）若仍按
+            // 固定像素画，放大后就是一大团绿把目标盖住（实机截图里正是这样）。
+            // 这里守"小图上改动像素不超过 6%"：只允许细框 + 短十字 + 短指示线，文字不上图。
+            using var chip = new Mat(64, 64, MatType.CV_8UC3, new Scalar(25, 25, 25));
+            Cv2.Rectangle(chip, new Rect(18, 20, 26, 24), new Scalar(200, 200, 200), -1);
+            Cv2.Circle(chip, new Point(31, 32), 6, new Scalar(80, 80, 80), -1);
+            Cv2.Line(chip, new Point(14, 46), new Point(50, 18), new Scalar(240, 240, 240), 2);
+
+            var tpl = new Mat(chip, new Rect(16, 18, 30, 28)).Clone();
+            var task = new LocateTask { TemplateMat = tpl };
+            try
+            {
+                using Mat output = task.Execute(chip, V(a0: -5, a1: 5, step: 5, minScore: 40));
+                Assert.True(task.Found, "自身模板必须定位成功：" + task.LastSummary);
+
+                int changed = 0;
+                for (int y = 0; y < output.Rows; y++)
+                    for (int x = 0; x < output.Cols; x++)
+                    {
+                        var a = chip.At<Vec3b>(y, x);
+                        var b = output.At<Vec3b>(y, x);
+                        if (a.Item0 != b.Item0 || a.Item1 != b.Item1 || a.Item2 != b.Item2) changed++;
+                    }
+                double pct = changed * 100.0 / (output.Rows * output.Cols);
+                Assert.True(changed > 0, "定位成功却没有标注");
+                Assert.True(pct < 6.0, "小图标注糊满了画面：改动像素 " + changed + " 个（" + pct.ToString("F1") + "%）");
+            }
+            finally { tpl.Dispose(); }
+        }
     }
 }
