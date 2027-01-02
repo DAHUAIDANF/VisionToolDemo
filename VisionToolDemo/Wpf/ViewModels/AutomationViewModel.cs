@@ -62,11 +62,55 @@ namespace VisionToolDemo.Wpf.ViewModels
             RefreshRecCommand = new RelayCommand(() => RefreshRecRequested?.Invoke());
         }
 
-        /// <summary>追加一行日志（日志区自动滚动由 View 监听属性变化完成）</summary>
+        /// <summary>日志缓冲（运行期只往这里追加，不碰绑定属性）</summary>
+        private readonly System.Text.StringBuilder _logBuf = new();
+
+        private readonly object _logLock = new();
+
+        /// <summary>缓冲上限：超过就丢掉最老的一段（节点图死循环时日志会刷到几十万行）</summary>
+        private const int LogBufferMax = 400_000;
+
+        /// <summary>显示上限：Flush 进 LogText 的字符串也封顶，否则每 100ms 拼一次大字符串会越来越慢</summary>
+        private const int LogTextMax = 200_000;
+
+        /// <summary>
+        /// 追加一行日志：**只进内存缓冲**，由界面按帧 FlushLog() 一次性写进 LogText。
+        ///
+        /// 原来每行都 LogText += line：一是 O(n²) 字符串拼接，二是每次 set 都触发绑定通知，
+        /// TextBox 要把整块（几十 KB）文本重新排版重绘。节点图一轮几百步就是几百次全量重绘，
+        /// 循环跑起来日志区会把 UI 线程吃满，界面越跑越卡。
+        /// </summary>
         public void AppendLog(string line)
         {
-            if (LogText.Length > 60_000) LogText = LogText.Substring(LogText.Length - 40_000);   // 防无限增长
-            LogText += line + Environment.NewLine;
+            if (line == null) return;
+            lock (_logLock)
+            {
+                _logBuf.Append(line).Append(Environment.NewLine);
+                if (_logBuf.Length > LogBufferMax) _logBuf.Remove(0, LogBufferMax / 4);
+            }
+        }
+
+        /// <summary>把缓冲一次性刷进 LogText（UI 线程调用）。返回 true 表示这次有新内容</summary>
+        public bool FlushLog()
+        {
+            string chunk;
+            lock (_logLock)
+            {
+                if (_logBuf.Length == 0) return false;
+                chunk = _logBuf.ToString();
+                _logBuf.Clear();
+            }
+            string text = _logText + chunk;
+            if (text.Length > LogTextMax) text = text.Substring(text.Length - (LogTextMax * 3) / 4);
+            LogText = text;   // 只在这里触发绑定通知：一次刷新一次重绘
+            return true;
+        }
+
+        /// <summary>清空日志（新一轮开始前）：缓冲与显示一起清，别让上一轮残留半截</summary>
+        public void ClearLog()
+        {
+            lock (_logLock) _logBuf.Clear();
+            LogText = "";
         }
     }
 }

@@ -190,7 +190,7 @@
                              FontFamily="{StaticResource MonoFont}" FontSize="12"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                              Background="{DynamicResource InputBg}" BorderThickness="0" Margin="8"
-                             Text="{Binding LogText}" />
+                             Text="{Binding LogText, Mode=OneWay}" />
                 </TabItem>
                 <TabItem Header="校验结果">
                     <ListBox x:Name="IssueList" Margin="8" MouseDoubleClick="IssueList_MouseDoubleClick"

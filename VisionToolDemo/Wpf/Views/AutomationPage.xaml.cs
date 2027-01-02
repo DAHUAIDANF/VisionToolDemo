@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -74,7 +75,8 @@ namespace VisionToolDemo.Wpf.Views
         private readonly Dictionary<int, TextBlock> _summaryTexts = new();
 
         /// <summary>日志滚动合并节流：高频日志只排一次滚动，避免每行触发布局卡顿</summary>
-        private bool _scrollPending;
+        /// <summary>日志刷新定时器：把 ViewModel 里的日志缓冲按帧批量刷进日志框（原来每行刷一次）</summary>
+        private System.Windows.Threading.DispatcherTimer _logTimer;
         private bool _syncingParams;
         private AutomationRunResult _result;
         private int _stepLimit;                     // 0 = 跑到底
@@ -94,6 +96,11 @@ namespace VisionToolDemo.Wpf.Views
             ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
             ThemeManager.RegisterPage(this);
             _shell = shell;
+
+            _logTimer = new System.Windows.Threading.DispatcherTimer(
+                System.Windows.Threading.DispatcherPriority.Background, Dispatcher)
+            { Interval = TimeSpan.FromMilliseconds(120) };
+            _logTimer.Tick += (s2, e2) => FlushLogOnce();
 
             BuildToolbar();
             BuildLibrary();
@@ -1410,7 +1417,7 @@ namespace VisionToolDemo.Wpf.Views
             VisionToolDemo.Vision.AppLog.Info("自动化：用户点了「停止」");
         }
 
-        private void RunGraph(bool dry, int stepLimit = 0)
+        private async void RunGraph(bool dry, int stepLimit = 0)
         {
             // 运行在 UI 线程同步执行；等待条件/交互等待改成"泵消息"后，运行期间界面是活的，
             // “运行”按钮点得动。重入会让一次运行套进另一次运行 —— 清日志、BeginRound、
@@ -1427,11 +1434,14 @@ namespace VisionToolDemo.Wpf.Views
             _stopRequested = false;     // 上一轮按的「停止」不能延续到这一轮
             try
             {
-                LogBox.Clear();
+                Vm.ClearLog();
+                _logTimer?.Start();          // 运行期日志按帧刷新
                 AutomationContext.DryRun = dry;
                 CommHub.CommDryRun = dry;   // 通信跟干跑一致：干跑期间不发报文、不写 PLC/OPC
                 AutomationContext.BeginRound();
                 RunRecorder.Begin();
+                // 等待期间（等待条件/重试间隔/鼠标稳定）也能被「停止」打断：钩子指向本轮的停止标志
+                VisionToolDemo.Vision.Automation.UiWait.ShouldAbort = () => _stopRequested;
 
                 SetStatus(dry ? "干跑中…（不会真的动鼠标键盘）" : "★真实执行中★ 点「停止」可中止");
                 // 让状态栏先画出来，再开始同步执行（运行器在 UI 线程跑）
@@ -1447,7 +1457,12 @@ namespace VisionToolDemo.Wpf.Views
                 UpdatePreview(result);
                 RefreshSummaries();          // 运行不改变节点结构：轻量刷新摘要（替代全量重建画布）
 
-                string dir = RunRecorder.Save(_graph, result, result.Lines, AutomationContext.MmPerPixel);
+                // 留档要写 graph/trace/event/final.png + 每节点 PNG（PNG 编码是重活，几千像素一张就几十毫秒）。
+                // 放后台线程做，并等它写完再收尾：运行器本身跑在 UI 线程，留档卡在 UI 上就是"每轮结束冻一下"。
+                // 图形对象仍归 result 所有，本轮结束后才在下一轮开头 Dispose，所以后台读图是安全的。
+                double mmPerPixel = AutomationContext.MmPerPixel;
+                var lines = result.Lines.ToArray();
+                string dir = await Task.Run(() => RunRecorder.Save(_graph, result, lines, mmPerPixel));
                 RefreshRecords();
 
                 // 用户按「停止」结束的，不能报成"完成"也不能报成"中止+错误文本"
@@ -1460,22 +1475,24 @@ namespace VisionToolDemo.Wpf.Views
             }
             finally
             {
+                VisionToolDemo.Vision.Automation.UiWait.ShouldAbort = null;   // 摘掉：下一轮/其它流程别看到上一轮的标志
+                _logTimer?.Stop();
+                FlushLogOnce();          // 收尾再刷一次：定时器最后 120ms 内的行不能丢
                 _running = false;
             }
         }
 
-        private void AppendLog(string line)
+        /// <summary>
+        /// 运行期每步一行的日志回调：只写内存缓冲，**不碰界面**。
+        /// 界面刷新由 _logTimer（120ms）批量做：一次 Flush 一次绑定通知一次 ScrollToEnd。
+        /// </summary>
+        private void AppendLog(string line) => Vm.AppendLog(line);
+
+        /// <summary>把缓冲刷进日志框并滚到末尾（有新内容才动界面）</summary>
+        private void FlushLogOnce()
         {
-            Vm.AppendLog(line);
-            // 高频日志（节点图每步一行）时每行 ScrollToEnd 都会强制测量+布局；
-            // 合并成"每帧最多滚一次"，内容照常全部追加，界面不卡。
-            if (_scrollPending) return;
-            _scrollPending = true;
-            Dispatcher.BeginInvoke(() =>
-            {
-                LogBox.ScrollToEnd();
-                _scrollPending = false;
-            }, System.Windows.Threading.DispatcherPriority.Background);
+            if (!Vm.FlushLog()) return;
+            LogBox.ScrollToEnd();
         }
 
         private void UpdateStats(AutomationRunResult r)

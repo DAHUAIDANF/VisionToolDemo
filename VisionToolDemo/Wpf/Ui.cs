@@ -37,6 +37,8 @@ namespace VisionToolDemo.Wpf
             var disp = Application.Current?.Dispatcher;
             while (sw.ElapsedMilliseconds < ms)
             {
+                // 用户按了「停止」：这段等待立刻结束，不再空耗到毫秒数走完
+                if (VisionToolDemo.Vision.Automation.UiWait.ShouldAbort?.Invoke() == true) return;
                 System.Threading.Thread.Sleep(10);
                 if (disp == null) continue;
                 try

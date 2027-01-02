@@ -1164,6 +1164,10 @@ namespace VisionToolDemo.Vision.Automation
                                         Emit(string.Format("  [重试] 节点“{0}”执行失败（{1}），等待后自动重试第 {2} 次…",
                                             AutoNodeInfo.Title(node.Kind), ex.Message, attempt));
                                         UiWait.Sleep(300);
+                                        // 用户在这 300ms 里按了停止：绝不能再跑一次这个节点。
+                                        // 重试一次常常就是"再点一次鼠标/再发一次报文"，生产上等于多动一下，
+                                        // 所以宁可这轮当"被中止"结束。抛取消异常由外层 catch 记成中止原因。
+                                        if (shouldStop()) throw new OperationCanceledException("已按「停止」中止");
                                     }
                                 }
                             }
