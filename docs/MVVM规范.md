@@ -35,7 +35,7 @@
 | HelpPage | 7 | 23 | HelpViewModel 208 | 达标 |
 | **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
 | **TrainPage（训练）** | **54** | **703**（原 1960） | **TrainViewModel 1536** | **第 2 批完成** |
-| AutomationPage（自动化） | 9 | 1974 | AutomationViewModel 116（薄） | 待迁移 |
+| **AutomationPage（自动化）** | **13** | **1394**（原 1974） | **AutomationViewModel 1037** | **第 3 批完成** |
 | PipelinePage（视觉流水线） | 9 | 3318 | PipelineViewModel 72（薄） | 待迁移（最大，最后做） |
 
 采集页这一批把 1042 行 code-behind 压到 78 行：业务全在 `CaptureViewModel`，
@@ -49,12 +49,18 @@ View 只剩「画布坐标换算 + 命中测试 + 鼠标三态 + Canvas 画框�
 `Vision/Train/AnnotDataset.cs`（标注.json 读写/增删/标签池），可以单测
 （`VisionToolDemo.Tests/AnnotDatasetTests.cs`，12 个用例）。
 
+自动化页这一批把 1974 行 code-behind 压到 1394 行：节点图数据、节点增删/连线/位置/参数/模板写入、
+节点库筛选（搜索 150ms 防抖 + 分类计数）、校验、运行/干跑/单步/停止、统计与预览图、运行记录、
+图 JSON 导入导出、900ms 防抖自动备份、配方保存套用全部搬进 `AutomationViewModel`。
+View 只剩画布控件生成与命中测试、拖动/平移/缩放、实例属性控件生成、工具栏与节点库 chip、
+文件对话框与 JSON/示例/配方/帮助窗口。校验结果与运行记录由匿名类型 + 反射改强类型
+（`AutomationViewModel.IssueRow` / `RecordRow`），双击定位不再 `GetProperty("NodeId")`。
+
 ## 3. 分批计划（每批独立可编译、可验收）
 
-1. **采集与通信页** —— 已完成（本轮）。
-2. **训练页** —— 已完成（原 1960 行 → 703 行）。
-3. **自动化页**（1974 行）：节点库筛选、流程校验、运行/停止/单步、录制回放搬进 `AutomationViewModel`，
-   画布连线与拖拽留 View。
+1. **采集与通信页** —— 已完成（第 1 批）。
+2. **训练页** —— 已完成（第 2 批，原 1960 行 → 703 行）。
+3. **自动化页** —— 已完成（第 3 批，原 1974 行 → 1394 行）。
 4. **视觉流水线页**（3318 行，最大）：算子分类、算子链增删移、参数面板数据源、结果面板数据搬进 `PipelineViewModel`；
    画布交互、参数控件生成留 View。
 

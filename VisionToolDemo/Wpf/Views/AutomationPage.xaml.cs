@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,16 +13,13 @@ using Microsoft.Win32;
 // 注意：不能直接 using OpenCvSharp; —— 它有 Point/Size/Rect，会和 System.Windows 的同名类型冲突（CS0104）。
 // 只把真正用到的类型别名进来；Rect 一律写全名 OpenCvSharp.Rect。
 using Mat = OpenCvSharp.Mat;
-using Cv2 = OpenCvSharp.Cv2;
-using ImreadModes = OpenCvSharp.ImreadModes;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
-using VisionToolDemo.Vision.External;
 
 namespace VisionToolDemo.Wpf.Views
 {
     /// <summary>
-    /// 自动化工作流页面（WPF 版节点工作台）。
+    /// 自动化工作流页面（WPF 版节点工作台）—— MVVM 第 3 批后的视图层。
     ///
     /// 布局与交互借鉴 OpenVisionForge Studio：
     ///   左「节点库」（搜索 + 分类 chips + 卡片，双击/拖拽添加）
@@ -31,17 +27,15 @@ namespace VisionToolDemo.Wpf.Views
     ///   右「实例属性」（参数按 schema 生成、字符串槽、连线出口）
     ///   下「抽屉」（图像与结果 / 运行日志 / 校验结果 / 运行记录）
     ///
-    /// 与旧 WinForms 版的关系：业务流程与算子完全复用（AutomationGraph / AutomationRunner /
-    /// VisionTaskRegistry），这里只是把界面换成矢量渲染 + 自动布局，因此
-    /// 缩放、任意分辨率、125%/150% DPI 下都不会发虚或错位。
+    /// 业务全在 AutomationViewModel：节点图数据与增删改、节点库筛选、校验、运行/停止/单步、
+    /// 统计与预览图、运行记录、图 JSON / 配方 / 自动备份。
+    /// 这里只剩视图职责：画布控件生成与命中测试、拖动/平移/缩放的即时视觉、实例属性控件生成、
+    /// 工具栏与节点库控件生成、文件对话框、JSON/示例/配方/帮助窗口。
     /// </summary>
     public partial class AutomationPage : UserControl, IShellPage
     {
         private readonly MainWindow _shell;
-        private readonly AutomationGraph _graph = new();
         private readonly Dictionary<int, Border> _nodeVisuals = new();
-
-        private int _selectedId = -1;
 
         /// <summary>
         /// 画布上已画出的连线与接线点。
@@ -49,15 +43,15 @@ namespace VisionToolDemo.Wpf.Views
         /// 而不是"清空画布重建所有控件"—— 后者在每次点击/拖动时都会重建几十个控件与位图，
         /// 是界面卡顿的典型来源。
         /// </summary>
-        private readonly System.Collections.Generic.List<EdgeVisual> _edges = new();
-        private readonly System.Collections.Generic.Dictionary<int, System.Windows.Shapes.Ellipse> _ports = new();
+        private readonly List<EdgeVisual> _edges = new();
+        private readonly Dictionary<int, Ellipse> _ports = new();
         private int _inspectedId = int.MinValue;
 
         private sealed class EdgeVisual
         {
             public int From, To;
             public bool Alt;
-            public System.Windows.Shapes.Path Path;
+            public Path Path;
             public PathFigure Fig;
             public BezierSegment Seg;
         }
@@ -71,31 +65,29 @@ namespace VisionToolDemo.Wpf.Views
         private double _panOrigX, _panOrigY;
         private double _zoom = 1.0;
 
-        /// <summary>节点卡片摘要 TextBlock 的引用（轻量刷新用：运行后只改文本，不重建画布）</summary>
+        /// <summary>节点卡片摘要 TextBlock 的引用（轻量刷新用：只改文本，不重建画布）</summary>
         private readonly Dictionary<int, TextBlock> _summaryTexts = new();
 
-        /// <summary>日志滚动合并节流：高频日志只排一次滚动，避免每行触发布局卡顿</summary>
         /// <summary>日志刷新定时器：把 ViewModel 里的日志缓冲按帧批量刷进日志框（原来每行刷一次）</summary>
         private System.Windows.Threading.DispatcherTimer _logTimer;
 
         /// <summary>运行期要禁用的工具条按钮（"停止"不在其中）</summary>
         private readonly List<Button> _editButtons = new();
         private bool _syncingParams;
-        private AutomationRunResult _result;
-        private int _stepLimit;                     // 0 = 跑到底
 
         private const double NodeW = 214;
         private const double NodeH = 70;
 
-        /// <summary>ViewModel：命令与状态（节点画布/参数检查器等视图交互留在本类）</summary>
+        /// <summary>ViewModel：页面业务全在这里</summary>
         internal readonly ViewModels.AutomationViewModel Vm = new();
+
+        /// <summary>节点图别名（只读绘制用；改图一律走 Vm 的方法）</summary>
+        private AutomationGraph _graph => Vm.Graph;
 
         public AutomationPage(MainWindow shell)
         {
             InitializeComponent();
             DataContext = Vm;
-            Vm.OpenRecDirRequested += () => BtnOpenRecDir_Click(null, null);
-            Vm.RefreshRecRequested += RefreshRecords;
             ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
             ThemeManager.RegisterPage(this);
             _shell = shell;
@@ -103,22 +95,64 @@ namespace VisionToolDemo.Wpf.Views
             _logTimer = new System.Windows.Threading.DispatcherTimer(
                 System.Windows.Threading.DispatcherPriority.Background, Dispatcher)
             { Interval = TimeSpan.FromMilliseconds(120) };
-            _logTimer.Tick += (s2, e2) => FlushLogOnce();
+            _logTimer.Tick += (s2, e2) => Vm.FlushLog();   // 有新内容时 VM 会发 LogFlushed
+
+            // VM → View：只接"请重画"的信号与状态转发，不接业务
+            Vm.GraphChanged += OnGraphChanged;
+            Vm.EdgesChanged += RebuildEdges;
+            Vm.NodeSummaryChanged += UpdateNodeVisual;
+            Vm.SelectionVisualsChanged += UpdateSelectionVisuals;
+            Vm.InspectorInvalidated += () => BuildInspector();
+            Vm.RunStateChanged += SetEditingLocked;
+            Vm.LogFlushed += () => LogBox.ScrollToEnd();
+            Vm.ErrorReported += OnVmError;
+            Vm.PropertyChanged += OnVmPropertyChanged;
 
             BuildToolbar();
             BuildLibrary();
-            SeedGraph();
             RebuildCanvas();
-            RefreshRecords();
             SetStatus("节点工作台就绪：双击左侧节点库条目添加节点");
         }
 
-        public AutomationGraph Graph => _graph;
+        public AutomationGraph Graph => Vm.Graph;
 
         /// <summary>切到本页时安装顶部工具条</summary>
         public void OnShown(MainWindow shell) => BuildToolbar();
 
-        private void SetStatus(string s) { Vm.StatusText = s ?? ""; _shell?.SetStatus(s); }
+        private void SetStatus(string s)
+        {
+            Vm.StatusText = s ?? "";
+            _shell?.SetStatus(s);
+        }
+
+        private void OnVmError(string message) => Ui.Notice(message, "出错了", true);
+
+        /// <summary>VM 属性变化里需要动界面的那几项（状态栏、分类 chips、判定配色、校验失败切页签）</summary>
+        private void OnVmPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(Vm.StatusText):
+                    _shell?.SetStatus(Vm.StatusText);
+                    break;
+                case nameof(Vm.LibraryCategories):
+                    RebuildChips();
+                    break;
+                case nameof(Vm.VerdictBrushKey):
+                    StatVerdict.SetResourceReference(TextBlock.ForegroundProperty,
+                        string.IsNullOrEmpty(Vm.VerdictBrushKey) ? "FgDim" : Vm.VerdictBrushKey);
+                    break;
+                case nameof(Vm.HasErrors):
+                    if (Vm.HasErrors) Drawer.SelectedIndex = 2;   // 切到"校验结果"
+                    break;
+            }
+        }
+
+        private void OnGraphChanged()
+        {
+            RebuildCanvas();
+            BuildInspector(true);
+        }
 
         // ================================================================ 工具栏
 
@@ -134,22 +168,24 @@ namespace VisionToolDemo.Wpf.Views
                 {
                     Content = text,
                     Style = (Style)FindResource(primary ? "PrimaryButton" : "FlatButton"),
-                    Margin = new Thickness(0, 0, 8, 0),
+                    Margin = new Thickness(0, 0, 0, 0),
                 };
+                b.Padding = new Thickness(14, 6, 14, 6);
+                b.Margin = new Thickness(0, 0, 8, 0);
                 b.Click += (_, _) => { try { click(); } catch (Exception ex) { Error(ex.Message); } };
                 items.Add(b);
                 return b;
             }
 
-            Btn("运行", () => RunGraph(false), true);
-            Btn("干跑", () => RunGraph(true));
-            var stopBtn = Btn("停止", StopRun);   // 运行期唯一保持可点的工具条按钮
+            Btn("运行", () => _ = Vm.RunAsync(false), true);
+            Btn("干跑", () => _ = Vm.RunAsync(true));
+            var stopBtn = Btn("停止", Vm.StopRun);   // 运行期唯一保持可点的工具条按钮
             var sep = new Border { Width = 1, Margin = new Thickness(0, 4, 8, 4) };
             sep.SetResourceReference(Border.BackgroundProperty, "Line");
             items.Add(sep);
-            Btn("校验", ValidateNow);
-            Btn("自动布局", AutoLayout);
-            Btn("单步", StepOnce);
+            Btn("校验", Vm.ValidateNow);
+            Btn("自动布局", Vm.AutoLayout);
+            Btn("单步", Vm.StepOnce);
             Btn("保存", SaveGraphFile);
             Btn("加载", LoadGraphFile);
             Btn("示例", SampleMenu);
@@ -162,15 +198,12 @@ namespace VisionToolDemo.Wpf.Views
             var dry = new CheckBox
             {
                 Content = "干跑(只记日志)",
-                IsChecked = true,
+                IsChecked = Vm.DryRun,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
             };
-            dry.Checked += (_, _) => { AutomationContext.DryRun = true; CommHub.CommDryRun = true; };
-            dry.Unchecked += (_, _) => { AutomationContext.DryRun = false; CommHub.CommDryRun = false; };
-            AutomationContext.DryRun = true;
-            CommHub.CommDryRun = true;   // 自动化页默认干跑：通信也不真发/真写
-            
+            dry.Checked += (_, _) => Vm.DryRun = true;
+            dry.Unchecked += (_, _) => Vm.DryRun = false;
             items.Add(dry);
 
             _shell.SetToolbar(items);
@@ -178,48 +211,28 @@ namespace VisionToolDemo.Wpf.Views
 
         // ================================================================ 节点库
 
-        private readonly List<CatalogItem> _allItems = new();
-        private string _category = "全部";
-
         private void BuildLibrary()
         {
-            _allItems.Clear();
-            _allItems.AddRange(NodeCatalog.All);
-
-            // 搜索防抖：每敲一个字就重建分类 chips 与整张列表会明显卡顿，等 150ms 再刷新
-            var searchTimer = new System.Windows.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(150),
-            };
-            searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshLibrary(); };
-            LibSearch.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
             LibSearch.ToolTip = "输入算子名 / 节点名 / 分类任意片段";
-            RefreshLibrary();
+            RebuildChips();
         }
 
-        private void RefreshLibrary()
+        /// <summary>按 VM 给的分类数据画 chips（2 列 Grid 严格对齐：WrapPanel 流式列参差；3 列会溢出左栏宽度）</summary>
+        private void RebuildChips()
         {
-            string q = (LibSearch.Text ?? "").Trim().ToLowerInvariant();
-            var filtered = _allItems.Where(i => q.Length == 0 || i.SearchKey.Contains(q)).ToList();
-
-            // 分类 chips（带数量）：2 列 Grid 严格对齐（WrapPanel 流式列参差；3 列会溢出左栏宽度）
             LibChips.Children.Clear();
             LibChips.RowDefinitions.Clear();
-            var cats = new List<string> { "全部" };
-            cats.AddRange(NodeCatalog.CategoryOrder.Where(c => filtered.Any(i => i.Category == c)));
             int chipIndex = 0;
-            foreach (string c in cats)
+            foreach (var c in Vm.LibraryCategories)
             {
-                int count = c == "全部" ? filtered.Count : filtered.Count(i => i.Category == c);
-                if (count == 0 && c != "全部") continue;
                 var chip = new ToggleButton
                 {
-                    Content = c + " " + count,
-                    IsChecked = _category == c,
+                    Content = c.Text,
+                    IsChecked = c.Selected,
                     Style = (Style)FindResource("Chip"),
                 };
-                string cap = c;
-                chip.Click += (_, _) => { _category = cap; RefreshLibrary(); };
+                string cap = c.Name;
+                chip.Click += (_, _) => Vm.LibraryCategory = cap;
                 LibChips.Children.Add(chip);
                 Grid.SetColumn(chip, chipIndex % 2);
                 Grid.SetRow(chip, chipIndex / 2);
@@ -227,12 +240,6 @@ namespace VisionToolDemo.Wpf.Views
             }
             for (int r = 0; r < (chipIndex + 1) / 2; r++)
                 LibChips.RowDefinitions.Add(new RowDefinition());
-
-            var shown = filtered.Where(i => _category == "全部" || i.Category == _category)
-                .OrderBy(i => Array.IndexOf(NodeCatalog.CategoryOrder, i.Category))
-                .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
-                .Take(400).ToList();
-            LibList.ItemsSource = shown;
         }
 
         private void LibList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => AddSelectedLibraryItem(null);
@@ -247,31 +254,8 @@ namespace VisionToolDemo.Wpf.Views
         private void AddSelectedLibraryItem(Point? dropAt)
         {
             if (LibList.SelectedItem is not CatalogItem item) return;
-            Point at = dropAt ?? NextFreeSpot();
-            AddNode(item, (float)at.X, (float)at.Y);
-        }
-
-        private Point NextFreeSpot()
-        {
-            double maxX = 40;
-            foreach (var n in _graph.Nodes) maxX = Math.Max(maxX, n.X + 240);
-            return new Point(maxX, 60);
-        }
-
-        private void AddNode(CatalogItem item, float x, float y)
-        {
-            AutoNode node;
-            if (item.Kind.HasValue) node = _graph.Add(item.Kind.Value, x, y);
-            else
-            {
-                node = _graph.Add(AutoNodeKind.VisionOp, x, y);
-                _graph.SetNodeOp(node.Id, item.OpName);
-                node.OpName = item.OpName;
-            }
-            _selectedId = node.Id;
-            RebuildCanvas();
-            BuildInspector(true);
-            SetStatus(string.Format("已添加节点 #{0} {1}", node.Id, AutoNodeInfo.Title(node.Kind)));
+            Point at = dropAt ?? Vm.NextFreeSpot();
+            Vm.AddNode(item, at.X, at.Y);
         }
 
         // ================================================================ 画布
@@ -292,64 +276,14 @@ namespace VisionToolDemo.Wpf.Views
             }
             foreach (var n in _graph.Nodes) AddNodeVisual(n);
             ZoomText.Text = string.Format("{0:P0}", _zoom);
-            ScheduleAutoBackup();
         }
 
-        /// <summary>
-        /// 轻量刷新节点卡片：运行结束后节点结构与连线都不变，只把每个卡片的摘要文本
-        /// （参数 + 上次耗时）更新成最新值，避免整画布全量重建（几十个节点时重建有明显开销）。
-        /// </summary>
-        private void RefreshSummaries()
+        /// <summary>某个节点的摘要变了：只改那一张卡片的文本与 ToolTip（不重建画布）</summary>
+        private void UpdateNodeVisual(int id)
         {
-            foreach (var kv in _summaryTexts)
-            {
-                var n = _graph.Get(kv.Key);
-                if (n != null) kv.Value.Text = CanvasSummary(n);
-            }
-            ZoomText.Text = string.Format("{0:P0}", _zoom);
-        }
-
-        /// <summary>图编辑防抖自动备份：改完图 900ms 不动就存一份到「图自动备份」，防止误操作丢图。</summary>
-        private System.Windows.Threading.DispatcherTimer _backupTimer;
-
-        private void ScheduleAutoBackup()
-        {
-            if (_backupTimer == null)
-            {
-                _backupTimer = new System.Windows.Threading.DispatcherTimer
-                {
-                    Interval = TimeSpan.FromMilliseconds(900),
-                };
-                _backupTimer.Tick += (_, _) =>
-                {
-                    _backupTimer.Stop();
-                    AutoBackupGraph();
-                };
-            }
-            _backupTimer.Stop();
-            _backupTimer.Start();
-        }
-
-        private void AutoBackupGraph()
-        {
-            try
-            {
-                if (_graph.Nodes.Count == 0) return;      // 空图不备份
-                string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "图自动备份");
-                Directory.CreateDirectory(dir);
-                string file = System.IO.Path.Combine(dir,
-                    "自动备份_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
-                VisionToolDemo.Vision.SafeFile.WriteAllText(file,
-                    AutomationGraphIO.Export(_graph), new System.Text.UTF8Encoding(false));
-                // 只保留最近 20 份，避免无限累积
-                var old = Directory.GetFiles(dir, "自动备份_*.json")
-                    .OrderByDescending(f => f).Skip(20).ToArray();
-                foreach (var f in old)
-                {
-                    try { File.Delete(f); } catch { }
-                }
-            }
-            catch { }   // 备份失败不影响编辑
+            if (_summaryTexts.TryGetValue(id, out var tb)) tb.Text = Vm.SummaryOf(id);
+            var n = _graph.Get(id);
+            if (n != null && _nodeVisuals.TryGetValue(id, out var card)) card.ToolTip = Vm.NodeTooltip(n);
         }
 
         private void AddEdge(AutoNode from, AutoNode to, bool alt)
@@ -365,7 +299,7 @@ namespace VisionToolDemo.Wpf.Views
             var geo = new PathGeometry();
             geo.Figures.Add(fig);
 
-            var path = new System.Windows.Shapes.Path
+            var path = new Path
             {
                 Data = geo,
                 // 主出口灰色实线；副出口（条件/循环节点的"否"分支）黄色实线（用户要求不用虚线）
@@ -373,7 +307,7 @@ namespace VisionToolDemo.Wpf.Views
                 StrokeThickness = 2,
                 IsHitTestVisible = false,
             };
-            path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, alt ? "Warn" : "FgDim");
+            path.SetResourceReference(Shape.StrokeProperty, alt ? "Warn" : "FgDim");
             Surface.Children.Add(path);
             _edges.Add(new EdgeVisual { From = from.Id, To = to.Id, Alt = alt, Path = path, Fig = fig, Seg = seg });
         }
@@ -414,12 +348,12 @@ namespace VisionToolDemo.Wpf.Views
         {
             foreach (var kv in _nodeVisuals)
             {
-                bool sel = kv.Key == _selectedId;
+                bool sel = kv.Key == Vm.SelectedId;
                 kv.Value.SetResourceReference(Border.BorderBrushProperty, sel ? "Accent" : "Line");
                 kv.Value.BorderThickness = new Thickness(sel ? 2 : 1);
             }
             foreach (var kv in _ports)
-                kv.Value.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, kv.Key == _linkFrom ? "Warn" : "Accent");
+                kv.Value.SetResourceReference(Shape.FillProperty, kv.Key == _linkFrom ? "Warn" : "Accent");
         }
 
         private void AddNodeVisual(AutoNode n)
@@ -430,13 +364,13 @@ namespace VisionToolDemo.Wpf.Views
                 Height = NodeH,
                 CornerRadius = new CornerRadius(8),
                 // SetResourceReference = DynamicResource 语义：主题切换（含冻结→替换键路径）必跟随
-                BorderThickness = new Thickness(n.Id == _selectedId ? 2 : 1),
+                BorderThickness = new Thickness(n.Id == Vm.SelectedId ? 2 : 1),
                 Cursor = Cursors.SizeAll,
                 Tag = n.Id,
-                ToolTip = NodeTooltip(n),
+                ToolTip = Vm.NodeTooltip(n),
             };
             card.SetResourceReference(Border.BackgroundProperty, "CardBg");
-            card.SetResourceReference(Border.BorderBrushProperty, n.Id == _selectedId ? "Accent" : "Line");
+            card.SetResourceReference(Border.BorderBrushProperty, n.Id == Vm.SelectedId ? "Accent" : "Line");
             Canvas.SetLeft(card, n.X);
             Canvas.SetTop(card, n.Y);
 
@@ -465,7 +399,7 @@ namespace VisionToolDemo.Wpf.Views
 
             var body = new TextBlock
             {
-                Text = CanvasSummary(n),
+                Text = Vm.CanvasSummary(n),
                 Style = (Style)FindResource("FaintText"),
                 Margin = new Thickness(0, 4, 0, 0),
                 TextWrapping = TextWrapping.NoWrap,
@@ -477,7 +411,7 @@ namespace VisionToolDemo.Wpf.Views
 
             // 用到模板的节点：卡片右下角挂一张模板缩略图（几个匹配节点时能一眼分清）
             FrameworkElement cardContent = grid;
-            var tpl = NodeUsesTemplate(n) ? _graph.GetNodeTemplate(n.Id) : null;
+            var tpl = ViewModels.AutomationViewModel.NodeUsesTemplate(n) ? _graph.GetNodeTemplate(n.Id) : null;
             if (tpl != null && !tpl.Empty())
             {
                 var thumb = new Image
@@ -510,7 +444,7 @@ namespace VisionToolDemo.Wpf.Views
             card.MouseLeftButtonDown += Node_MouseLeftButtonDown;
             card.MouseMove += Node_MouseMove;
             card.MouseLeftButtonUp += Node_MouseLeftButtonUp;
-            card.MouseRightButtonUp += (_, _) => { _selectedId = n.Id; UpdateSelectionVisuals(); BuildInspector(); };
+            card.MouseRightButtonUp += (_, _) => Vm.SelectedId = n.Id;   // VM 会发视觉/检查器信号
 
             // 右侧接线点：点一下开始连线，再点目标节点完成
             var port = new Ellipse
@@ -520,8 +454,8 @@ namespace VisionToolDemo.Wpf.Views
                 Cursor = Cursors.Cross,
                 ToolTip = "点这里开始连线，再点目标节点；按 Esc 取消",
             };
-            port.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, n.Id == _linkFrom ? "Warn" : "Accent");
-            port.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Bg");
+            port.SetResourceReference(Shape.FillProperty, n.Id == _linkFrom ? "Warn" : "Accent");
+            port.SetResourceReference(Shape.StrokeProperty, "Bg");
             port.MouseLeftButtonDown += (_, e) =>
             {
                 _linkFrom = _linkFrom == n.Id ? -1 : n.Id;
@@ -538,89 +472,6 @@ namespace VisionToolDemo.Wpf.Views
 
             Surface.Children.Add(card);
             _nodeVisuals[n.Id] = card;
-        }
-
-        /// <summary>这个节点是否用到模板图（用于卡片缩略图与"模板图"栏）</summary>
-        private static bool NodeUsesTemplate(AutoNode n)
-        {
-            if (n == null) return false;
-            if (n.Kind == AutoNodeKind.Match) return true;
-            if (n.Kind == AutoNodeKind.WaitCondition)
-                return n.Params == null || n.Params.Length == 0 || n.Params[0] == 1;   // 条件=模板命中
-            if (n.Kind == AutoNodeKind.VisionOp && !string.IsNullOrWhiteSpace(n.OpName))
-                return AutomationSupport.NeedsTemplate(VisionTaskRegistry.GetTask(n.OpName));
-            return false;
-        }
-
-        /// <summary>画布上的一行摘要：关键内容 + 上有记录的耗时（参考项目节点卡片就是这么做的）</summary>
-        private string CanvasSummary(AutoNode n)
-        {
-            string text;
-            switch (n.Kind)
-            {
-                case AutoNodeKind.Capture:
-                    text = _graph.GetNodeText(n.Id) is { Length: > 0 } d ? "存图 → " + d : "全屏截图";
-                    break;
-                case AutoNodeKind.Roi:
-                    {
-                        if (n.Params != null && n.Params.Length > 0 && n.Params[0] == 1)
-                            text = "区域 ← 变量 " + (_graph.GetNodeText(n.Id) is { Length: > 0 } roiVar ? roiVar : "（未填）");
-                        else if (n.Params != null && n.Params.Length >= 5)
-                            text = string.Format("区域 {0},{1} {2}x{3}", n.Params[1], n.Params[2], n.Params[3], n.Params[4]);
-                        else text = "区域（未设置）";
-                        break;
-                    }
-                case AutoNodeKind.Match:
-                    {
-                        var t = _graph.GetNodeTemplate(n.Id);
-                        string thr = n.Params != null && n.Params.Length > 0 ? n.Params[0] + "%" : "?";
-                        text = string.Format("模板 {0}  阈值 {1}",
-                            t == null || t.Empty() ? "（未导入）" : t.Cols + "x" + t.Rows, thr);
-                        break;
-                    }
-                case AutoNodeKind.Ocr:
-                    text = _graph.GetNodeText(n.Id) is { Length: > 0 } v ? "→ " + v : "识别文字进变量";
-                    break;
-                case AutoNodeKind.Click:
-                    {
-                        int src = n.Params != null && n.Params.Length > 0 ? n.Params[0] : 0;
-                        text = src == 0 ? "来源：上次检测" : string.Format("固定 ({0},{1})", n.Params[1], n.Params[2]);
-                        break;
-                    }
-                case AutoNodeKind.Key:
-                    text = _graph.GetNodeText(n.Id) is { Length: > 0 } k ? "\"" + Cut(k, 20) + "\"" : "（用全局文本槽）";
-                    break;
-                case AutoNodeKind.SetVar:
-                    text = _graph.GetNodeText(n.Id) is { Length: > 0 } vn ? vn + " ← ..." : "（未填变量名）";
-                    break;
-                default:
-                    {
-                        var slots = AutoNodeInfo.StringSlots(n.Kind);
-                        if (slots.Length > 0)
-                        {
-                            string s0 = _graph.GetNodeString(n.Id, 0);
-                            text = s0.Length > 0 ? Cut(s0, 26) : slots[0].Name + "（未填）";
-                        }
-                        else text = n.Params == null || n.Params.Length == 0 ? "" :
-                            string.Join("  ", n.Params.Take(2).Select(p => p.ToString()));
-                        break;
-                    }
-            }
-            if (_result != null && _result.NodeTimes.TryGetValue(n.Id, out long ms))
-                text = string.Format("{0}   [{1}ms]", text, ms);
-            return text;
-        }
-
-        private string NodeTooltip(AutoNode n)
-        {
-            string summary = _result != null && _result.NodeSummaries.TryGetValue(n.Id, out string s) ? s : "（还没运行过）";
-            return string.Format("#{0} {1}\n\n上次结果：{2}", n.Id, AutoNodeInfo.Title(n.Kind), summary);
-        }
-
-        private static string Cut(string s, int len)
-        {
-            s = (s ?? "").Replace("\n", " ").Trim();
-            return s.Length <= len ? s : s.Substring(0, len) + "…";
         }
 
         // ---------------- 画布交互：选择 / 拖动 / 连线 / 平移 / 缩放 ----------------
@@ -647,21 +498,14 @@ namespace VisionToolDemo.Wpf.Views
             // 正在连线：这一下就是"选目标节点"
             if (_linkFrom >= 0 && _linkFrom != id)
             {
-                var from = _graph.Get(_linkFrom);
-                if (from != null)
-                {
-                    from.NextId = id;
-                    SetStatus(string.Format("已连线 #{0} → #{1}（需要走“否”分支时，把副出口改到条件/循环节点上）", _linkFrom, id));
-                }
+                int from = _linkFrom;
                 _linkFrom = -1;
-                _selectedId = id;
-                RebuildEdges();                // 连线变了：只重画线
-                UpdateSelectionVisuals();
-                BuildInspector(true);          // 出口下拉要跟着变
+                Vm.SelectedId = id;        // 触发选中视觉 + 检查器重建（出口下拉要跟着变）
+                Vm.Connect(from, id);      // 连线变了：VM 发 EdgesChanged → 只重画线
                 return;
             }
 
-            _selectedId = id;
+            Vm.SelectedId = id;
             _dragging = true;
             _dragId = id;
             _dragStart = e.GetPosition(Surface);
@@ -670,7 +514,6 @@ namespace VisionToolDemo.Wpf.Views
             // 捕获鼠标：拖动时鼠标移出卡片也继续收到 Move/Up，不会"拖太快就丢/卡住"
             card.CaptureMouse();
             UpdateSelectionVisuals();
-            BuildInspector();
         }
 
         private void Node_MouseMove(object sender, MouseEventArgs e)
@@ -679,8 +522,9 @@ namespace VisionToolDemo.Wpf.Views
             var node = _graph.Get(_dragId);
             if (node == null) return;
             var p = e.GetPosition(Surface);
-            node.X = _dragOrigX + (float)(p.X - _dragStart.X);
-            node.Y = _dragOrigY + (float)(p.Y - _dragStart.Y);
+            float x = _dragOrigX + (float)(p.X - _dragStart.X);
+            float y = _dragOrigY + (float)(p.Y - _dragStart.Y);
+            Vm.MoveNode(node.Id, x, y);
             if (_nodeVisuals.TryGetValue(node.Id, out var card))
             {
                 Canvas.SetLeft(card, node.X);
@@ -721,7 +565,7 @@ namespace VisionToolDemo.Wpf.Views
             if (HitTestNode(gp) < 0)
             {
                 if (_linkFrom >= 0) { _linkFrom = -1; SetStatus("已取消连线"); UpdateSelectionVisuals(); }
-                else { _selectedId = -1; UpdateSelectionVisuals(); BuildInspector(); }
+                else Vm.SelectedId = -1;
             }
         }
 
@@ -768,14 +612,14 @@ namespace VisionToolDemo.Wpf.Views
         {
             if (!e.Data.GetDataPresent("vtd.node") || e.Data.GetData("vtd.node") is not CatalogItem item) return;
             var gp = ToGraph(e.GetPosition(CanvasHost));
-            AddNode(item, (float)Math.Max(0, gp.X), (float)Math.Max(0, gp.Y));
+            Vm.AddNode(item, Math.Max(0, gp.X), Math.Max(0, gp.Y));
             e.Handled = true;
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             // 运行期的改图守卫：Delete 删节点是脚本级操作，窗口级快捷键不受 IsEnabled 影响
-            if (_running && (e.Key == Key.Delete || e.Key == Key.Back))
+            if (Vm.IsRunning && (e.Key == Key.Delete || e.Key == Key.Back))
             {
                 SetStatus("运行中：改图入口已锁定，先点「停止」再改");
                 e.Handled = true;
@@ -789,28 +633,25 @@ namespace VisionToolDemo.Wpf.Views
                 e.Handled = true;
                 return;
             }
-            if (e.Key == Key.Delete && _selectedId >= 0)
+            if (e.Key == Key.Delete && Vm.SelectedId >= 0)
             {
-                _graph.Remove(_selectedId);
-                _selectedId = -1;
-                RebuildCanvas();
-                BuildInspector();
+                Vm.RemoveNode(Vm.SelectedId);   // VM 发 GraphChanged → 重建画布与检查器
                 e.Handled = true;
                 return;
             }
             base.OnKeyDown(e);
         }
 
-        // ================================================================ 实例属性
+        // ================================================================ 实例属性（动态构控件，属视图）
 
         private void BuildInspector(bool force = false)
         {
             // 同一个节点重复点选时不用重建：面板内容没变，重建纯属浪费（每次要新建二十几个控件）
-            if (!force && _inspectedId == _selectedId && InspHost.Children.Count > 0) return;
-            _inspectedId = _selectedId;
+            if (!force && _inspectedId == Vm.SelectedId && InspHost.Children.Count > 0) return;
+            _inspectedId = Vm.SelectedId;
 
             InspHost.Children.Clear();
-            var n = _graph.Get(_selectedId);
+            var n = _graph.Get(Vm.SelectedId);
             if (n == null)
             {
                 InspTitle.Text = "未选中节点";
@@ -853,7 +694,7 @@ namespace VisionToolDemo.Wpf.Views
                 for (int i = 0; i < defs.Length; i++) AddParamRow(n, i, defs[i]);
             }
 
-            if (NodeUsesTemplate(n))
+            if (ViewModels.AutomationViewModel.NodeUsesTemplate(n))
             {
                 AddSection("模板图");
                 AddTemplateRow(n);
@@ -861,13 +702,7 @@ namespace VisionToolDemo.Wpf.Views
 
             AddSection("操作");
             var del = new Button { Content = "删除该节点", Style = (Style)FindResource("FlatButton") };
-            del.Click += (_, _) =>
-            {
-                _graph.Remove(n.Id);
-                _selectedId = -1;
-                RebuildCanvas();
-                BuildInspector(true);
-            };
+            del.Click += (_, _) => Vm.RemoveNode(n.Id);
             InspHost.Children.Add(del);
         }
 
@@ -915,12 +750,7 @@ namespace VisionToolDemo.Wpf.Views
             var curNode = _graph.Get(cur);
             cbo.SelectedIndex = curNode == null ? 0 : cbo.Items.IndexOf(string.Format("#{0} {1}", curNode.Id, AutoNodeInfo.Title(curNode.Kind)));
             if (cbo.SelectedIndex < 0) cbo.SelectedIndex = 0;
-            cbo.SelectionChanged += (_, _) =>
-            {
-                int id = ParseNodeId(cbo.SelectedItem as string);
-                if (alt) n.AltNextId = id; else n.NextId = id;
-                RebuildCanvas();
-            };
+            cbo.SelectionChanged += (_, _) => Vm.SetExit(n.Id, alt, ParseNodeId(cbo.SelectedItem as string));
             Grid.SetColumn(cbo, 1);
             row.Children.Add(cbo);
             InspHost.Children.Add(row);
@@ -965,9 +795,9 @@ namespace VisionToolDemo.Wpf.Views
                     string help = (n.Kind == AutoNodeKind.Expression && slot == 0) ? ExpressionHelpText : null;
                     string text = EditLongText(label, _graph.GetNodeString(n.Id, slot), help);
                     if (text == null) return;
-                    _graph.SetNodeString(n.Id, slot, text);
+                    Vm.SetNodeString(n.Id, slot, text);
                     RebuildCanvas();
-                    BuildInspector();
+                    BuildInspector(true);
                 };
                 Grid.SetColumn(preview, 0);
                 Grid.SetColumn(btn, 1);
@@ -978,17 +808,13 @@ namespace VisionToolDemo.Wpf.Views
             }
 
             var box = new TextBox { Text = _graph.GetNodeString(n.Id, slot), ToolTip = Ui.Tip(tip) };
-            box.TextChanged += (_, _) =>
-            {
-                _graph.SetNodeString(n.Id, slot, box.Text);
-                UpdateNodeVisual(n.Id);
-            };
+            box.TextChanged += (_, _) => Vm.SetNodeString(n.Id, slot, box.Text);   // VM 发 NodeSummaryChanged → 只更新这张卡片
             InspHost.Children.Add(box);
         }
 
         private void AddParamRow(AutoNode n, int index, TaskParamDesc def)
         {
-            _graph.NormalizeParams();
+            Vm.NormalizeParams();
             int cur = n.Params != null && index < n.Params.Length ? n.Params[index] : def.DefaultValue;
 
             var wrap = new StackPanel
@@ -1072,13 +898,10 @@ namespace VisionToolDemo.Wpf.Views
 
         private void SetParam(AutoNode n, int index, int value, TaskParamDesc def, StackPanel wrap)
         {
-            _graph.NormalizeParams();
-            if (n.Params == null || index >= n.Params.Length) return;
-            n.Params[index] = value;
+            Vm.SetNodeParam(n.Id, index, value);
             // 第 2 行才是"当前值"，随拖动手柄/输入框实时更新（第 1 行是固定的取值图例）
             if (wrap.Children.Count > 1 && wrap.Children[1] is TextBlock lb)
                 lb.Text = ParamDisplay.NameOf(def) + " = " + ParamDisplay.ValueText(def, value);
-            UpdateNodeVisual(n.Id);
         }
 
         private void AddSetVarRefPickers(AutoNode n)
@@ -1104,16 +927,8 @@ namespace VisionToolDemo.Wpf.Views
             int refItem = n.Params != null && n.Params.Length > 2 ? Math.Clamp(n.Params[2], 0, NodeOutput.ItemNames.Length - 1) : 0;
             itemCbo.SelectedIndex = refItem;
 
-            nodeCbo.SelectionChanged += (_, _) =>
-            {
-                _graph.NormalizeParams();
-                n.Params[1] = ParseNodeId(nodeCbo.SelectedItem as string);
-            };
-            itemCbo.SelectionChanged += (_, _) =>
-            {
-                _graph.NormalizeParams();
-                n.Params[2] = Math.Max(0, itemCbo.SelectedIndex);
-            };
+            nodeCbo.SelectionChanged += (_, _) => Vm.SetSetVarRef(n.Id, ParseNodeId(nodeCbo.SelectedItem as string), Math.Max(0, itemCbo.SelectedIndex));
+            itemCbo.SelectionChanged += (_, _) => Vm.SetSetVarRef(n.Id, ParseNodeId(nodeCbo.SelectedItem as string), Math.Max(0, itemCbo.SelectedIndex));
             InspHost.Children.Add(nodeCbo);
             InspHost.Children.Add(itemCbo);
         }
@@ -1164,28 +979,14 @@ namespace VisionToolDemo.Wpf.Views
                     Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff|所有文件|*.*",
                 };
                 if (dlg.ShowDialog() != true) return;
-                var mat = Cv2.ImRead(dlg.FileName, ImreadModes.Color);
-                if (mat == null || mat.Empty())
-                {
-                    Error("这张图读不出来：" + dlg.FileName);
-                    return;
-                }
-                _graph.SetNodeTemplate(n.Id, mat);
-                SetStatus(string.Format("节点 #{0} 已导入模板 {1}x{2}", n.Id, mat.Cols, mat.Rows));
-                RebuildCanvas();
-                BuildInspector();
+                Vm.SetNodeTemplate(n.Id, dlg.FileName);   // 读图 + 写入 + 事件重画都在 VM 里
             };
             row.Children.Add(imp);
 
             if (t != null && !t.Empty())
             {
                 var clr = new Button { Content = "清除模板", Style = (Style)FindResource("FlatButton"), Margin = new Thickness(6, 0, 0, 0) };
-                clr.Click += (_, _) =>
-                {
-                    _graph.SetNodeTemplate(n.Id, null);
-                    RebuildCanvas();
-                    BuildInspector();
-                };
+                clr.Click += (_, _) => Vm.ClearNodeTemplate(n.Id);
                 row.Children.Add(clr);
             }
             InspHost.Children.Add(row);
@@ -1364,159 +1165,12 @@ namespace VisionToolDemo.Wpf.Views
             win.ShowDialog();
         }
 
-        private void UpdateNodeVisual(int id)
-        {
-            var n = _graph.Get(id);
-            if (n == null) return;
-            if (_nodeVisuals.TryGetValue(id, out var card) && card.Child is Grid g && g.Children.Count > 1
-                && g.Children[1] is TextBlock body)
-                body.Text = CanvasSummary(n);
-        }
-
-        // ================================================================ 运行
-
-        private bool ValidateBeforeRun()
-        {
-            var issues = _graph.ValidateAll();
-            IssueList.ItemsSource = issues.Select(i => new
-            {
-                TagText = i.NodeId > 0 ? string.Format("[{0}] #{1}", i.LevelText, i.NodeId) : "[" + i.LevelText + "]",
-                i.Message,
-                i.NodeId,
-            }).ToList();
-
-            var errors = issues.Where(i => i.IsError).ToList();
-            if (errors.Count > 0)
-            {
-                Drawer.SelectedIndex = 2;      // 切到"校验结果"
-                SetStatus(string.Format("校验不通过：{0} 条错误 —— 见下方校验结果", errors.Count));
-                return false;
-            }
-            if (issues.Count > 0)
-                SetStatus(string.Format("校验通过（另有 {0} 条提醒）", issues.Count));
-            return true;
-        }
-
-        private void ValidateNow()
-        {
-            if (ValidateBeforeRun()) SetStatus("校验通过：可以直接运行");
-        }
-
-        private void StepOnce()
-        {
-            _stepLimit = _stepLimit <= 0 ? 1 : _stepLimit + 1;
-            SetStatus(string.Format("单步：本轮限制执行 {0} 步（再点“运行”恢复跑到底）", _stepLimit));
-            RunGraph(AutomationContext.DryRun, _stepLimit);
-        }
-
-        /// <summary>本轮运行是否在跑：等待期间会泵消息，用户可能再点一次“运行”。</summary>
-        private bool _running;
-
-        /// <summary>用户按过「停止」：运行器每个节点开始前问一次，命中就退出。</summary>
-        private volatile bool _stopRequested;
-
-        /// <summary>
-        /// 停止当前这轮运行。运行在 UI 线程同步跑，但等待/轮询节点会泵消息，
-        /// 所以按钮点得动、回调也就设得进去（原来这个按钮只是打印一句"甩鼠标到角落"）。
-        /// </summary>
-        private void StopRun()
-        {
-            if (!_running)
-            {
-                SetStatus("当前没有在运行");
-                return;
-            }
-            _stopRequested = true;
-            SetStatus("已请求停止：当前节点跑完就退出（等待中的节点会立即被打断）");
-            VisionToolDemo.Vision.AppLog.Info("自动化：用户点了「停止」");
-        }
-
-        private async void RunGraph(bool dry, int stepLimit = 0)
-        {
-            // 执行器在**后台线程**跑（Task.Run）：视觉算子/截图/OCR 再慢也不占 UI 线程，
-            // 界面是真的活的，不是靠泵消息"勉强能动"。重入会让一次运行套进另一次运行 ——
-            // 清日志、BeginRound、结果对象全被搅在一起，日志还会串行。这里直接挡掉。
-            if (_running)
-            {
-                SetStatus("正在运行，已忽略这次点击（等这一轮跑完再点）");
-                return;
-            }
-            if (!ValidateBeforeRun()) return;
-            if (stepLimit <= 0) _stepLimit = 0;
-
-            _running = true;
-            _stopRequested = false;     // 上一轮按的「停止」不能延续到这一轮
-            try
-            {
-                Vm.ClearLog();
-                _logTimer?.Start();          // 运行期日志按帧刷新
-                AutomationContext.DryRun = dry;
-                CommHub.CommDryRun = dry;   // 通信跟干跑一致：干跑期间不发报文、不写 PLC/OPC
-                AutomationContext.BeginRound();
-                RunRecorder.Begin();
-                // 等待期间（等待条件/重试间隔/鼠标稳定）也能被「停止」打断：钩子指向本轮的停止标志
-                VisionToolDemo.Vision.Automation.UiWait.ShouldAbort = () => _stopRequested;
-
-                SetEditingLocked(true);      // 运行期锁掉所有会改图的入口（停止按钮除外）
-                SetStatus(dry ? "干跑中…（界面可正常操作，改图入口已锁定）" : "★真实执行中★ 点「停止」可中止（改图入口已锁定）");
-                // 让状态栏先画出来，再开始跑
-                Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
-
-                // 节点图在后台线程执行：失败/中止都通过 result 带回，日志走线程安全的缓冲。
-                var result = await Task.Run(() => AutomationRunner.Run(_graph,
-                    stepLimit > 0 ? stepLimit : 2000, AppendLog, () => _stopRequested));
-                _result?.DisposeImages();
-                MatImage.ResetCache();          // 上一轮的图已释放，位图缓存不能继续引用它
-                _result = result;
-
-                UpdateStats(result);
-                UpdatePreview(result);
-                RefreshSummaries();          // 运行不改变节点结构：轻量刷新摘要（替代全量重建画布）
-
-                // 留档要写 graph/trace/event/final.png + 每节点 PNG（PNG 编码是重活，几千像素一张就几十毫秒）。
-                // 放后台线程做，并等它写完再收尾。
-                // 图形对象仍归 result 所有，本轮结束后才在下一轮开头 Dispose，所以后台读图是安全的。
-                double mmPerPixel = AutomationContext.MmPerPixel;
-                var lines = result.Lines.ToArray();
-                string dir = await Task.Run(() => RunRecorder.Save(_graph, result, lines, mmPerPixel));
-                RefreshRecords();
-
-                // 用户按「停止」结束的，不能报成"完成"也不能报成"中止+错误文本"
-                bool stoppedByUser = result.Error == "已按「停止」中止";
-                SetStatus(string.Format("{0}：{1} 步 / {2} 个动作 / {3}ms{4}   记录：{5}",
-                    stoppedByUser ? "已停止" : (dry ? "干跑完成" : "真实执行完成"),
-                    result.Steps, result.Actions, result.TotalMs,
-                    stoppedByUser || string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error,
-                    dir));
-            }
-            catch (Exception ex)
-            {
-                // 执行器内部已把算子异常转成 result.Error；能漏到这里的都是运行级故障（OOM/线程状态错乱等）。
-                // async void 里漏出去会直接冒到 Dispatcher 未处理异常，这里必须自己收口并留痕。
-                SetStatus("运行失败：" + ex.Message);
-                Vm.AppendLog("!! 运行失败：" + ex.Message);
-                VisionToolDemo.Vision.AppLog.Error("自动化：本轮运行抛出未处理异常", ex);
-            }
-            finally
-            {
-                SetEditingLocked(false);     // 无论正常结束还是异常，编辑入口都要放开
-                VisionToolDemo.Vision.Automation.UiWait.ShouldAbort = null;   // 摘掉：下一轮/其它流程别看到上一轮的标志
-                _logTimer?.Stop();
-                FlushLogOnce();          // 收尾再刷一次：定时器最后 120ms 内的行不能丢
-                _running = false;
-            }
-        }
-
-        /// <summary>
-        /// 运行期每步一行的日志回调：只写内存缓冲，**不碰界面**。
-        /// 界面刷新由 _logTimer（120ms）批量做：一次 Flush 一次绑定通知一次 ScrollToEnd。
-        /// </summary>
-        private void AppendLog(string line) => Vm.AppendLog(line);
+        // ================================================================ 运行期联锁
 
         /// <summary>
         /// 运行期把"会改图"的界面入口整体锁掉。
         ///
-        /// 执行器已经搬到后台线程，界面不再是"执行时被冻住所以改不了"。此时用户若添加/删除节点、
+        /// 执行器在后台线程跑，界面不再是"执行时被冻住所以改不了"。此时用户若添加/删除节点、
         /// 改参数、导入模板、换图或加载另一份配方，后台线程正在读的 Nodes/Params/模板 Mat 就会被改掉或释放 ——
         /// 轻则结果错乱，重则 Mat 已释放导致的崩溃。宁可拦入口，也不改数据（不加锁、不死等）。
         /// 「停止」和结果抽屉（日志/校验/记录）保持可用，界面上不会看起来像死了。
@@ -1533,176 +1187,31 @@ namespace VisionToolDemo.Wpf.Views
             catch (Exception ex)
             {
                 // 联锁失败不该让运行本身失败，但要留痕
-                VisionToolDemo.Vision.AppLog.Warn("自动化：设置运行期编辑锁失败", ex);
+                AppLog.Warn("自动化：设置运行期编辑锁失败", ex);
             }
         }
 
-        /// <summary>把缓冲刷进日志框并滚到末尾（有新内容才动界面）</summary>
-        private void FlushLogOnce()
-        {
-            if (!Vm.FlushLog()) return;
-            LogBox.ScrollToEnd();
-        }
-
-        private void UpdateStats(AutomationRunResult r)
-        {
-            string verdict = AutomationContext.FinalVerdict;
-            Vm.StatVerdict = verdict.Length == 0 ? (r.Ok ? "未判定" : "中止") : verdict;
-            StatVerdict.SetResourceReference(TextBlock.ForegroundProperty,
-                verdict == "NG" || (!r.Ok) ? "Ng" : verdict == "OK" ? "Ok" : "FgDim");
-            Vm.StatMs = r.TotalMs + " ms";
-            Vm.StatSteps = string.Format("{0} / {1}", r.Steps, r.Actions);
-            Vm.StatSkip = string.Format("{0} / {1}", r.SkippedActions, r.Ok ? 0 : 1);
-            Vm.StatNote = string.IsNullOrEmpty(r.Error)
-                ? string.Format("规则 {0} 条，不通过 {1} 条；变量 {2} 个",
-                    AutomationContext.RuleResults.Count,
-                    AutomationContext.RuleResults.Count(x => !x.Ok),
-                    AutomationContext.Variables.Count)
-                : "中止原因：" + r.Error;
-        }
-
-        private void UpdatePreview(AutomationRunResult r)
-        {
-            if (r == null)
-            {
-                PreviewImage.Source = null;
-                Vm.PreviewCaption = "还没运行";
-                return;
-            }
-            Mat src = null;
-            string what;
-            if (_selectedId > 0 && r.NodeImages.TryGetValue(_selectedId, out var nodeImg))
-            {
-                src = nodeImg;
-                what = string.Format("节点 #{0} 的处理结果", _selectedId);
-            }
-            else
-            {
-                src = r.FinalImage ?? r.InputImage;
-                what = r.FinalImage != null ? "最终结果图" : "输入图像";
-            }
-            PreviewImage.Source = MatImage.ToBitmapSource(src);
-            Vm.PreviewCaption = src == null
-                ? "这张图取不到"
-                : string.Format("{0}  {1}x{2}", what, src.Cols, src.Rows);
-        }
+        // ================================================================ 抽屉里的双击定位
 
         private void IssueList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (IssueList.SelectedItem == null) return;
-            var prop = IssueList.SelectedItem.GetType().GetProperty("NodeId");
-            if (prop == null) return;
-            int id = (int)(prop.GetValue(IssueList.SelectedItem) ?? 0);
-            if (id <= 0) return;
-            _selectedId = id;
-            RebuildCanvas();
-            BuildInspector();
-            SetStatus("已定位到节点 #" + id);
-        }
-
-        // ================================================================ 运行记录
-
-        private void RefreshRecords()
-        {
-            // 快速列表：只列目录（解析 event.json 要读几十个文件，放在每轮运行后做会卡）
-            var list = RunRecorder.ListFast(80).Select(r => new
-            {
-                Title = string.Format("{0}  {1}  {2}ms  {3} 步",
-                    r.Time.ToString("MM-dd HH:mm:ss"), (r.Verdict.Length > 0 ? r.Verdict : (r.Ok ? "完成" : "失败")),
-                    r.TotalMs, r.Steps),
-                Sub = r.Dir,
-                r.Dir,
-            }).ToList();
-            RecordList.ItemsSource = list;
-        }
-
-        private void BtnRefreshRec_Click(object sender, RoutedEventArgs e) => RefreshRecords();
-
-        private void BtnOpenRecDir_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                System.IO.Directory.CreateDirectory(RunRecorder.RootDir);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = RunRecorder.RootDir,
-                    UseShellExecute = true,
-                });
-            }
-            catch (Exception ex) { Error(ex.Message); }
+            if (IssueList.SelectedItem is not ViewModels.AutomationViewModel.IssueRow row) return;
+            if (row.NodeId <= 0) return;
+            Vm.SelectedId = row.NodeId;     // VM 发视觉/检查器信号
+            SetStatus("已定位到节点 #" + row.NodeId);
         }
 
         private void RecordList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (RecordList.SelectedItem == null) return;
-            var prop = RecordList.SelectedItem.GetType().GetProperty("Dir");
-            string dir = prop?.GetValue(RecordList.SelectedItem) as string;
-            if (string.IsNullOrEmpty(dir)) return;
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = dir, UseShellExecute = true });
-            }
-            catch (Exception ex) { Error(ex.Message); }
+            if (RecordList.SelectedItem is not ViewModels.AutomationViewModel.RecordRow row) return;
+            Vm.OpenRecordDir(row.Dir);
         }
 
-        // ================================================================ 图 / 布局 / JSON / 配方
-
-        private void SeedGraph()
-        {
-            if (_graph.Nodes.Count > 0) return;
-            var st = _graph.Add(AutoNodeKind.Start, 60, 60);
-            var en = _graph.Add(AutoNodeKind.End, 60, 200);
-            st.NextId = en.Id;
-        }
-
-        private void AutoLayout()
-        {
-            var start = _graph.Nodes.FirstOrDefault(n => n.Kind == AutoNodeKind.Start);
-            if (start == null) { Error("没有“开始”节点，无法自动布局"); return; }
-
-            var level = new Dictionary<int, int> { [start.Id] = 0 };
-            var order = new List<int>();
-            var q = new Queue<int>();
-            q.Enqueue(start.Id);
-            while (q.Count > 0)
-            {
-                int id = q.Dequeue();
-                order.Add(id);
-                var n = _graph.Get(id);
-                if (n == null) continue;
-                foreach (int nx in new[] { n.NextId, n.AltNextId })
-                {
-                    if (nx < 0 || _graph.Get(nx) == null) continue;
-                    int lv = level[id] + 1;
-                    if (!level.TryGetValue(nx, out int old) || lv > old) level[nx] = lv;
-                    if (!order.Contains(nx)) q.Enqueue(nx);
-                }
-            }
-            // 悬空节点放到最后
-            foreach (var n in _graph.Nodes.Where(x => !level.ContainsKey(x.Id)))
-            {
-                level[n.Id] = level.Values.DefaultIfEmpty(0).Max() + 1;
-                order.Add(n.Id);
-            }
-
-            var perLevel = new Dictionary<int, int>();
-            foreach (int id in order)
-            {
-                var n = _graph.Get(id);
-                if (n == null) continue;
-                int lv = level.TryGetValue(id, out int l) ? l : 0;
-                perLevel.TryGetValue(lv, out int row);
-                perLevel[lv] = row + 1;
-                n.X = 60 + lv * 270;
-                n.Y = 60 + row * 96;
-            }
-            RebuildCanvas();
-            SetStatus("已按拓扑分层自动布局");
-        }
+        // ================================================================ 图 / JSON / 示例 / 配方（对话框在视图，落盘在 VM）
 
         private void ShowJson()
         {
-            string json = ExportJson();
+            string json = Vm.ExportJson();
             var win = new Window
             {
                 Title = "节点图 JSON（可复制/保存，就是保存到文件的同一份）",
@@ -1739,10 +1248,6 @@ namespace VisionToolDemo.Wpf.Views
             win.ShowDialog();
         }
 
-        /// <summary>导出节点图 JSON（与旧版编辑器格式一致，保证与已有 .autograph.json 互通）</summary>
-        private string ExportJson()
-            => AutomationGraphIO.Export(_graph);
-
         private void SaveGraphFile()
         {
             var dlg = new SaveFileDialog
@@ -1752,9 +1257,7 @@ namespace VisionToolDemo.Wpf.Views
                 FileName = "工作流.autograph.json",
             };
             if (dlg.ShowDialog() != true) return;
-            VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName, ExportJson());
-            VisionToolDemo.Vision.Production.AuditLog.Write("保存节点图", dlg.FileName + " / " + _graph.Nodes.Count + " 个节点");
-            SetStatus("已保存：" + dlg.FileName);
+            Vm.SaveGraphTo(dlg.FileName);
         }
 
         private void LoadGraphFile()
@@ -1765,21 +1268,7 @@ namespace VisionToolDemo.Wpf.Views
                 Filter = "节点图 (*.autograph.json)|*.autograph.json|JSON|*.json|所有文件|*.*",
             };
             if (dlg.ShowDialog() != true) return;
-            LoadGraphFrom(dlg.FileName);
-        }
-
-        private void LoadGraphFrom(string path)
-        {
-            try
-            {
-                AutomationGraphIO.Import(_graph, System.IO.File.ReadAllText(path));
-                _selectedId = -1;
-                RebuildCanvas();
-                BuildInspector();
-                ValidateBeforeRun();
-                SetStatus("已加载：" + path);
-            }
-            catch (Exception ex) { Error("加载失败：" + ex.Message); }
+            Vm.LoadGraphFrom(dlg.FileName);
         }
 
         /// <summary>「示例」菜单：内置几个可直接载入的流程样本，免手搭节点图。</summary>
@@ -1830,7 +1319,7 @@ namespace VisionToolDemo.Wpf.Views
                     Margin = new Thickness(0, 6, 0, 0),
                 };
                 string json = sample.Json;
-                load.Click += (_, _) => { LoadSampleJson(json, sample.Title); win.Close(); };
+                load.Click += (_, _) => { Vm.ImportJson(json, sample.Title); win.Close(); };
                 sp.Children.Add(load);
                 card.Child = sp;
                 listPanel.Children.Add(card);
@@ -1839,21 +1328,6 @@ namespace VisionToolDemo.Wpf.Views
             panel.Children.Add(listHost);
             win.Content = panel;
             win.ShowDialog();
-        }
-
-        /// <summary>把一段节点图 JSON 载入画布（内置示例 / 粘贴的 JSON 共用）</summary>
-        private void LoadSampleJson(string json, string title)
-        {
-            try
-            {
-                AutomationGraphIO.Import(_graph, json);
-                _selectedId = -1;
-                RebuildCanvas();
-                BuildInspector();
-                ValidateBeforeRun();
-                SetStatus("已载入内置示例：" + title + "（干跑可安全试运行，真实执行会操作鼠标键盘）");
-            }
-            catch (Exception ex) { Error("载入示例失败：" + ex.Message); }
         }
 
         private void RecipeMenu()
@@ -1895,65 +1369,14 @@ namespace VisionToolDemo.Wpf.Views
                 FileName = "配方.recipe.json",
             };
             if (dlg.ShowDialog() != true) return;
-            var data = new Dictionary<string, object>();
-            foreach (var n in _graph.Nodes)
-            {
-                data[n.Id.ToString(CultureInfo.InvariantCulture)] = new
-                {
-                    kind = n.Kind.ToString(),
-                    op = n.OpName,
-                    @params = n.Params,
-                    text = _graph.GetNodeText(n.Id),
-                    key = _graph.GetNodeKey(n.Id),
-                    s2 = _graph.GetNodeString(n.Id, 2),
-                    s3 = _graph.GetNodeString(n.Id, 3),
-                };
-            }
-            VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName,
-                Newtonsoft.Json.JsonConvert.SerializeObject(data, Newtonsoft.Json.Formatting.Indented));
-            VisionToolDemo.Vision.Production.AuditLog.Write("保存配方", dlg.FileName);
-            SetStatus("配方已保存：" + dlg.FileName);
+            Vm.SaveRecipeTo(dlg.FileName);
         }
 
         private void ApplyRecipe()
         {
-            // 套用配方会批量覆盖节点参数：这是"把线调坏"的入口，必须工程师
-            if (!VisionToolDemo.Vision.Production.AccessControl.IsEngineer)
-            {
-                VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", "套用配方");
-                SetStatus("当前是「操作员」角色：套用配方需要工程师权限（到「设置」页切换）");
-                return;
-            }
             var dlg = new OpenFileDialog { Title = "套用配方", Filter = "配方 (*.recipe.json)|*.recipe.json|JSON|*.json|所有文件|*.*" };
             if (dlg.ShowDialog() != true) return;
-            try
-            {
-                var data = Newtonsoft.Json.JsonConvert
-                    .DeserializeObject<Dictionary<string, Newtonsoft.Json.Linq.JObject>>(
-                        System.IO.File.ReadAllText(dlg.FileName));
-                int applied = 0;
-                foreach (var kv in data)
-                {
-                    if (!int.TryParse(kv.Key, out int id)) continue;
-                    var n = _graph.Get(id);
-                    if (n == null) continue;
-                    var p = kv.Value["params"]?.ToObject<int[]>();
-                    if (p != null) n.Params = p;
-                    string text = kv.Value.Value<string>("text");
-                    string key = kv.Value.Value<string>("key");
-                    if (text != null) _graph.SetNodeText(id, text);
-                    if (key != null) _graph.SetNodeKey(id, key);
-                    string s2 = kv.Value.Value<string>("s2");
-                    string s3 = kv.Value.Value<string>("s3");
-                    if (s2 != null) _graph.SetNodeString(id, 2, s2);
-                    if (s3 != null) _graph.SetNodeString(id, 3, s3);
-                    applied++;
-                }
-                RebuildCanvas();
-                BuildInspector();
-                SetStatus(string.Format("配方已套用：命中 {0} 个节点（按节点 id 匹配，结构不同时只套用同 id 的节点）", applied));
-            }
-            catch (Exception ex) { Error("配方套用失败：" + ex.Message); }
+            Vm.ApplyRecipeFrom(dlg.FileName);   // 工程师权限闸门在 VM 里
         }
 
         private void Error(string message)
@@ -1961,14 +1384,11 @@ namespace VisionToolDemo.Wpf.Views
             SetStatus("出错：" + message);
             Ui.Notice(message, "出错了", true);
         }
+
         /// <summary>顶栏主题色点点击：应用主题并刷新本页色点（全软件风格统一）</summary>
         private void ThemeDot_Click(object sender, MouseButtonEventArgs e)
         {
             ThemeUi.ApplyFromClick(sender as Border, ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
         }
-
     }
 }
-
-
-

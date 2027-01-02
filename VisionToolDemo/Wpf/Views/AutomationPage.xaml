@@ -52,7 +52,8 @@
                     <TextBlock DockPanel.Dock="Top" Text="节点库" Style="{StaticResource SectionHeader}" />
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource FaintText}" Margin="0,0,0,8"
                                Text="搜索名称/分类；双击或拖到画布上添加。" TextWrapping="Wrap" />
-                    <TextBox x:Name="LibSearch" DockPanel.Dock="Top" Margin="0,0,0,8" />
+                    <TextBox x:Name="LibSearch" DockPanel.Dock="Top" Margin="0,0,0,8"
+                             Text="{Binding LibrarySearch, UpdateSourceTrigger=PropertyChanged}" />
                     <!-- 分类 chips：用 Grid 而不是 ItemsControl——
                          ItemsControl 会把 chip 包进 ContentPresenter，Grid.SetRow/SetColumn 打在
                          chip 上无效，胶囊会全叠在第一行（用户反馈"下面的标签看不到"） -->
@@ -67,6 +68,7 @@
                                 </Grid.ColumnDefinitions>
                             </Grid>
                             <ListBox x:Name="LibList" ItemContainerStyle="{StaticResource CardItem}"
+                                     ItemsSource="{Binding LibraryItems}"
                                      MouseDoubleClick="LibList_MouseDoubleClick"
                                      PreviewMouseMove="LibList_PreviewMouseMove"
                                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -148,7 +150,7 @@
                             <ColumnDefinition Width="300" />
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource InputBg}" CornerRadius="6" ClipToBounds="True">
-                            <Image x:Name="PreviewImage" Stretch="Uniform" Margin="6" />
+                            <Image x:Name="PreviewImage" Stretch="Uniform" Margin="6" Source="{Binding PreviewImage}" />
                         </Border>
                         <!-- 右侧统计面板：包进滚动条，窗口矮/卡片多时「规则 N 条」等底部行不会被裁掉 -->
                         <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -193,7 +195,8 @@
                              Text="{Binding LogText, Mode=OneWay}" />
                 </TabItem>
                 <TabItem Header="校验结果">
-                    <ListBox x:Name="IssueList" Margin="8" MouseDoubleClick="IssueList_MouseDoubleClick"
+                    <ListBox x:Name="IssueList" Margin="8" ItemsSource="{Binding Issues}"
+                             MouseDoubleClick="IssueList_MouseDoubleClick"
                              VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -211,7 +214,8 @@
                             <Button x:Name="BtnOpenRecDir" Content="打开记录目录" Style="{StaticResource FlatButton}" Command="{Binding OpenRecDirCommand}" />
                             <Button x:Name="BtnRefreshRec" Content="刷新" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Command="{Binding RefreshRecCommand}" />
                         </StackPanel>
-                        <ListBox x:Name="RecordList" MouseDoubleClick="RecordList_MouseDoubleClick"
+                        <ListBox x:Name="RecordList" ItemsSource="{Binding Records}"
+                                 MouseDoubleClick="RecordList_MouseDoubleClick"
                                  VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
