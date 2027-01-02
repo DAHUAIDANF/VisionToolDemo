@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 using VisionToolDemo.Vision;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -129,17 +130,21 @@ namespace VisionToolDemo.Vision.Tasks
                 return output;
             }
 
-            int searchPct = Clamp(Get(v, 0, 250), 100, 400);
-            int a0 = Clamp(Get(v, 1, -20), -180, 180);
-            int a1 = Clamp(Get(v, 2, 20), -180, 180);
+            // 取值走强类型层（P2）：10 个槽位换成命名字段。夹取由编解码按参数表 Min/Max 完成
+            // （与原先的 Clamp 同源），老配方短数组缺的位按槽位默认值补齐——原来 Get(v,i,def)
+            // 的第三个参数就是同一个默认值。"角度反了就互换"仍留在下面，那是业务规则。
+            LocateParams pr = ParamCodec.FromValues<LocateParams>(this, v);
+            int searchPct = pr.SearchPercent;
+            int a0 = pr.AngleLow;
+            int a1 = pr.AngleHigh;
             if (a1 < a0) (a0, a1) = (a1, a0);
-            int step = Clamp(Get(v, 3, 5), 1, 30);
-            int minScorePct = Clamp(Get(v, 4, 70), 30, 100);
-            bool subpix = Get(v, 5, 1) != 0;
-            int ds = Clamp(Get(v, 6, 2), 1, 4);
-            int refine = Clamp(Get(v, 7, 1), 0, 3);
-            int unit = Get(v, 8, 0);
-            int passPct = Clamp(Get(v, 9, 0), 0, 100);
+            int step = pr.AngleStep;
+            int minScorePct = pr.MinScore;
+            bool subpix = pr.SubPixel != 0;
+            int ds = pr.CoarseDownsample;
+            int refine = pr.RefineRounds;
+            int unit = pr.OutputUnit;
+            int passPct = pr.PassPercent;
 
             Mat gray = ToGray(srcMat);
             Mat tplGray = ToGray(TemplateMat);
@@ -396,9 +401,5 @@ namespace VisionToolDemo.Vision.Tasks
             double off = 0.5 * (left - right) / d;
             return Math.Abs(off) > 1 ? 0 : off;
         }
-
-        private static int Get(int[] v, int i, int def) => v != null && i < v.Length ? v[i] : def;
-
-        private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
     }
 }

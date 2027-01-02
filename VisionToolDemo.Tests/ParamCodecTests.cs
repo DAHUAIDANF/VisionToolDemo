@@ -353,5 +353,54 @@ namespace VisionToolDemo.Tests
             Assert.Equal(0, q.CountLimit);
             Assert.Equal(100000, q.AreaLimitX1000);
         }
+
+        [Fact(DisplayName = "真实算子：定位算子的 10 槽位与 LocateParams 形状一致，短数组按槽位默认值补齐")]
+        public void RealTask_Locate_LocateParams_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.LocateTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(LocateParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(10, defaults.Length);
+            LocateParams p = ParamCodec.FromValues<LocateParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 老配方只填 3 项：其余按槽位默认值补齐
+            LocateParams shortRecipe = ParamCodec.FromValues<LocateParams>(task, defaults.Take(3).ToArray());
+            Assert.Equal(defaults[3], shortRecipe.AngleStep);
+            Assert.Equal(defaults[9], shortRecipe.PassPercent);
+
+            // 编解码只做区间夹取，不替算子做"角度反了就互换"的业务规则
+            int[] swapped = (int[])defaults.Clone();
+            swapped[1] = 30;
+            swapped[2] = -30;
+            LocateParams q = ParamCodec.FromValues<LocateParams>(task, swapped);
+            Assert.Equal(30, q.AngleLow);
+            Assert.Equal(-30, q.AngleHigh);
+        }
+
+        [Fact(DisplayName = "真实算子：鼠标点击的 11 槽位与 MouseClickParams 形状一致，老 8 参配方补齐后 3 项")]
+        public void RealTask_MouseClick_MouseClickParams_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.MouseClickTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(MouseClickParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(11, defaults.Length);
+
+            // 旧图只有 8 个参数：后 3 项必须是 0/0/5，且不抛 IndexOutOfRange
+            MouseClickParams legacy = ParamCodec.FromValues<MouseClickParams>(task, defaults.Take(8).ToArray());
+            Assert.Equal(0, legacy.VarMode);
+            Assert.Equal(0, legacy.RandomMode);
+            Assert.Equal(5, legacy.RandomRadius);
+
+            // 越界值按各槽位 Min/Max 夹取（坐标范围 ±10000，随机半径下限 0）
+            int[] evil = (int[])defaults.Clone();
+            evil[1] = 999999;
+            evil[10] = -3;
+            MouseClickParams e = ParamCodec.FromValues<MouseClickParams>(task, evil);
+            Assert.Equal(10000, e.X);
+            Assert.Equal(0, e.RandomRadius);
+        }
     }
 }

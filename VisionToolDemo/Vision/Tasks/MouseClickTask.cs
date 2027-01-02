@@ -1,5 +1,6 @@
 ﻿using System;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -109,17 +110,19 @@ namespace VisionToolDemo.Vision.Tasks
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
 
-            int source = Math.Clamp(paramValues[0], 0, 1);
-            int x = paramValues[1], y = paramValues[2];
-            int dx = paramValues[3], dy = paramValues[4];
-            int btn = Math.Clamp(paramValues[5], 0, 2);
-            int mode = Math.Clamp(paramValues[6], 0, 2);
-            int waitMs = Math.Max(0, paramValues[7]);
-            // 新增参数：旧图（保存时只有 8 个参数）数组更短，越界读会抛
-            int varMode = paramValues.Length > 8 ? Math.Clamp(paramValues[8], 0, 2) : 0;
-            // 随机偏移：老图（8 参数）默认关闭
-            int randMode = paramValues.Length > 9 ? Math.Clamp(paramValues[9], 0, 1) : 0;
-            int randR = paramValues.Length > 10 ? Math.Max(0, paramValues[10]) : 5;
+            // 取值走强类型层（P2）：11 个槽位换成命名字段。夹取由编解码按参数表 Min/Max 完成；
+            // 老图（保存时只有 8 个参数）缺的后 3 位按槽位默认值补齐（0/0/5），
+            // 与原先 "paramValues.Length > N ? … : 常量" 逐项一致，不会越界读。
+            MouseClickParams mp = ParamCodec.FromValues<MouseClickParams>(this, paramValues);
+            int source = mp.Source;
+            int x = mp.X, y = mp.Y;
+            int dx = mp.OffsetX, dy = mp.OffsetY;
+            int btn = mp.Button;
+            int mode = mp.ClickMode;
+            int waitMs = mp.WaitMs;
+            int varMode = mp.VarMode;
+            int randMode = mp.RandomMode;
+            int randR = mp.RandomRadius;
 
             int sx, sy;
             string origin;
