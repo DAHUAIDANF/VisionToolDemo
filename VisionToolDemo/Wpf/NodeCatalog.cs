@@ -82,6 +82,7 @@ namespace VisionToolDemo.Wpf
             AddKind(AutoNodeKind.SerialSend, "采集", "串口发送：发报文到已连接串口，可选等应答 → 全局变量");
             AddKind(AutoNodeKind.SerialReceive, "采集", "串口接收：只读串口（称重表连续输出、扫码枪触发输出）");
             AddKind(AutoNodeKind.ModbusSlaveWrite, "采集", "Modbus从站写：把结果放进本机从站寄存器，等注塑机/上位机来读（采集页先启动从站）");
+            AddKind(AutoNodeKind.OpcServerWrite, "采集", "OPC服务端写：把结果放进本机 OPC UA 服务端节点（判定/结果1-8/说明/时间），等上位机或 MES 用标准 OPC UA 客户端来读（采集页先启动OPC服务）");
             AddKind(AutoNodeKind.Match, "定位匹配", "用模板匹配找目标，输出中心坐标");
             AddKind(AutoNodeKind.Ocr, "识别", "字符识别（OCR），文字进变量");
             AddKind(AutoNodeKind.Rule, "判定", "一条规则：数值范围/等于/包含/非空/下限");

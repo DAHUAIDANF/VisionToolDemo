@@ -50,6 +50,8 @@
          Client 依赖 Core/Types；Configuration 提供 ApplicationConfiguration 与证书存储 -->
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.4.372.107" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.4.372.107" />
+    <!-- OPC UA 服务端：让上位机/MES 用标准 OPC UA 客户端读走本机结果（1.4.372 = LTS，与客户端同版本） -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.4.372.107" />
   </ItemGroup>
 
   <!-- net48 时代的 ClickOnce/Settings/Resources 已不再使用（Settings.Designer.cs 依赖 System.Configuration），

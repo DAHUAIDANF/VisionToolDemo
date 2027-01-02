@@ -83,6 +83,9 @@ namespace VisionToolDemo.Vision.External
         /// </summary>
         public static ModbusTcpServer ModbusServer;
 
+        /// <summary>OPC UA 服务端（本软件当数据源，上位机/MES 来读；null = 未启动）</summary>
+        public static OpcUaServer OpcServer;
+
         /// <summary>断开所有外部连接（窗口关闭时调用，避免残留句柄）</summary>
         public static void DisconnectAll()
         {
@@ -104,6 +107,8 @@ namespace VisionToolDemo.Vision.External
                 Mqtt = null;
                 try { Opc?.Dispose(); } catch { }
                 Opc = null;
+                try { OpcServer?.Dispose(); } catch { }
+                OpcServer = null;
             }
             CommLog.Write("SYS", "已断开全部外部连接");
         }

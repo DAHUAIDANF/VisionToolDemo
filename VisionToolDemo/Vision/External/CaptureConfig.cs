@@ -45,6 +45,9 @@ namespace VisionToolDemo.Vision.External
         public int TcpPort { get; set; } = 1024;
         /// <summary>Modbus TCP 从站监听端口（本软件当被读方；1502 = 非特权端口，现场常用）</summary>
         public int ModbusPort { get; set; } = 1502;
+
+        /// <summary>OPC UA 服务端监听端口（本软件当被读方；4841 = 与常见 4840 错开，避免同机冲突）</summary>
+        public int OpcServerPort { get; set; } = 4841;
         public string UdpIp { get; set; } = "127.0.0.1";
         public int UdpPort { get; set; } = 5000;
         public string SerialCom { get; set; } = "COM3";

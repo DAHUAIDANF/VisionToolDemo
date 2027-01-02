@@ -16,6 +16,16 @@ namespace VisionToolDemo.Vision.Tasks
     ///   · 连通域 —— 字符之间不相连时最稳，能自动处理字距不均
     ///   · 垂直投影 —— 字符粘连或笔画断裂时按列投影的"谷底"切，更鲁棒
     /// </summary>
+    /// <summary>一个识别出来的字符：内容 + 图上框 + 置信度（0~1）。</summary>
+    public sealed class OcrChar
+    {
+        public char Ch { get; }
+        public Rect Box { get; }
+        public double Conf { get; }
+
+        public OcrChar(char ch, Rect box, double conf) { Ch = ch; Box = box; Conf = conf; }
+    }
+
     public class OcrTask : IVisionTask, IResultReporter, IStructuredResult, Automation.IStringParamTask
     {
         public string TaskName => "字符识别OCR";
@@ -39,6 +49,9 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>切分出的字符数</summary>
         public int CharCount { get; private set; }
+
+        /// <summary>最近一次识别的字符明细（内容/框/置信度），供 OCV 与结果面板定位使用</summary>
+        public IReadOnlyList<OcrChar> LastChars { get; private set; } = Array.Empty<OcrChar>();
 
         /// <summary>每个字符的置信度</summary>
         public double[] Confidences { get; private set; } = [];
@@ -413,6 +426,9 @@ namespace VisionToolDemo.Vision.Tasks
             Confidences = new double[chars.Count];
             for (int i = 0; i < chars.Count; i++) Confidences[i] = chars[i].conf;
             CharCount = chars.Count;
+            // 暴露字符级结果：OCV（字符校验）要知道"第几个字错了、错在哪里"，
+            // 只有整串文本无法定位到具体位置，现场也没法据此调曝光或换字模。
+            LastChars = chars.ConvertAll(c => new OcrChar(c.ch, c.box, c.conf));
             double sum = 0, min = double.MaxValue;
             foreach (var (_, _, conf, _) in chars) { sum += conf; if (conf < min) min = conf; }
             MeanConfidence = sum / chars.Count;

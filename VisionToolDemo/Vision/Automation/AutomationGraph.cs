@@ -53,6 +53,7 @@ namespace VisionToolDemo.Vision.Automation
         SerialSend,     // 串口发送（同上，走采集页已连接的串口）
         SerialReceive,  // 串口接收（只读）
         ModbusSlaveWrite, // Modbus 从站写（把结果放进自己的寄存器，等外部主站来读）
+        OpcServerWrite, // OPC UA 服务端写（把结果放进自己的节点，等上位机/MES 来读）
     }
 
     /// <summary>一个自动化节点</summary>
@@ -126,6 +127,7 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.SerialSend => "串口发送",
             AutoNodeKind.SerialReceive => "串口接收",
             AutoNodeKind.ModbusSlaveWrite => "Modbus从站写",
+            AutoNodeKind.OpcServerWrite => "OPC服务端写",
             _ => "结束",
         };
 
@@ -164,6 +166,7 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.SerialSend => "串口发送",
             AutoNodeKind.SerialReceive => "串口接收",
             AutoNodeKind.ModbusSlaveWrite => "Modbus从站写",
+            AutoNodeKind.OpcServerWrite => "OPC服务端写",
             _ => null,      // VisionOp 的算子由节点自带的 OpName 决定
         };
 
@@ -272,6 +275,10 @@ namespace VisionToolDemo.Vision.Automation
             AutoNodeKind.ModbusSlaveWrite =>
             [
                 ("变量名", "来源=变量时，把这个变量的值写进从站寄存器（多个值用逗号分隔 → 连续地址）", false),
+            ],
+            AutoNodeKind.OpcServerWrite =>
+            [
+                ("变量名 / 说明文字", "写入项=说明时这里就是要发的文字；其余项填变量名（来源=变量时用）", false),
             ],
             _ => [],
         };

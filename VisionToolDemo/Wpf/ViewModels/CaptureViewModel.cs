@@ -91,6 +91,8 @@ namespace VisionToolDemo.Wpf.ViewModels
             _testPlcRead = new RelayCommand(TestPlcRead);
             _startModbusSlave = new RelayCommand(StartModbusSlave);
             _stopModbusSlave = new RelayCommand(StopModbusSlave);
+            _startOpcServer = new RelayCommand(StartOpcServer);
+            _stopOpcServer = new RelayCommand(StopOpcServer);
             _testPlcWrite = new RelayCommand(TestPlcWrite);
             _connectGen = new RelayCommand(ConnectGeneric, () => !IsGenBusy);
             _disconnectGen = new RelayCommand(DisconnectGeneric, () => !IsGenBusy);
@@ -481,6 +483,49 @@ namespace VisionToolDemo.Wpf.ViewModels
             }
         }
 
+        /// <summary>启动 OPC UA 服务端：上位机/MES 用标准 OPC UA 客户端读走结果</summary>
+        private void StartOpcServer()
+        {
+            try
+            {
+                int port = ParseInt(OpcServerPortText, 4841);
+                if (port < 1 || port > 65535)
+                {
+                    OpcServerStatus = "端口非法（1~65535）：" + OpcServerPortText;
+                    return;
+                }
+                if (CommHub.OpcServer != null && CommHub.OpcServer.Running && CommHub.OpcServer.Port != port)
+                {
+                    CommHub.OpcServer.Stop();
+                    CommHub.OpcServer = null;
+                }
+                CommHub.OpcServer ??= new OpcUaServer(port);
+                string err = CommHub.OpcServer.Start();
+                OpcServerStatus = err ?? ("已启动，端点 " + CommHub.OpcServer.EndpointUrl +
+                    "（节点：判定/结果1~8/说明/时间，安全策略 None + 匿名）");
+            }
+            catch (Exception ex)
+            {
+                OpcServerStatus = "启动失败：" + ex.Message;
+                AppLog.Warn("OPC UA 服务端启动失败", ex);
+            }
+        }
+
+        private void StopOpcServer()
+        {
+            try
+            {
+                int port = CommHub.OpcServer?.Port ?? 0;
+                CommHub.OpcServer?.Stop();
+                OpcServerStatus = "已停止（端口 " + port + " 已释放）";
+            }
+            catch (Exception ex)
+            {
+                OpcServerStatus = "停止失败：" + ex.Message;
+                AppLog.Warn("OPC UA 服务端停止失败", ex);
+            }
+        }
+
         private void TestPlcRead()
         {
             CaptureConfig cfg = CollectConfig();
@@ -653,6 +698,17 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         /// <summary>从站状态说明（含端口/连接数/错误数，粘贴给电气工程师就能定位问题）</summary>
         public string ModbusSlaveStatus { get => _modbusSlaveStatus; set => Set(ref _modbusSlaveStatus, value); }
+
+        // ---- OPC UA 服务端（上位机/MES 来读，带节点名与类型）----
+        private string _opcServerPortText = "4841";
+
+        /// <summary>OPC UA 服务端监听端口（文本输入，保存时解析；非法值回落到 4841）</summary>
+        public string OpcServerPortText { get => _opcServerPortText; set => Set(ref _opcServerPortText, value); }
+
+        private string _opcServerStatus = "未启动";
+
+        /// <summary>OPC UA 服务端状态（含端点地址，直接粘给上位机工程师就能连）</summary>
+        public string OpcServerStatus { get => _opcServerStatus; set => Set(ref _opcServerStatus, value); }
 
         private string _genUdpIp = "";
         public string GenUdpIp { get => _genUdpIp; set => Set(ref _genUdpIp, value); }
@@ -1203,6 +1259,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             GenTcpIp = cfg.TcpIp;
             GenTcpPortText = cfg.TcpPort.ToString(CultureInfo.InvariantCulture);
             ModbusSlavePortText = (cfg.ModbusPort > 0 ? cfg.ModbusPort : 1502).ToString(CultureInfo.InvariantCulture);
+            OpcServerPortText = (cfg.OpcServerPort > 0 ? cfg.OpcServerPort : 4841).ToString(CultureInfo.InvariantCulture);
             GenUdpIp = cfg.UdpIp;
             GenUdpPortText = cfg.UdpPort.ToString(CultureInfo.InvariantCulture);
             GenCom = cfg.SerialCom;
@@ -1260,6 +1317,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             cfg.TcpIp = (GenTcpIp ?? "").Trim();
             cfg.TcpPort = ParseInt(GenTcpPortText, 1024);
             cfg.ModbusPort = ParseInt(ModbusSlavePortText, 1502);
+            cfg.OpcServerPort = ParseInt(OpcServerPortText, 4841);
             cfg.UdpIp = (GenUdpIp ?? "").Trim();
             cfg.UdpPort = ParseInt(GenUdpPortText, 5000);
             cfg.SerialCom = (GenCom ?? "").Trim();
@@ -1397,6 +1455,8 @@ namespace VisionToolDemo.Wpf.ViewModels
         private readonly RelayCommand _testPlcRead;
         private readonly RelayCommand _startModbusSlave;
         private readonly RelayCommand _stopModbusSlave;
+        private readonly RelayCommand _startOpcServer;
+        private readonly RelayCommand _stopOpcServer;
         private readonly RelayCommand _testPlcWrite;
         private readonly RelayCommand _connectGen;
         private readonly RelayCommand _disconnectGen;
@@ -1425,6 +1485,12 @@ namespace VisionToolDemo.Wpf.ViewModels
         public System.Windows.Input.ICommand StartModbusSlaveCommand => _startModbusSlave;
 
         public System.Windows.Input.ICommand StopModbusSlaveCommand => _stopModbusSlave;
+
+        /// <summary>启动 OPC UA 服务端（上位机/MES 来读）</summary>
+        public System.Windows.Input.ICommand StartOpcServerCommand => _startOpcServer;
+
+        /// <summary>停止 OPC UA 服务端</summary>
+        public System.Windows.Input.ICommand StopOpcServerCommand => _stopOpcServer;
         public System.Windows.Input.ICommand TestPlcWriteCommand => _testPlcWrite;
         public System.Windows.Input.ICommand ConnectGenericCommand => _connectGen;
         public System.Windows.Input.ICommand DisconnectGenericCommand => _disconnectGen;

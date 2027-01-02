@@ -321,6 +321,22 @@
                         <TextBlock Grid.Column="4" Text="{Binding ModbusSlaveStatus}" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
                     </Grid>
 
+                    <!-- OPC UA 服务端：上位机/MES 用标准 OPC UA 客户端读走结果（带节点名与类型，比 Modbus 好对接） -->
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="OPC服务端口" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox Grid.Column="1" Width="72" Text="{Binding OpcServerPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="本软件作为 OPC UA 服务端监听的端口（默认 4841，与常见的 4840 错开避免和别的 OPC UA 服务冲突）" />
+                        <Button Grid.Column="2" Content="启动OPC服务" Style="{StaticResource FlatButton}" Height="30" Margin="8,0,0,0" Command="{Binding StartOpcServerCommand}" ToolTip="启动后上位机/MES 连 opc.tcp://本机IP:端口 即可读走「判定 / 结果1~8 / 说明 / 时间」，安全策略 None + 匿名（内网产线用）" />
+                        <Button Grid.Column="3" Content="停止" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding StopOpcServerCommand}" />
+                        <TextBlock Grid.Column="4" Text="{Binding OpcServerStatus}" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
                     <!-- 串口参数 -->
                     <Grid x:Name="GenSerialRow" Margin="0,10,0,0" Visibility="{Binding GenSerialRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>

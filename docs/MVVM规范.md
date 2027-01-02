@@ -33,7 +33,7 @@
 | HistoryPage | 9 | 147 | HistoryViewModel 258 | 达标 |
 | CatalogPage | 6 | 74 | CatalogViewModel 214 | 达标 |
 | HelpPage | 7 | 23 | HelpViewModel 208 | 达标 |
-| **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
+| **CapturePage（采集与通信）** | **104** | **78**（原 1042） | **CaptureViewModel 1553** | **第 1 批完成** |
 | **TrainPage（训练）** | **54** | **703**（原 1960） | **TrainViewModel 1536** | **第 2 批完成** |
 | **AutomationPage（自动化）** | **13** | **1394**（原 1974） | **AutomationViewModel 1037** | **第 3 批完成** |
 | **PipelinePage（视觉流水线）** | **30** | **2610**（原 3318） | **PipelineViewModel 1409** | **第 4/5/6 批完成** |
@@ -99,6 +99,11 @@ code-behind 2747 → 2611 行，VM 1161 → 1355 行。
   这是业务收尾不是窗口动作，原来直接写在 `Closed` 事件里。
 - 导航高亮删掉 View 里那份"key → 按钮"字典，改成遍历 `NavHost` 按各按钮自己的
   `CommandParameter` 比对 —— 页面清单的唯一来源变成 VM 的 `PageTitles`，增删页面不会漏改两处。
+
+> 2027-01 增量：采集页新增 Modbus 从站与 OPC UA **服务端**（两类"本软件当被读方"的能力）。
+> 启停命令、端口文本、状态文本全部在 `CaptureViewModel`（`StartOpcServerCommand` / `OpcServerStatus` 等），
+> XAML 只做 `{Binding}`；服务端实例挂 `CommHub.OpcServer`，随 `DisconnectAll()` 释放。
+> 通信类**算子**（TCP/串口收发、Modbus 从站写、OPC 服务端写）不是 UI，仍走 `Vision/Tasks` + `AutomationGraph` 的节点约定，不进 ViewModel。
 
 ## 3. 分批计划（每批独立可编译、可验收）
 
