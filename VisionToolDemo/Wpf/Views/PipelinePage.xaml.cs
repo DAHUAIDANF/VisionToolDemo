@@ -387,9 +387,12 @@ namespace VisionToolDemo.Wpf.Views
         {
             if (_editing == null) { Warn("先在链里选中一个需要模板的算子（例如「模板匹配」）"); return; }
             if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
-            var source = CurrentDisplayMat();
-            if (source == null || source.Empty()) { Warn("先打开一张图片"); return; }
-            if (Vm.SetTemplateFromSelection(_editing, source, SelectionRectOn(source)))
+            var shown = CurrentDisplayMat();            // 选区是在这张图上画的，坐标属于它
+            if (shown == null || shown.Empty()) { Warn("先打开一张图片"); return; }
+            // 显示图可能是带前一步标注的结果图：能映射回原图就从原图裁，别把标注当模板内容
+            var source = Vm.CleanTemplateSource(shown, out bool clean);
+            if (Vm.SetTemplateFromSelection(_editing, source, SelectionRectOn(shown),
+                    clean ? "取自原图同位置，不含上一步标注" : "该步显示图与原图尺寸不同，含上一步标注"))
                 ChainList.SelectedItem = _editing;
         }
 
@@ -639,10 +642,13 @@ namespace VisionToolDemo.Wpf.Views
                 }
                 case ViewModels.PanelActionKind.用选区当模板:
                 {
-                    var source = CurrentDisplayMat();      // 选区是在这张图上画的，就从它裁
-                    if (source == null || source.Empty()) { Warn("先打开一张图片"); return; }
+                    var shown = CurrentDisplayMat();      // 选区是在这张图上画的，坐标属于它
+                    if (shown == null || shown.Empty()) { Warn("先打开一张图片"); return; }
                     if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
-                    Vm.SetTemplateFromSelection(step, source, SelectionRectOn(source));
+                    // 显示图可能是带前一步标注的结果图：能映射回原图就从原图裁，别把标注当模板内容
+                    var source = Vm.CleanTemplateSource(shown, out bool clean);
+                    Vm.SetTemplateFromSelection(step, source, SelectionRectOn(shown),
+                        clean ? "取自原图同位置，不含上一步标注" : "该步显示图与原图尺寸不同，含上一步标注");
                     break;
                 }
                 case ViewModels.PanelActionKind.清除模板:

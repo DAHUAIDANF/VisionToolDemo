@@ -666,7 +666,7 @@ namespace VisionToolDemo.Wpf.ViewModels
         }
 
         /// <summary>把选区裁成模板套到某步上（rect 为原图像素矩形，source 为原图）</summary>
-        public bool SetTemplateFromSelection(ChainStep step, Mat source, OpenCvSharp.Rect rect)
+        public bool SetTemplateFromSelection(ChainStep step, Mat source, OpenCvSharp.Rect rect, string originNote = null)
         {
             if (step == null) { Warn("先在链里选中一个需要模板的算子（例如「模板匹配」）"); return false; }
             var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);
@@ -683,8 +683,34 @@ namespace VisionToolDemo.Wpf.ViewModels
                 step.Template = patch.Clone();
             }
             RefreshChain();
-            SetStatus(string.Format("已把选区 {0}x{1} 设为「{2}」的模板", rect.Width, rect.Height, step.OpName));
+            SetStatus(string.Format("已把选区 {0}x{1} 设为「{2}」的模板{3}", rect.Width, rect.Height, step.OpName,
+                string.IsNullOrEmpty(originNote) ? "" : "（" + originNote + "）"));
             return true;
+        }
+
+        /// <summary>
+        /// 取"用图上选区当模板"该从哪张图裁像素。
+        ///
+        /// 为什么要拦一道：选区是在当前**显示图**上画的，而显示图常常是某一步的结果图 ——
+        /// 上面已经被前一步烧进了框线、十字、命中点。直接把这块带标注的图存成模板，
+        /// 等于让下一步去自己的搜索图里找"上一步那次检测留下的标注位置"：
+        /// 同一张图上当然配得上（标注就在同一个地方），换成下一张图、标注位置一挪就配不上，
+        /// 表现为"同一套参数换张图分数掉一半"。模板必须是干净像素。
+        ///
+        /// 干净像素只存在于真正的原图（_srcMat）里：各步的 Input/Output 都是"原图 + 前序标注"的链条。
+        /// 所以显示图与原图同尺寸时，改从原图的同一矩形裁（坐标系统一致，这套链没有改变几何）；
+        /// 尺寸不同（链里有裁剪/缩放/拼接）时坐标映射不成立，只能退回显示图。
+        /// </summary>
+        /// <param name="clean">出参：返回的图是否确定不含标注（供状态栏如实提示，不虚报也不必虚警）</param>
+        public Mat CleanTemplateSource(Mat displayed, out bool clean)
+        {
+            clean = true;
+            if (!MatAlive(displayed)) return displayed;
+            if (ReferenceEquals(displayed, _srcMat)) return displayed;      // 显示的就是原图，本来就干净
+            if (MatAlive(_srcMat) && _srcMat.Cols == displayed.Cols && _srcMat.Rows == displayed.Rows)
+                return _srcMat;                                             // 同尺寸：坐标一一对应，换成原图的同一块
+            clean = false;                                                  // 尺寸变了：没法映射，只能带标注
+            return displayed;
         }
 
         /// <summary>导入模板图文件到某步</summary>

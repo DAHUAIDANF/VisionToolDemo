@@ -260,5 +260,51 @@ namespace VisionToolDemo.Tests
             // 没有算子（空链步）不能抛
             Assert.Empty(PipelineViewModel.NumericParamSlots(new PipelineViewModel.ChainStep()));
         }
+
+        /// <summary>
+        /// "用图上选区当模板"的取图来源：显示图是带前一步标注的结果图时，必须退回原图裁同一矩形。
+        /// 实机：几何定位 → 形状匹配 两步链，在第 2 步的结果图上拉框设模板，存下来的模板带着
+        /// 第 1 步的绿框和黄十字；同一张图上匹配还行，换张图标注位置一挪分数就掉。
+        /// </summary>
+        [Fact(DisplayName = "取模板来源：同尺寸退回原图，尺寸变了才用显示图，没图不抛")]
+        public void CleanTemplateSource_同尺寸退回原图_尺寸不同用显示图()
+        {
+            Mat src = null, annotated = null, resized = null;
+            try
+            {
+                src = new Mat(64, 64, MatType.CV_8UC3, new Scalar(10, 20, 30));
+                annotated = new Mat(64, 64, MatType.CV_8UC3, new Scalar(10, 20, 30));
+                Cv2.Rectangle(annotated, new OpenCvSharp.Rect(8, 8, 20, 20), Scalar.LimeGreen, 1);   // 假装前一步的框
+                resized = new Mat(32, 32, MatType.CV_8UC3, new Scalar(10, 20, 30));
+
+                var vm = new PipelineViewModel();
+                vm.SetInputImage(src, "chip_00.bmp");
+
+                // 显示的是某步结果图（同尺寸）→ 退回原图，不能拿带框的这张去当模板
+                Assert.Same(vm.SourceMat, vm.CleanTemplateSource(annotated, out bool cleanAnnotated));
+                Assert.True(cleanAnnotated, "退回原图裁出来的块是干净的，状态栏不能误报\"含标注\"");
+
+                // 显示的就是原图 → 原样返回，也不算"含标注"
+                Assert.Same(vm.SourceMat, vm.CleanTemplateSource(vm.SourceMat, out bool cleanSrc));
+                Assert.True(cleanSrc, "原图本身就不带标注");
+
+                // 链里改过尺寸（裁剪/缩放）→ 坐标映射不成立，只能用它自己，并如实说"含标注"
+                Assert.Same(resized, vm.CleanTemplateSource(resized, out bool cleanResized));
+                Assert.False(cleanResized, "坐标对不上时必须如实提示，不能假装干净");
+
+                // 没图 / 已释放：原样返回，不抛
+                var empty = new PipelineViewModel();
+                Assert.Null(empty.CleanTemplateSource(null, out bool cleanNull));
+                Assert.True(cleanNull);
+                Assert.Same(annotated, empty.CleanTemplateSource(annotated, out bool cleanNoSrc));
+                Assert.False(cleanNoSrc, "没有原图可比对时无法替换，必须按\"可能含标注\"如实提示");
+            }
+            finally
+            {
+                src?.Dispose();
+                annotated?.Dispose();
+                resized?.Dispose();
+            }
+        }
     }
 }
