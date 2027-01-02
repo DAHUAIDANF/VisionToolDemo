@@ -15,6 +15,33 @@ namespace VisionToolDemo.Tests
         private static ResultItem Info(string n, string v) => new ResultItem(n, v, "", ResultState.Info);
 
         [Fact]
+        public void 结果行能不能接参数_只看值是不是数字()
+        {
+            var steps = new List<ChainStepResult>
+            {
+                new ChainStepResult
+                {
+                    OpName = "定位", Ms = 5, Ok = true,
+                    Results =
+                    {
+                        Info("中心X", "321.6"),      // 数字：可以接
+                        Info("判定", "OK"),          // 文字：接不了
+                        Info("尺寸", "12x5"),        // 不是单个数字：接不了
+                        Info("说明", "—"),           // 占位符：接不了
+                    },
+                },
+            };
+            var rows = ResultReport.Build(steps).Rows;
+
+            Assert.True(rows[0].IsNumeric);
+            Assert.False(rows[1].IsNumeric);
+            Assert.False(rows[2].IsNumeric);
+            Assert.False(rows[3].IsNumeric);
+            Assert.Equal(0, rows[0].StepIndex);      // Step 是 1 基给人看的，StepIndex 是 0 基给绑定用的
+            Assert.Equal(1, rows[0].Step);
+        }
+
+        [Fact]
         public void 全部合格_判OK且计数正确()
         {
             var steps = new List<ChainStepResult>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace VisionToolDemo.Vision
 {
@@ -37,6 +38,16 @@ namespace VisionToolDemo.Vision
 
         /// <summary>这一行是否带图像位置（带位置的行在图上点得出来，界面据此决定要不要响应）</summary>
         public bool HasPos => Item != null && !double.IsNaN(Item.X) && !double.IsNaN(Item.Y);
+
+        /// <summary>步骤下标（0 基）。Step 是 1 基给人看的，绑定时要用 0 基</summary>
+        public int StepIndex => Step - 1;
+
+        /// <summary>
+        /// 这一行的值能不能当参数用："1.23" 可以，"OK"/"12x5"/"—" 不行。
+        /// 面板据此决定"⇦ 接参数"按钮亮不亮 —— 让接不上的行也亮着，点完只会得到一句报错。
+        /// </summary>
+        public bool IsNumeric =>
+            double.TryParse((Value ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 
         public string Where => $"{Step}. {OpName}";
     }

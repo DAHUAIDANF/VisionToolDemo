@@ -200,5 +200,33 @@ namespace VisionToolDemo.Tests
             step.Ms = 5;
             Assert.Contains("5ms", step.Sub);
         }
+
+        [Fact(DisplayName = "接参数目标：文本槽位不出现在菜单里，包装型 ROI 的 5 项追加在末尾")]
+        public void NumericParamSlots_SkipsText_AppendsRoi()
+        {
+            // 带文本参数的算子：它的文本槽位不能出现在"接参数"菜单里（文字参数接数字没意义）
+            var qr = new QrCodeGenTask();
+            var qrStep = new PipelineViewModel.ChainStep { Task = qr, OpName = qr.TaskName };
+            var qrSlots = PipelineViewModel.NumericParamSlots(qrStep);
+            int[] textIdx = qr.ParamDescriptions
+                .Select((d, i) => (d, i)).Where(x => x.d.TextDefault != null).Select(x => x.i).ToArray();
+            Assert.NotEmpty(textIdx);
+            Assert.All(textIdx, i => Assert.DoesNotContain(qrSlots, s => s.Index == i));
+            Assert.NotEmpty(qrSlots);
+
+            // 包装型 ROI 的算子（SupportRoi，参数表里没有 ROI）：末尾 5 项（启用区域/X/Y/宽/高）也要能接
+            // —— 用上游结果定 ROI 是常见用法
+            var bil = new BilateralFilterTask();
+            var bilStep = new PipelineViewModel.ChainStep { Task = bil, OpName = bil.TaskName };
+            var bilSlots = PipelineViewModel.NumericParamSlots(bilStep);
+            int defsCount = bil.ParamDescriptions.Length;
+            Assert.Equal(defsCount + 5, bilSlots.Count);
+            Assert.StartsWith("启用区域", bilSlots[defsCount].Label);
+            for (int k = 0; k < 5; k++)
+                Assert.Equal(defsCount + k, bilSlots[defsCount + k].Index);
+
+            // 没有算子（空链步）不能抛
+            Assert.Empty(PipelineViewModel.NumericParamSlots(new PipelineViewModel.ChainStep()));
+        }
     }
 }

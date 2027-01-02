@@ -502,6 +502,20 @@
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="状态" Binding="{Binding StateText}" Width="*" />
+                            <!-- 反向入口：从结果直接接到某个参数（不必先记住名字再回参数面板选）。
+                                 只有值是数字的行才显示按钮，文字项（OK/—）接上去也没用。 -->
+                            <DataGridTemplateColumn Header="接参数" Width="52">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="⇦ 接参数" Style="{StaticResource FlatButton}"
+                                                Padding="4,0" FontSize="10" HorizontalAlignment="Center"
+                                                Tag="{Binding}"
+                                                ToolTip="把这一项接到「当前选中步骤」的某个数值参数上"
+                                                Visibility="{Binding IsNumeric, Converter={StaticResource BoolToVis}}"
+                                                Click="ResultBind_Click" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow">

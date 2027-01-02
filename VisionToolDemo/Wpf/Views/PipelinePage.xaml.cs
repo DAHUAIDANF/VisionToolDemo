@@ -776,6 +776,55 @@ namespace VisionToolDemo.Wpf.Views
             if (ParamsVm.Unbind(row)) row.RefreshBinding();
         }
 
+        /// <summary>
+        /// 结果面板的「⇦ 接参数」：把这一项接到**当前选中步骤**的某个数值参数上。
+        ///
+        /// 与参数面板上的「⇦ 接上游结果」是同一个动作的两个方向：
+        /// 一个从"参数要找来源"出发，一个从"看到结果想用它"出发。现场看着结果图
+        /// 决定"这个中心X 要给下一步"的时候，走这条路更顺。
+        /// </summary>
+        private void ResultBind_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is FrameworkElement fe) || !(fe.Tag is ResultRow row)) return;
+            ChainStep step = _paramStep ?? Vm.SelectedStep;
+            if (step == null)
+            {
+                Warn("先在链里选中「要接参数的那一步」，再点结果行的 ⇦ 接参数");
+                return;
+            }
+            var slots = ViewModels.PipelineViewModel.NumericParamSlots(step);
+            if (slots.Count == 0)
+            {
+                Warn("当前这一步没有可接的数值参数（全是文本参数，或算子还没有参数）");
+                return;
+            }
+
+            var menu = new ContextMenu();
+            int stepNo = 0;
+            for (int i = 0; i < Vm.Chain.Count; i++) if (ReferenceEquals(Vm.Chain[i], step)) { stepNo = i + 1; break; }
+            menu.Items.Add(new MenuItem
+            {
+                Header = string.Format("接到第 {0} 步 · {1}", stepNo, step.OpName),
+                IsEnabled = false,
+            });
+            foreach (var (index, label) in slots)
+            {
+                var item = new MenuItem { Header = label };
+                int paramIndex = index;
+                item.Click += (_, _) =>
+                {
+                    string err = Vm.SetBinding(step, paramIndex, row.StepIndex, row.Name);
+                    if (err != null) { Warn(err); return; }
+                    // 参数面板正显示这一步时就地刷新，省得切走再切回来才看见绑定小字
+                    if (ReferenceEquals(_paramStep, step))
+                        foreach (var r in ParamsVm.Rows) if (r.Index == paramIndex) r.RefreshBinding();
+                };
+                menu.Items.Add(item);
+            }
+            menu.PlacementTarget = fe;
+            menu.IsOpen = true;
+        }
+
         /// <summary>需要模板的算子：导入模板 / 用图上选区裁模板 / 清除</summary>
         private void Warn(string message)        {
             SetStatus("提示：" + message);

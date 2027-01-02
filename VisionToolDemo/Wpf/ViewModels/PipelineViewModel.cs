@@ -516,6 +516,35 @@ namespace VisionToolDemo.Wpf.ViewModels
         public ChainBinding BindingOf(ChainStep step, int paramIndex) => GetBinding(step, paramIndex);
 
         /// <summary>
+        /// 某步能接参数的数值槽位（下标 + 参数名）。结果面板点「⇦ 接参数」时用它列目标菜单。
+        /// 文本槽位不列：文字参数接数字没有意义；包装型 ROI 的 5 个虚拟槽位列进去（用上游坐标定 ROI 是常见用法）。
+        /// </summary>
+        public static List<(int Index, string Label)> NumericParamSlots(ChainStep step)
+        {
+            var list = new List<(int, string)>();
+            IVisionTask task = step?.Task;
+            var defs = task?.ParamDescriptions;
+            if (step == null || defs == null) return list;
+
+            int[] vals = PadValues(task, step.Values);
+            for (int i = 0; i < defs.Length && i < vals.Length; i++)
+            {
+                if (defs[i].TextDefault != null) continue;      // 文本槽位
+                list.Add((i, defs[i].ParamName));
+            }
+
+            // 包装型算子的 ROI 5 位（ParamDescriptions 里没有，面板是虚拟追加的）
+            int roiTotal = RoiRegion.RoiTotal(defs, task.GetType().Name);
+            if (roiTotal > 0 && !RoiRegion.HasBuiltInRoi(defs))
+            {
+                var roiDefs = RoiRegion.ParamDescs();
+                for (int k = 0; k < roiDefs.Length && defs.Length + k < vals.Length; k++)
+                    list.Add((defs.Length + k, roiDefs[k].ParamName));
+            }
+            return list;
+        }
+
+        /// <summary>
         /// 把一个参数槽位接到上游结果项上（同槽位只保留一条）。
         /// 返回 null=成功，否则是给用户看的原因。
         /// 换算（Scale/Offset）保持该槽位原有的值，避免"重新选一次结果项就把 px→mm 抹成 1"。
