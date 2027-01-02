@@ -44,13 +44,15 @@
                 <TextBlock DockPanel.Dock="Top" Text="算子" Style="{StaticResource SectionHeader}" />
                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource FaintText}" Margin="0,0,0,6"
                            Text="双击加入算子链（从下往上依次处理）。" TextWrapping="Wrap" />
-                <TextBox x:Name="OpSearch" DockPanel.Dock="Top" Margin="0,0,0,8" />
+                <TextBox x:Name="OpSearch" DockPanel.Dock="Top" Margin="0,0,0,8"
+                         Text="{Binding OperatorSearch, UpdateSourceTrigger=PropertyChanged}" />
                 <ItemsControl x:Name="OpChips" DockPanel.Dock="Top" Margin="0,0,0,8">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
                 <ListBox x:Name="OpList" ItemContainerStyle="{StaticResource CardItem}"
+                         ItemsSource="{Binding OperatorItems}"
                          MouseDoubleClick="OpList_MouseDoubleClick"
                          VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False">
                     <ListBox.ItemTemplate>
@@ -192,7 +194,7 @@
                 </DockPanel>
 
                 <ListBox x:Name="ChainList" Grid.Row="1" Margin="0,8,0,0" ItemContainerStyle="{StaticResource CardItem}"
-                         SelectionChanged="ChainList_SelectionChanged"
+                         ItemsSource="{Binding ChainItems}" SelectedItem="{Binding SelectedStep, Mode=OneWay}"
                          VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
@@ -211,7 +213,8 @@
                      导入模板后就看不到下面的参数。现在两者整体滚动，参数永远可见。 -->
                 <DockPanel Grid.Row="3">
                     <TextBlock DockPanel.Dock="Top" Text="当前算子参数" Style="{StaticResource SectionHeader}" />
-                    <TextBlock x:Name="OpTitle" DockPanel.Dock="Top" Style="{StaticResource DimText}" Margin="0,0,0,6" TextWrapping="Wrap" />
+                    <TextBlock x:Name="OpTitle" DockPanel.Dock="Top" Style="{StaticResource DimText}" Margin="0,0,0,6" TextWrapping="Wrap"
+                               Text="{Binding OpTitle}" />
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <StackPanel x:Name="TemplateHost" />
@@ -230,8 +233,8 @@
                 <DockPanel Grid.Row="5" Margin="0,6,0,0">
                     <TextBlock DockPanel.Dock="Top" Text="结果" Style="{StaticResource SectionHeader}" />
                     <TextBlock x:Name="ResultStats" DockPanel.Dock="Top" Style="{StaticResource DimText}"
-                               Margin="0,2,0,6" Text="运行一次后显示判定与节拍" TextWrapping="Wrap" />
-                    <DataGrid x:Name="ResultGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                               Margin="0,2,0,6" Text="{Binding ResultStats}" TextWrapping="Wrap" />
+                    <DataGrid x:Name="ResultGrid" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding ResultRows}"
                               HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0"
                               Background="Transparent" RowBackground="Transparent" AlternatingRowBackground="Transparent"
                               Foreground="{DynamicResource Fg}" RowHeight="21" FontSize="12"

@@ -18,6 +18,9 @@ using ImreadModes = OpenCvSharp.ImreadModes;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;   // AutomationSupport（模板注入判定）在这里
 using VisionToolDemo.Vision.Tasks;        // MaskTask 等算子在 Tasks 命名空间
+using System.Threading.Tasks;             // Task（RunChainNow 异步等待 VM）
+// 链步类型已搬到 VM（第 4 批 MVVM），这里用别名让画布交互的旧代码不用逐处改名
+using ChainStep = VisionToolDemo.Wpf.ViewModels.PipelineViewModel.ChainStep;
 
 namespace VisionToolDemo.Wpf.Views
 {
@@ -30,54 +33,27 @@ namespace VisionToolDemo.Wpf.Views
     /// </summary>
     public partial class PipelinePage : UserControl, IShellPage
     {
-        /// <summary>算子链里的一步</summary>
-        private sealed class ChainStep
-        {
-            public string OpName = "";
-            /// <summary>缓存的算子实例：掩膜/卡尺/圆卡尺等状态型算子把外部状态（框选区域、笔刷轨迹、
-            /// 测量线、模板）存在实例上；每次执行都新建实例会让这些状态丢失（掩膜设置了等于没设）。
-            /// 首次用到时惰性创建，之后一直复用。</summary>
-            public IVisionTask Task;
-            public int[] Values = Array.Empty<int>();
-            /// <summary>文本参数值（与 Values 槽位一一对应；仅 TextDefault 参数槽位有值，其余 null）。
-            /// 执行时经 IStringParamTask.NodeText 注入算子（二维码内容等）。</summary>
-            public string[] Texts = Array.Empty<string>();
-            public Mat Template;               // 需要模板的算子（可空）
-            public Mat Input;                  // 本步输入（= 上一步的输出；第 1 步 = 原图）。只引用不拥有，不 Dispose
-            public Mat Output;                 // 上次运行的输出（可空）
-            public long Ms;
-            public string Summary = "";
+        // ---- 与 VM 的状态别名（第 4 批 MVVM 迁移：业务状态已搬到 PipelineViewModel，
+        //      View 里保留这些只读/转发别名，让画布交互那几百行不必整体重写；
+        //      写操作一律走 Vm 的方法，此处不持有任何业务状态）----
+        /// <summary>算子链（VM 持有，只读视图）</summary>
+        private IReadOnlyList<ChainStep> _chain => Vm.Chain;
+        /// <summary>正在编辑参数的链步（null = 在编辑浏览器里的算子）</summary>
+        private ChainStep _editing => Vm.SelectedStep;
+        /// <summary>当前输入图（VM 拥有权，这里只读）</summary>
+        private Mat _srcMat => Vm.SourceMat;
+        /// <summary>是否在"原图"页签</summary>
+        private bool _showSource { get => Vm.ShowSource; set => Vm.ShowSource = value; }
+        /// <summary>算子库里当前选中算子的预览实例</summary>
+        private IVisionTask _browserTask => Vm.BrowserTask;
+        /// <summary>浏览器预览参数值（VM 的数组，就地改元素）</summary>
+        private int[] _browserValues => Vm.BrowserValues;
+        /// <summary>当前输入图文件名</summary>
+        private string _lastInputName => Vm.LastInputName;
+        /// <summary>最近一次裸 RAW 参数</summary>
+        private RawImageParams _rawParams => Vm.RawParams;
 
-            public string Title => OpName;
-            public string Sub
-            {
-                get
-                {
-                    string t = MatAlive(Template)
-                        ? string.Format("模板 {0}x{1}", Template.Cols, Template.Rows) : "";
-                    string res = MatAlive(Output)
-                        ? string.Format("{0}x{1}", Output.Cols, Output.Rows) : "";
-                    string ms = Ms > 0 ? Ms + "ms" : "";
-                    string s = string.Join("  ", new[] { t, res, ms }.Where(x => x.Length > 0));
-                    if (Summary.Length > 0) s = (s.Length > 0 ? s + "  " : "") + Cut(Summary, 34);
-                    return s.Length > 0 ? s : "（还没运行）";
-                }
-            }
-        }
-
-        private readonly List<CatalogItem> _ops = new();
-        private readonly List<ChainStep> _chain = new();
-        private string _category = "全部";
-        private IVisionTask _browserTask;       // 算子库里当前选中的算子（用于"加入链"）
-        private int[] _browserValues;
-        private ChainStep _editing;             // 正在编辑参数的链步（null = 在编辑浏览器里的算子）
-        private Mat _srcMat;
-
-        /// <summary>当前输入图文件名（深度学习相似度"设参考图"的标签用）</summary>
-        private string _lastInputName = "";
-        private RawImageParams _rawParams;      // 最近一次裸 RAW 参数（同一批 raw 共用，批量也用它）
         private double _viewToMat = 1.0;        // 显示位图 → 原图 的倍率（预览降采样时 > 1）
-        private bool _showSource;
         private bool _syncing;
         private bool _draggingSel;
         private bool _maskBrushing;           // 掩膜笔刷（模式3）涂抹中：左键按住拖动，逐点追加进当前笔画
@@ -129,24 +105,51 @@ namespace VisionToolDemo.Wpf.Views
 
         private bool _hasSel;
 
-        /// <summary>ViewModel：命令与状态（Canvas/鼠标/参数面板等视图交互留在本类）</summary>
+        /// <summary>链列表 ItemsSource 重建期间为 true：期间产生的 SelectionChanged 不回写 VM.SelectedStep</summary>
+        private bool _syncingChainSel;
+
+        /// <summary>ViewModel：业务与状态（Canvas/鼠标/参数面板等视图交互留在本类）</summary>
         internal readonly ViewModels.PipelineViewModel Vm = new();
+
+        /// <summary>工具条上的「中止」按钮（OnShown 时创建，运行中才可用）</summary>
+        private Button _btnAbort;
+
+        /// <summary>运行中禁止改链/换图（闸门在 VM：后台线程正在用这些 Mat 与步骤对象）</summary>
+        private bool BlockedWhileRunning(string what) => Vm.BlockedWhileRunning(what);
+
+        /// <summary>工程师权限闸门（判定与审计在 VM，View 只转发）</summary>
+        private bool NeedEngineer(string what) => Vm.NeedEngineer(what);
+
+        /// <summary>链摘要刷新（参数改完让列表里的耗时/尺寸跟着更新）</summary>
+        private void RefreshChain() => Vm.RefreshChain();
+
+        /// <summary>链里某步的下标（IReadOnlyList 没有 IndexOf，1 起的序号显示要用它）</summary>
+        private int IndexOfStep(ChainStep step)
+        {
+            for (int i = 0; i < _chain.Count; i++) if (ReferenceEquals(_chain[i], step)) return i;
+            return -1;
+        }
 
         public PipelinePage()
         {
             InitializeComponent();
             DataContext = Vm;
-            Vm.AddStepRequested += () => AddStep_Click(null, null);
+
+            // VM 的业务事件 → View 的界面动作（弹窗/重建控件/重绘图像）。
+            // 业务本身（链数据、运行、结果、持久化、闸门）全在 PipelineViewModel 里，这里只做"看得见"的那半。
+            Vm.AddStepRequested += _ => AddStep_Click(null, null);
             Vm.OpenImageRequested += OpenImageInteractive;
-            Vm.ClearChainRequested += () => ClearChain_Click(null, null);
-            Vm.MoveUpRequested += () => MoveUp_Click(null, null);
-            Vm.MoveDownRequested += () => MoveDown_Click(null, null);
-            Vm.RemoveStepRequested += () => RemoveStep_Click(null, null);
-            Vm.RunChainRequested += () => RunChain_Click(null, null);
             Vm.ResetViewRequested += ResetView;
-            Vm.SelectTabRequested += tab => ViewTab(tab);
-            foreach (var item in NodeCatalog.All.Where(i => !string.IsNullOrEmpty(i.OpName)))
-                _ops.Add(item);
+            Vm.RunRequested += () => RunChain_Click(null, null);
+            Vm.ChainChanged += OnChainChanged;
+            Vm.StepSelected += OnStepSelected;
+            Vm.InputChanged += OnInputChanged;
+            Vm.DisplayInvalidated += RenderView;
+            Vm.RunStateChanged += SetChainRunningUi;
+            Vm.ResultCleared += ClearResultPanel;
+            Vm.WarnRequested += m => Ui.Notice(m);
+            Vm.PropertyChanged += OnVmPropertyChanged;
+
             // 图像区：位图缓存（XAML 里已设 CacheMode）+ 拖动降采样分级
             RenderOptions.SetBitmapScalingMode(View, BitmapScalingMode.HighQuality);
             _viewQualityTimer = new System.Windows.Threading.DispatcherTimer
@@ -162,21 +165,25 @@ namespace VisionToolDemo.Wpf.Views
             ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
             ThemeManager.RegisterPage(this);
 
-            // 搜索防抖：逐字重建分类 chips + 100 个算子的列表会卡
-            var searchTimer = new System.Windows.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(150),
-            };
-            searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshOps(); };
-            OpSearch.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
+            // 搜索框与算子列表走绑定（OperatorSearch 自带 150ms 防抖，VM 里做）；
+            // 分类 chips 是动态按钮，仍在 View 按 OperatorCategories 重建。
             OpSearch.ToolTip = "输入算子名或分类";
-            OpList.SelectionChanged += (_, _) => SelectBrowserOperator();
-            RefreshOps();
+            OpList.SelectionChanged += (_, _) =>
+            {
+                if (OpList.SelectedItem is CatalogItem item) Vm.SelectOperator(item);
+            };
+            // 链列表的 SelectedItem 是 OneWay 绑定（VM → View）：用户点选走这里显式告诉 VM，
+            // 这样 OnChainChanged 重设 ItemsSource 时清空选中不会被反向写回 VM（否则编辑对象会被清掉）。
+            ChainList.SelectionChanged += (_, _) =>
+            {
+                if (_syncingChainSel) return;
+                if (ChainList.SelectedItem is ChainStep st) Vm.SelectedStep = st;
+            };
+            RebuildCategoryChips();
 
             // 尺寸变化时按归一化选区重画（框跟着图像内容走），不必重转位图。
             // 注意：坐标换算与框的绘制都统一以 Overlay(Canvas) 为原点，所以监听 Overlay 的尺寸变化。
             Overlay.SizeChanged += (_, _) => { DrawSelectionFromNorm(); RedrawCue(); };
-            RefreshChain();
 
             // ROI 键盘微调：挂在窗口 PreviewKeyDown，只在"已有选区且焦点不在输入控件"时拦截方向键
             Loaded += (_, _) =>
@@ -237,29 +244,13 @@ namespace VisionToolDemo.Wpf.Views
             e.Handled = true;
         }
 
-        /// <summary>
-        /// 把图上框选区域写入当前算子的 ROI 参数（启用 + X/Y/宽/高，位于参数数组末尾 5 个）。
-        /// 旧链参数数组短时先用 PadValues 按最新参数定义补足，避免写错位置。
-        /// </summary>
+        /// <summary>把图上框选区域写入当前算子的 ROI 参数（坐标换算在 View，写参数在 VM）</summary>
         private void FillRoiFromSelection(ChainStep step)
         {
-            if (step?.Task == null) return;
             if (!_hasSel || !MatAlive(_srcMat)) { Warn("先在图上用左键拖一个框"); return; }
-            var r = SelectionRectOn(_srcMat);
-            if (r.Width < 2 || r.Height < 2) { Warn("选区太小或超出图片"); return; }
-
-            int[] vals = PadValues(step.Task, step.Values);      // 补足到最新参数长度（含 5 个 ROI 参数）
-            int n = vals.Length;
-            if (n < 5) { Warn("该算子不支持 ROI 参数"); return; }
-            vals[n - 5] = 1;                                      // 启用
-            vals[n - 4] = r.X;
-            vals[n - 3] = r.Y;
-            vals[n - 2] = r.Width;
-            vals[n - 1] = r.Height;
-            step.Values = vals;
-            BuildParams(step.Task, step.Values, step);
-            SetStatus(string.Format("已把框选区域 ({0},{1} {2}x{3}) 写入该算子的 ROI（框内处理，框外保持原样）",
-                r.X, r.Y, r.Width, r.Height));
+            string err = Vm.FillRoiOnStep(step, SelectionRectOn(_srcMat));
+            if (err != null) { Warn(err); return; }
+            BuildParams(step.Task, step.Values, step);   // 参数控件重建，数字立刻跟着变
         }
 
         /// <summary>参数当前值的人话：<c>区域 = 0（全屏）</c></summary>
@@ -331,10 +322,10 @@ namespace VisionToolDemo.Wpf.Views
             OpenImageFile(dlg.FileName);
         }
 
-        /// <summary>真正加载：所有入口（按钮/拖放/后续加 RAW、视频）都走这里</summary>
+        /// <summary>真正加载：所有入口（按钮/拖放/后续加 RAW、视频）都走这里。
+        /// 裸 RAW 要问参数（宽高/位深/偏移），相机 RAW 自动解码不用问 —— 读图本身在 VM。</summary>
         public void OpenImageFile(string path)
         {
-            if (BlockedWhileRunning("换图片（拖放入口）")) return;
             if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
             {
                 Warn("文件不存在：" + path);
@@ -344,94 +335,15 @@ namespace VisionToolDemo.Wpf.Views
             string ext = (System.IO.Path.GetExtension(path) ?? "").ToLowerInvariant();
             if (VideoExtensions.Contains(ext)) { OpenVideo(path); return; }
 
-            // 裸 .raw 要先问参数（宽高/位深/偏移）；相机 RAW 自动解码，不用问
             if (ext == ".raw")
             {
+                if (Vm.BlockedWhileRunning("换图片")) return;
                 var dlg = new RawParamsWindow(path, _rawParams) { Owner = Window.GetWindow(this) };
                 if (dlg.ShowDialog() != true) return;
-                _rawParams = dlg.Result;     // 记住，批量处理同一批 raw 共用
+                Vm.SetRawParams(dlg.Result);   // 记住，批量处理同一批 raw 共用
             }
 
-            if (!BatchProcessor.TryLoadImage(path, _rawParams, out Mat mat, out string err)
-                || mat == null || mat.Empty())
-            {
-                Warn("这张图读不出来：" + (err ?? "未知原因") + "\n" + path);
-                return;
-            }
-            SetInputImage(mat, System.IO.Path.GetFileName(path));
-        }
-
-        /// <summary>把一张图设为当前输入（统一释放旧图、清空上轮结果）</summary>
-        private int _ngStep = -1;
-        /// <summary>整条链是否正在后台运行（防重入；运行期间禁止换图/清链，避免把正在用的 Mat 释放掉）</summary>
-        private bool _chainRunning;
-        /// <summary>中止请求：后台线程每步开头检查一次（正在执行的算子不能打断）</summary>
-        private volatile bool _chainAbort;
-        /// <summary>工具条上的「中止」按钮（OnShown 时创建，运行中才可用）</summary>
-        private Button _btnAbort;
-        private readonly List<long> _recentTotals = new List<long>();
-
-        /// <summary>
-        /// 把本次运行拍平成结果面板：逐项一行 + OK/NG 计数 + 节拍。
-        /// 判定口径由 ResultReport 统一（任何一步失败/任何一项 NG 都算 NG），
-        /// 这里只负责把页面自己的 ChainStep 翻译成 ChainStepResult。
-        /// </summary>
-        private void ShowResultPanel(long totalMs)
-        {
-            try
-            {
-                var rows = new List<ChainStepResult>(_chain.Count);
-                for (int i = 0; i < _chain.Count; i++)
-                {
-                    var s = _chain[i];
-                    rows.Add(new ChainStepResult
-                    {
-                        OpName = s.OpName,
-                        Ms = s.Ms,
-                        Ok = i != _ngStep,
-                        Summary = s.Summary ?? "",
-                        Results = OperatorChain.CollectResults(s.Task, s.Output, s.Input),
-                    });
-                }
-
-                // 平均节拍只统计最近 20 次：开机那一两次冷启动耗时会把平均拉偏，
-                // 现场看这个数字是为了判断节拍有没有变慢，不是要历史总平均。
-                _recentTotals.Add(totalMs);
-                if (_recentTotals.Count > 20) _recentTotals.RemoveAt(0);
-                long sum = 0;
-                for (int i = 0; i < _recentTotals.Count; i++) sum += _recentTotals[i];
-                double avg = _recentTotals.Count > 0 ? sum / (double)_recentTotals.Count : 0;
-
-                var rep = ResultReport.Build(rows, avg, totalMs);
-                ResultGrid.ItemsSource = rep.Rows;
-                ResultStats.Text = rep.StatsText;
-                if (TryFindResource(rep.HasNg ? "Warn" : "CardSubFg") is System.Windows.Media.Brush b)
-                    ResultStats.Foreground = b;
-            }
-            catch (Exception ex)
-            {
-                // 面板刷新失败不能影响运行结果本身
-                System.Diagnostics.Debug.WriteLine("结果面板刷新失败：" + ex.Message);
-            }
-        }
-
-        private void SetInputImage(Mat mat, string label)
-        {
-            _lastInputName = label ?? "";
-            foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = ""; }
-            _srcMat?.Dispose();
-            _srcMat = mat;
-            _showSource = true;
-            TabSource.IsChecked = true;
-            _hasSel = false;
-            _selNorm = default;
-            Selection.Visibility = Visibility.Collapsed;
-            ResetGeomToolState();   // 换图收起临时几何/种子点，多步交互（线线/点线/GrabCut）从零开始
-            ResetView();            // 换图回到"适应窗口"（切页签/换步不重置，保留当前缩放位置）
-            RefreshChain();
-            RenderView();
-            SetStatus(string.Format("已打开 {0}（{1}x{2}）：双击左侧算子加入链，再点「运行整条链」",
-                label, mat.Cols, mat.Rows));
+            Vm.LoadImageFile(path);
         }
 
         private static readonly string[] VideoExtensions =
@@ -439,7 +351,7 @@ namespace VisionToolDemo.Wpf.Views
 
         private void OpenVideoInteractive()
         {
-            if (BlockedWhileRunning("换视频")) return;
+            if (Vm.BlockedWhileRunning("换视频")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "打开视频",
@@ -449,63 +361,33 @@ namespace VisionToolDemo.Wpf.Views
             OpenVideo(dlg.FileName);
         }
 
-        /// <summary>视频抽帧：帧落盘到"<视频名>_视频抽帧"，并载入第一帧作为当前输入</summary>
+        /// <summary>视频抽帧：帧落盘到"<视频名>_视频抽帧"，并载入第一帧作为当前输入。
+        /// 抽帧参数（起始秒/间隔/帧数）由对话框收集，落盘与载入在 VM。</summary>
         private void OpenVideo(string path)
         {
             var opt = new VideoImportWindow(path) { Owner = Window.GetWindow(this) };
             if (opt.ShowDialog() != true) return;
-
-            string dir = VideoImporter.DefaultFrameDir(path);
-            var frames = VideoImporter.Grab(path, opt.StartSeconds, opt.IntervalSeconds, opt.MaxFrames,
-                opt.IntervalSeconds > 0 ? dir : null, out string err);
-
-            if (frames.Count == 0)
-            {
-                Warn("视频抽帧失败：" + (err ?? "没取到任何帧"));
-                return;
-            }
-
-            // 除第一帧外全部释放（这一批只是"落盘供批量处理"，不需要都留在内存里）
-            var first = frames[0];
-            for (int i = 1; i < frames.Count; i++) frames[i].Dispose();
-
-            SetInputImage(first, System.IO.Path.GetFileName(path));
-            SetStatus(frames.Count > 1
-                ? string.Format("已从视频抽 {0} 帧（落盘：{1}）；当前输入是第一帧，可对该目录跑「批量处理」做时域分析",
-                    frames.Count, dir)
-                : string.Format("已取视频 1 帧（{0:0.###}s）", opt.StartSeconds));
+            Vm.LoadVideo(path, opt.StartSeconds, opt.IntervalSeconds, opt.MaxFrames);
         }
 
         private void OpenCameraInteractive()
         {
-            if (BlockedWhileRunning("换输入图")) return;
+            if (Vm.BlockedWhileRunning("换输入图")) return;
             var win = new CameraWindow { Owner = Window.GetWindow(this) };
             if (win.ShowDialog() != true || win.CapturedMat == null || win.CapturedMat.Empty()) return;
-            SetInputImage(win.CapturedMat, "相机取帧");
+            Vm.SetInputImage(win.CapturedMat, "相机取帧");
             SetStatus("已采到相机一帧作为当前输入");
         }
 
-        /// <summary>把当前选区裁成模板，套到"链里选中的那一步"上</summary>
+        /// <summary>把当前选区裁成模板，套到"链里选中的那一步"上（选区坐标在 View，裁图与挂模板在 VM）</summary>
         private void UseSelectionAsTemplate()
         {
             if (_editing == null) { Warn("先在链里选中一个需要模板的算子（例如「模板匹配」）"); return; }
-            var task = _editing.Task ??= VisionTaskRegistry.GetTask(_editing.OpName);
-            if (task == null || !AutomationSupport.NeedsTemplate(task))
-            {
-                Warn(_editing.OpName + " 不需要模板；需要模板的是 模板匹配/模板差分/特征匹配/几何定位/形状匹配/图像拼接 这类算子");
-                return;
-            }
+            if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
             var source = CurrentDisplayMat();
             if (source == null || source.Empty()) { Warn("先打开一张图片"); return; }
-            if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
-            var rect = SelectionRectOn(source);
-            if (rect.Width < 4 || rect.Height < 4) { Warn("选区太小或超出图片"); return; }
-            var patch = new Mat(source, rect).Clone();
-            _editing.Template?.Dispose();
-            _editing.Template = patch;
-            RefreshChain();
-            ChainList.SelectedItem = _editing;
-            SetStatus(string.Format("已把选区 {0}x{1} 设为「{2}」的模板", patch.Cols, patch.Rows, _editing.OpName));
+            if (Vm.SetTemplateFromSelection(_editing, source, SelectionRectOn(source)))
+                ChainList.SelectedItem = _editing;
         }
 
         // ---------------- 拖放 ----------------
@@ -527,199 +409,146 @@ namespace VisionToolDemo.Wpf.Views
 
         // ================================================================ 算子库
 
-        private void RefreshOps()
+        /// <summary>
+        /// 按 VM 给的分类数据重建 chips（分类计数与"当前分类没命中退回全部"的判定都在 VM）。
+        /// chips 是动态 ToggleButton，故仍在 View 生成；点一下交给 VM 换分类。
+        /// </summary>
+        private void RebuildCategoryChips()
         {
-            string q = (OpSearch.Text ?? "").Trim().ToLowerInvariant();
-            var filtered = _ops.Where(i => q.Length == 0 || i.SearchKey.Contains(q)).ToList();
-
             OpChips.Items.Clear();
-            var cats = new List<string> { "全部" };
-            cats.AddRange(NodeCatalog.CategoryOrder.Where(c => filtered.Any(i => i.Category == c)));
-            foreach (string c in cats)
+            foreach (var chip in Vm.OperatorCategories)
             {
-                int count = c == "全部" ? filtered.Count : filtered.Count(i => i.Category == c);
-                if (count == 0 && c != "全部") continue;
-                var chip = new ToggleButton
+                var btn = new ToggleButton
                 {
-                    Content = c + " " + count,
-                    IsChecked = _category == c,
+                    Content = chip.Text,
+                    IsChecked = chip.Selected,
                     Style = (Style)FindResource("Chip"),
                 };
-                string cap = c;
-                chip.Click += (_, _) => { _category = cap; RefreshOps(); };
-                OpChips.Items.Add(chip);
+                string cap = chip.Name;
+                btn.Click += (_, _) => Vm.OperatorCategory = cap;
+                OpChips.Items.Add(btn);
             }
-
-            OpList.ItemsSource = filtered
-                .Where(i => _category == "全部" || i.Category == _category)
-                .OrderBy(i => i.Category)
-                .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
-                .Take(300).ToList();
         }
 
         private void OpList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => AddStep_Click(sender, null);
 
-        private void SelectBrowserOperator()
-        {
-            if (OpList.SelectedItem is not CatalogItem item) return;
-            _browserTask = VisionTaskRegistry.GetTask(item.OpName);
-            _browserValues = _browserTask == null
-                ? Array.Empty<int>()
-                : _browserTask.ParamDescriptions.Select(d => d.DefaultValue).ToArray();
-            _editing = null;
-            OpTitle.Text = _browserTask == null ? item.OpName + "（取不到）" : item.OpName + "（未加入链）";
-            BuildParams(_browserTask, _browserValues, null);
-            BuildTemplateRow(null, _browserTask);
-            BuildModelRow(null, _browserTask);
-            BuildTrackRow(null, _browserTask);
-            ChainList.SelectedIndex = -1;
-        }
-
         // ================================================================ 算子链
 
-        /// <summary>从浏览器预览算子构建链步文本参数数组（仅 TextDefault 槽位取当前 NodeText，其余 null）</summary>
-        private static string[] BuildStepTexts(IVisionTask task)
-        {
-            var defs = task?.ParamDescriptions;
-            if (defs == null || defs.Length == 0)
-                return Array.Empty<string>();
-            var texts = new string[defs.Length];
-            for (int i = 0; i < defs.Length; i++)
-                if (defs[i].TextDefault != null)
-                    texts[i] = (task as IStringParamTask)?.NodeText ?? defs[i].TextDefault;
-            return texts;
-        }
-
+        /// <summary>「加入选中算子」：View 提供当前选区（「裁剪矩形」要用它预填 X/Y/宽/高）</summary>
         private void AddStep_Click(object sender, object e)
         {
-            if (_browserTask == null || OpList.SelectedItem is not CatalogItem item)
-            {
-                SetStatus("先在左侧选一个算子");
-                return;
-            }
-            if (!NeedEngineer("加入算子到链")) return;
-            var step = new ChainStep
-            {
-                OpName = item.OpName,
-                Task = _browserTask,             // 复用浏览器里的实例：掩膜/卡尺这类状态型算子把框选/笔迹带进链
-                Values = (int[])_browserValues.Clone(),
-                Texts = BuildStepTexts(_browserTask),
-            };
-            // 「裁剪矩形」是个特殊的好用点：把视觉页当前拉的选区直接填进它的 X/Y/宽/高，
-            // 于是"在图上选一块 → 裁剪 → 继续处理"三步就齐了，不用手抄坐标，也不依赖 ROI。
-            string prefilled = "";
-            if (step.OpName == "裁剪矩形" && _hasSel && _srcMat != null && !_srcMat.Empty())
-            {
-                var sel = SelectionRectOn(_srcMat);
-                if (step.Values.Length >= 5)
-                {
-                    step.Values[0] = 0;                 // 模式 = 固定坐标
-                    step.Values[1] = sel.X;
-                    step.Values[2] = sel.Y;
-                    step.Values[3] = sel.Width;
-                    step.Values[4] = sel.Height;
-                    prefilled = string.Format("，并已按选区填好 X={0} Y={1} 宽={2} 高={3}（原图坐标）",
-                        sel.X, sel.Y, sel.Width, sel.Height);
-                }
-            }
-
-            _chain.Add(step);
-            RefreshChain();
-            ChainList.SelectedItem = _chain.Last();
-            SetStatus(string.Format("已加入算子链：{0}（共 {1} 步）{2}", step.OpName, _chain.Count, prefilled));
-        }
-
-        /// <summary>运行中禁止改链/换图：后台线程正在用这些 Mat 与步骤对象，动它们就是堆损坏</summary>
-        private bool BlockedWhileRunning(string what)
-        {
-            if (!_chainRunning) return false;
-            Warn("整条链正在后台运行：先点「中止」再" + what);
-            return true;
-        }
-
-        /// <summary>
-        /// 工程师权限闸门：改链/改参数/换配方/批量处理这些"能把线调坏"的操作必须工程师。
-        /// 返回 true = 放行。被拦时既提示又落审计（事后能查到谁在什么时候想改什么）。
-        /// 参数区本身是只读的（ChainList_SelectionChanged 里禁用），这里管按钮类入口。
-        /// </summary>
-        private bool NeedEngineer(string what)
-        {
-            if (VisionToolDemo.Vision.Production.AccessControl.IsEngineer) return true;
-            Warn("当前是「操作员」角色：" + what + " 需要工程师权限。\n到「设置」页 → 操作权限，输入口令切换成工程师。");
-            VisionToolDemo.Vision.Production.AuditLog.Write("操作员被拦截", what);
-            return false;
+            OpenCvSharp.Rect? sel = _hasSel && MatAlive(_srcMat) ? SelectionRectOn(_srcMat) : null;
+            Vm.AddStepFromBrowser(sel);
         }
 
         private void ClearChain_Click(object sender, RoutedEventArgs e)
         {
-            if (BlockedWhileRunning("清空算子链")) return;
-            if (_chain.Count > 0 && !NeedEngineer("清空算子链")) return;
-            foreach (var s in _chain) { s.Output?.Dispose(); s.Template?.Dispose(); s.Input = null; }
-            _chain.Clear();
-            _editing = null;
-            ResetGeomToolState();
-            RefreshChain();
-            RenderView();
-            SetStatus("算子链已清空");
+            if (!Vm.ClearChain()) return;
+            ResetGeomToolState();   // 链清空了，临时几何/种子点也一起收
         }
 
-        private void MoveUp_Click(object sender, RoutedEventArgs e) => MoveStep(-1);
+        private void MoveUp_Click(object sender, RoutedEventArgs e) => Vm.MoveStep(-1);
 
-        private void MoveDown_Click(object sender, RoutedEventArgs e) => MoveStep(1);
-
-        private void MoveStep(int delta)
-        {
-            if (BlockedWhileRunning("调整步骤顺序")) return;
-            if (_editing == null) { SetStatus("先在链里选中一步"); return; }
-            if (!NeedEngineer("调整步骤顺序")) return;
-            int i = _chain.IndexOf(_editing);
-            int j = i + delta;
-            if (i < 0 || j < 0 || j >= _chain.Count) return;
-            (_chain[i], _chain[j]) = (_chain[j], _chain[i]);
-            RefreshChain();
-            ChainList.SelectedItem = _editing;
-        }
+        private void MoveDown_Click(object sender, RoutedEventArgs e) => Vm.MoveStep(1);
 
         private void RemoveStep_Click(object sender, RoutedEventArgs e)
         {
-            if (BlockedWhileRunning("移除步骤")) return;
-            if (_editing == null) { SetStatus("先在链里选中一步"); return; }
-            if (!NeedEngineer("移除步骤")) return;
-            _editing.Output?.Dispose();
-            _editing.Template?.Dispose();
-            _chain.Remove(_editing);
-            _editing = null;
-            ResetGeomToolState();
-            RefreshChain();
-            RenderView();
+            if (Vm.RemoveSelectedStep()) ResetGeomToolState();
         }
 
-        private void RefreshChain()
+        // ================================================================ VM 事件 → 界面动作
+
+        /// <summary>链列表内容变了：重设绑定源并保持选中位置（ItemsSource 是整体替换的 List）</summary>
+        private void OnChainChanged()
         {
             int keep = ChainList.SelectedIndex;
-            ChainList.ItemsSource = null;
-            ChainList.ItemsSource = _chain;
-            if (keep >= 0 && keep < _chain.Count) ChainList.SelectedIndex = keep;
+            _syncingChainSel = true;          // 重建期间不清掉 VM 里正在编辑的那一步
+            try
+            {
+                // ItemsSource 由绑定维护（ChainItems 每次都是新 List，PropertyChanged 已把它换掉）；
+                // 这里只按"正在编辑的那一步"重新定位选中，比记下标稳（上移/下移/移除后下标会变）
+                if (keep >= 0 && keep < Vm.ChainItems.Count) ChainList.SelectedIndex = keep;
+                if (Vm.SelectedStep != null)
+                {
+                    ChainList.SelectedItem = Vm.SelectedStep;
+                    if (ChainList.SelectedItem == null) ChainList.SelectedIndex = -1;
+                }
+            }
+            finally { _syncingChainSel = false; }
         }
 
-        private void ChainList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        /// <summary>
+        /// 选中了链里的一步（或在算子库里选了个算子，step=null）：重建右侧参数/模板/模型/跟踪面板。
+        /// 面板是动态生成的控件，属于视图职责，故留在这里；参数值本身在 VM。
+        /// </summary>
+        private void OnStepSelected(ChainStep step)
         {
-            if (ChainList.SelectedItem is not ChainStep step) return;
-            _editing = step;
+            if (step == null)
+            {
+                // 算子库模式：预览实例的参数（含模板/模型/跟踪区）
+                BuildParams(Vm.BrowserTask, Vm.BrowserValues, null);
+                BuildTemplateRow(null, Vm.BrowserTask);
+                BuildModelRow(null, Vm.BrowserTask);
+                BuildTrackRow(null, Vm.BrowserTask);
+                ParamHost.IsEnabled = Vm.IsEngineer;
+                TemplateHost.IsEnabled = Vm.IsEngineer;
+                ModelHost.IsEnabled = Vm.IsEngineer;
+                ChainList.SelectedIndex = -1;
+                RenderView();
+                return;
+            }
             var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);   // 复用缓存实例（掩膜状态保留）
-            OpTitle.Text = string.Format("{0}（链里第 {1} 步）", step.OpName, _chain.IndexOf(step) + 1);
             BuildParams(task, step.Values, step);
             BuildTemplateRow(step, task);
             BuildModelRow(step, task);
             BuildTrackRow(step, task);
             // 操作员角色：参数/模板/模型区**只读**（显示保留，现场能看到当前设置，但改不动）。
             // 产线上操作员误改曝光/阈值/模板，几分钟就能让整条线判错，事后还查不出是谁改的。
-            bool eng = VisionToolDemo.Vision.Production.AccessControl.IsEngineer;
-            ParamHost.IsEnabled = eng;
-            TemplateHost.IsEnabled = eng;
-            ModelHost.IsEnabled = eng;
+            ParamHost.IsEnabled = Vm.IsEngineer;
+            TemplateHost.IsEnabled = Vm.IsEngineer;
+            ModelHost.IsEnabled = Vm.IsEngineer;
             RenderView();
-            SetStatus(string.Format("正在编辑链里第 {0} 步：{1}", _chain.IndexOf(step) + 1, step.OpName));
+        }
+
+        /// <summary>换输入图了：收起选区与临时几何状态、回到适应窗口、重绘</summary>
+        private void OnInputChanged()
+        {
+            TabSource.IsChecked = true;
+            _hasSel = false;
+            _selNorm = default;
+            Selection.Visibility = Visibility.Collapsed;
+            ResetGeomToolState();   // 换图收起临时几何/种子点，多步交互（线线/点线/GrabCut）从零开始
+            ResetView();            // 换图回到"适应窗口"（切页签/换步不重置，保留当前缩放位置）
+            RenderView();
+        }
+
+        /// <summary>新一轮开始：结果表与提示清空（数据由绑定清，这里清十字线等视觉残留）</summary>
+        private void ClearResultPanel()
+        {
+            ResultGrid.SelectedItem = null;
+            // 十字线索隐藏（结果表已被清空，指着上一轮的坐标就是错的）
+            CueH.Visibility = Visibility.Collapsed;
+            CueV.Visibility = Visibility.Collapsed;
+            CueDot.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>VM 属性变化里需要"摸控件"的那几条（其余全走绑定）</summary>
+        private void OnVmPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(Vm.OperatorCategories):
+                    RebuildCategoryChips();
+                    break;
+                case nameof(Vm.StatusText):
+                    // 顶层状态栏由 MainWindow 统一显示：VM 里改的状态文字要回灌一次
+                    (Window.GetWindow(this) as MainWindow)?.SetStatus(Vm.StatusText);
+                    break;
+                case nameof(Vm.ResultBrushKey):
+                    if (TryFindResource(Vm.ResultBrushKey) is System.Windows.Media.Brush b)
+                        ResultStats.Foreground = b;
+                    break;
+            }
         }
 
         // ================================================================ 参数
@@ -741,7 +570,7 @@ namespace VisionToolDemo.Wpf.Views
             // 支持算子级 ROI 的算子：先把参数数组补足到"原参数 + 5 个 ROI"，
             // 旧链/模板导入的 Values 可能缺这 5 位，面板才能显示/编辑 ROI 行（未启用=整图处理）。
             int roiTotal = RoiRegion.RoiTotal(defs, task.GetType().Name);
-            int[] full = PadValues(task, values, defs.Length + roiTotal);
+            int[] full = ViewModels.PipelineViewModel.PadValues(task, values, defs.Length + roiTotal);
             if (values == null || full.Length != values.Length)
             {
                 values = full;
@@ -795,17 +624,8 @@ namespace VisionToolDemo.Wpf.Views
                     };
                     tbox.TextChanged += (_, _) =>
                     {
-                        if (step != null)
-                        {
-                            if (step.Texts == null || step.Texts.Length != (task?.ParamDescriptions?.Length ?? 0))
-                                step.Texts = new string[task?.ParamDescriptions?.Length ?? 0];
-                            if (index < step.Texts.Length)
-                                step.Texts[index] = tbox.Text;
-                        }
-                        else if (task is IStringParamTask bsp)
-                        {
-                            bsp.NodeText = tbox.Text;   // 浏览器预览实时更新
-                        }
+                        // 文本参数的存放（链步的 Texts 槽位 / 浏览器算子的 NodeText）在 VM，View 只把输入交上去
+                        Vm.SetStepText(step, task, index, tbox.Text);
                     };
                     wrap.Children.Add(tbox);
                     target.Children.Add(wrap);
@@ -1330,37 +1150,19 @@ namespace VisionToolDemo.Wpf.Views
 
         private void BtnOpenImage_Click(object sender, RoutedEventArgs e) => OpenImageInteractive();
 
-        private void RunChain_Click(object sender, RoutedEventArgs e) => RunChainAsync();
-
-        /// <summary>整条链后台运行中的一次性结果：后台线程只填这个对象，控件一律回 UI 线程再碰。</summary>
-        private sealed class ChainRunOutcome
-        {
-            /// <summary>用户点了「中止」（已完成步骤的结果保留）</summary>
-            public bool Aborted;
-            /// <summary>失败步下标（-1 = 没有失败步）</summary>
-            public int NgStep = -1;
-            /// <summary>失败步的算子名</summary>
-            public string ErrorStep = "";
-            /// <summary>失败原因（原样给用户看）</summary>
-            public string ErrorMessage;
-        }
+        private void RunChain_Click(object sender, RoutedEventArgs e) => _ = RunChainAsync();
 
         /// <summary>
-        /// 运行整条链：**算子执行在后台线程**，UI 只负责进度、中止与结果。
-        ///
-        /// 以前整条链在 UI 线程同步 foreach 执行：链一长（或 4K 图 + 模板匹配/深度学习算子），
-        /// 整窗冻结、看不到进度、也没法停，Windows 直接标"未响应"。
-        /// 现在每一步完成都会回 UI 刷新链列表，并可按步中止（正在执行的算子本身不能打断）。
+        /// 运行整条链：View 只算"用选区做 ROI"要的那块**原图像素矩形**（归一化选区 → 像素是视图职责），
+        /// 之后的执行、结果面板、班次统计、失败日志全在 PipelineViewModel 里。
         /// </summary>
-        private async void RunChainAsync()
+        private async Task RunChainAsync()
         {
-            if (_chainRunning) { Warn("整条链正在运行：先点「中止」再重新运行"); return; }
+            if (Vm.IsRunning) { Warn("整条链正在运行：先点「中止」再重新运行"); return; }
             if (!MatAlive(_srcMat)) { Warn("先打开一张图片"); return; }
-            if (_chain.Count == 0) { Warn("算子链是空的：先在左侧双击算子加入链"); return; }
+            if (Vm.ChainCount == 0) { Warn("算子链是空的：先在左侧双击算子加入链"); return; }
 
-            Mat current = _srcMat;
-            OpenCvSharp.Rect chainRoi = default;
-            bool useChainRoi = false;
+            OpenCvSharp.Rect? chainRoi = null;
             if (ChkRoi.IsChecked == true)
             {
                 if (!_hasSel)
@@ -1369,102 +1171,15 @@ namespace VisionToolDemo.Wpf.Views
                     return;
                 }
                 // ROI 作用在**原图**上：把归一化选区换算到当前原图的像素（切过页签也不会错位）。
-                // 链级 ROI = “不裁剪图片，只在框内作业”：整条链仍在完整尺寸图上跑，
+                // 链级 ROI = "不裁剪图片，只在框内作业"：整条链仍在完整尺寸图上跑，
                 // 支持框内处理的算子只对选区计算并把结果贴回原图（框外保持原样）。
-                var r = SelectionRectOn(current);
+                var r = SelectionRectOn(_srcMat);
                 if (r.Width < 4 || r.Height < 4) { Warn("ROI 选区太小或超出图片"); return; }
                 chainRoi = r;
-                useChainRoi = true;
                 SetStatus(string.Format("ROI（按原图）：只在选区 {0}x{1} @ ({2},{3}) 内作业，框外保持原样", r.Width, r.Height, r.X, r.Y));
             }
 
-            // 上一轮的输出统一在这里释放（后台线程也要用这些 Mat，所以必须在启动前做）
-            foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; s.Ms = 0; s.Summary = ""; }
-
-            _ngStep = -1;
-            // 先清空结果面板：本次运行若中途失败提前返回，用户看到的是运行中，
-            // 而不是上一轮的结果（宁可什么都不显示，也不能把旧结果当新结果报 OK）。
-            ResultGrid.ItemsSource = null;
-            _cueItem = null;
-            RedrawCue();
-            RefreshChain();
-            ResultStats.Text = "运行中…";
-            if (TryFindResource("CardSubFg") is System.Windows.Media.Brush runningBrush) ResultStats.Foreground = runningBrush;
-
-            _chainAbort = false;
-            _chainRunning = true;
-            SetChainRunningUi(true);
-            var totalWatch = System.Diagnostics.Stopwatch.StartNew();
-            ChainRunOutcome outcome;
-            try
-            {
-                outcome = await System.Threading.Tasks.Task.Run(() => RunChainCore(current, chainRoi, useChainRoi));
-            }
-            catch (Exception ex)
-            {
-                outcome = new ChainRunOutcome { ErrorMessage = ex.Message };
-            }
-            finally
-            {
-                totalWatch.Stop();
-                _chainRunning = false;
-                SetChainRunningUi(false);
-            }
-
-            if (outcome.ErrorMessage != null && outcome.NgStep < 0)
-            {
-                // 后台线程整体崩了（不是某一步的业务失败）
-                VisionToolDemo.Vision.AppLog.Error("整链运行异常：" + outcome.ErrorMessage);
-                RefreshChain();
-                RenderView();
-                ResultStats.Text = "NG · 运行异常";
-                SetStatus("运行异常：" + outcome.ErrorMessage);
-                Warn("运行异常：" + outcome.ErrorMessage);
-                return;
-            }
-
-            if (outcome.NgStep >= 0)
-            {
-                _ngStep = outcome.NgStep;
-                // NG 也要计入班次：良率就是靠"每张图都记一条"算出来的
-                RecordShift(false, totalWatch.ElapsedMilliseconds);
-                // 整链某步失败必须落日志：现场问"这张图为什么 NG"时，日志里要有算子名与原因
-                VisionToolDemo.Vision.AppLog.Warn(string.Format(
-                    "整链第 {0}/{1} 步失败（{2}）：{3}",
-                    outcome.NgStep + 1, _chain.Count, outcome.ErrorStep, outcome.ErrorMessage));
-                // 失败必须落到结果面板：否则界面永久停在“运行中…”，看不出这一轮已 NG
-                ResultStats.Text = string.Format("NG · 第 {0} 步失败（{1}）", outcome.NgStep + 1, outcome.ErrorStep);
-                if (TryFindResource("Warn") is System.Windows.Media.Brush warnBrush) ResultStats.Foreground = warnBrush;
-                RefreshChain();
-                RenderView();
-                Warn(string.Format("第 {0} 步（{1}）执行失败：\n{2}", outcome.NgStep + 1, outcome.ErrorStep, outcome.ErrorMessage));
-                return;
-            }
-
-            // 走完整条链（没中止、没失败步）算一次有效产出：计入班次统计
-            RecordShift(true, totalWatch.ElapsedMilliseconds);
-            ShowResultPanel(totalWatch.ElapsedMilliseconds);
-            _showSource = false;
-            TabResult.IsChecked = true;
-            RenderView();
-
-            if (outcome.Aborted)
-            {
-                int done = 0;
-                foreach (var s in _chain) if (s.Output != null) done++;
-                ResultStats.Text = string.Format("已中止 · 完成 {0}/{1} 步", done, _chain.Count);
-                if (TryFindResource("Warn") is System.Windows.Media.Brush abortBrush) ResultStats.Foreground = abortBrush;
-                VisionToolDemo.Vision.AppLog.Info(string.Format("整链被中止：完成 {0}/{1} 步", done, _chain.Count));
-                RefreshChain();   // 运行期不逐帧刷新，这里补一次，让已完成的步骤显示耗时与摘要
-                SetStatus(string.Format("已中止：已完成 {0}/{1} 步，结果图保留在界面上（重跑点「运行整条链」）", done, _chain.Count));
-                return;
-            }
-
-            RefreshChain();   // 同上：运行期不做逐帧刷新，跑完统一刷一次
-            var last = _chain.LastOrDefault();
-            ImageViewInfo.Text = string.Format("整条链 {0} 步完成，共 {1}ms", _chain.Count, totalWatch.ElapsedMilliseconds);
-            SetStatus(string.Format("算子链执行完成：{0} 步 / {1}ms{2}", _chain.Count, totalWatch.ElapsedMilliseconds,
-                last != null && last.Summary.Length > 0 ? "  最后一步：" + Cut(last.Summary, 60) : ""));
+            await Vm.RunAsync(chainRoi);
         }
 
         /// <summary>运行状态下的界面联锁：中止按钮可用、链列表暂时锁住（别在跑的时候删/挪步骤）</summary>
@@ -1479,182 +1194,8 @@ namespace VisionToolDemo.Wpf.Views
             catch (Exception ex) { System.Diagnostics.Debug.WriteLine("运行状态联锁失败：" + ex.Message); }
         }
 
-        /// <summary>「中止」按钮：置位给后台线程，每步开头检查（正在执行的算子不能打断）</summary>
-        private void AbortChain()
-        {
-            if (!_chainRunning) { SetStatus("当前没有在运行"); return; }
-            _chainAbort = true;
-            SetStatus("已请求中止：当前这一步跑完就停（正在执行的算子不能打断）");
-        }
-
-        /// <summary>后台线程 → UI 线程的进度投递：只更新状态栏文字</summary>
-        /// <remarks>
-        /// 这里**刻意不做** RefreshChain() 与 ChainList.SelectedItem 赋值：
-        /// 每步刷新会重置 ItemsSource，而选中项变化又会触发 ChainList_SelectionChanged →
-        /// BuildParams/BuildTemplateRow/BuildModelRow/BuildTrackRow 把右侧参数面板整套重建一次。
-        /// 一条 6 步的链就是 6 次全量控件重建（几十个控件 × 6），纯属把 UI 线程耗在"重画同一块面板"上，
-        /// 而且运行期间参数面板一直跳。跑完/中止/失败之后各刷新一次就够（那里有 RefreshChain）。
-        /// </remarks>
-        private void PublishStep(int index)
-        {
-            try
-            {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!_chainRunning) return;
-                    SetStatus(string.Format("运行中…第 {0}/{1} 步完成", index + 1, _chain.Count));
-                }));
-            }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("进度投递失败：" + ex.Message); }
-        }
-
-        /// <summary>
-        /// 整条链的实际执行（**后台线程**调用）：只碰 Mat 与算子，绝不碰控件。
-        /// 进度经 PublishStep 投递回 UI；每步开头检查 _chainAbort 以便中止。
-        /// </summary>
-        private ChainRunOutcome RunChainCore(Mat current, OpenCvSharp.Rect chainRoi, bool useChainRoi)
-        {
-            var outcome = new ChainRunOutcome();
-
-            for (int i = 0; i < _chain.Count; i++)
-            {
-                if (_chainAbort)
-                {
-                    outcome.Aborted = true;
-                    return outcome;
-                }
-                var step = _chain[i];
-                var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);   // 缓存实例：掩膜/卡尺状态跨次执行保留
-                if (task == null)
-                {
-                    step.Summary = "找不到算子：" + step.OpName;
-                    outcome.NgStep = i;
-                    outcome.ErrorStep = step.OpName;
-                    outcome.ErrorMessage = "算子取不到（可能来自更高版本的链文件）";
-                    return outcome;
-                }
-                try
-                {
-                    // 记录本步输入：= 上一步的输出（第 1 步 = 原图）。
-                    // 链级 ROI 不裁剪图片，current 始终是完整尺寸图，Input 即完整图（引用别名，不拥有、不 Dispose）。
-                    step.Input = current;
-
-                    if (AutomationSupport.NeedsTemplate(task))
-                    {
-                        if (!MatAlive(step.Template))
-                        {
-                            // 可选参考图的算子（枯叶噪声/镜头阴影校正）缺模板不阻断；
-                            // 必需模板的算子缺模板才报错，提示右侧导入或图上选区裁
-                            if (AutomationSupport.TemplateRequired(task))
-                                throw new InvalidOperationException("这个算子需要模板图，但还没有设（右侧可导入或用图上选区裁）");
-                        }
-                        else
-                        {
-                            AutomationSupport.ApplyTemplate(task, step.Template);
-                        }
-                    }
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    // 文本参数注入：把链步的文本值写入算子 NodeText（二维码内容等）；
-                    // 导入的旧链 Texts 为 null 时按空文本处理，算子内部有默认值兜底。
-                    if (task is IStringParamTask sp)
-                    {
-                        var defs = task.ParamDescriptions;
-                        int ti = -1;
-                        for (int j = 0; j < (defs?.Length ?? 0); j++)
-                            if (defs[j].TextDefault != null) { ti = j; break; }
-                        sp.NodeText = (ti >= 0 && step.Texts != null && ti < step.Texts.Length && step.Texts[ti] != null)
-                            ? step.Texts[ti] : "";
-                    }
-                    // 参数防御：链文件/模板导入后 Values 可能缺失（null/短数组），
-                    // 直接 Execute 会 paramValues[0] 越界。统一用默认值补足到 ParamDescriptions 长度
-                    //（支持算子级 ROI 的算子再多补 5 个 ROI 参数位，未启用=整图处理，兼容旧链）。
-                    int[] stepValues = PadValues(task, step.Values);
-                    string roiNote = null;      // ROI 的摘要后缀（框选尺寸）
-                    Mat output;
-                    if (useChainRoi)
-                    {
-                        // 链级 ROI（勾选“用选区做ROI”）= 不裁剪图片，只在框内作业：
-                        // 支持包装的逐像素/局部算子 → 框内计算后贴回完整图（框外原样）；
-                        // 内置 ROI 参数的算子（二值化系列）→ 把链级选区写入其 ROI 参数，由算子自己框内处理；
-                        // 其余算子（深度学习/几何测量等不适合局部切割）→ 保持整图处理并注明。
-                        // 矩形先与当前输入图求交：链中某步改变尺寸时不会越界。
-                        var roiOnThis = chainRoi & new OpenCvSharp.Rect(0, 0, current.Cols, current.Rows);
-                        if (roiOnThis.Width < 1 || roiOnThis.Height < 1)
-                        {
-                            output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
-                            roiNote = "（该步输入尺寸变化，ROI 越界，按整图处理）";
-                        }
-                        else if (RoiRegion.NeedsWrap(task.ParamDescriptions, task.GetType().Name))
-                        {
-                            using Mat sub = new Mat(current, roiOnThis);     // ROI 子视图（不拷贝像素）
-                            Mat outSub = task.Execute(sub, VisionHelper.FillParams(task, stepValues));
-                            if (outSub == null || outSub.Empty())
-                                throw new InvalidOperationException("在框选区域内处理失败（无输出图）");
-                            output = current.Clone();                        // 完整尺寸结果：框外保持原样
-                            RoiRegion.PasteAny(output, outSub, roiOnThis);   // 通道自适应贴回
-                            if (!ReferenceEquals(outSub, sub)) outSub.Dispose();
-                            roiNote = $"（框内作业 {roiOnThis.Width}x{roiOnThis.Height}）";
-                        }
-                        else if (RoiRegion.HasBuiltInRoi(task.ParamDescriptions) && stepValues.Length >= 5)
-                        {
-                            // 内置 ROI 的算子：把链级选区写入其 ROI 参数（尾 5 位：启用/X/Y/宽/高）
-                            stepValues[stepValues.Length - 5] = 1;
-                            stepValues[stepValues.Length - 4] = roiOnThis.X;
-                            stepValues[stepValues.Length - 3] = roiOnThis.Y;
-                            stepValues[stepValues.Length - 2] = roiOnThis.Width;
-                            stepValues[stepValues.Length - 1] = roiOnThis.Height;
-                            output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
-                            roiNote = $"（框内作业 {roiOnThis.Width}x{roiOnThis.Height}）";
-                        }
-                        else
-                        {
-                            output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
-                            roiNote = "（该算子不支持框内作业，按整图处理）";
-                        }
-                    }
-                    else if (RoiRegion.NeedsWrap(task.ParamDescriptions, task.GetType().Name)
-                             && RoiRegion.TryGet(current, stepValues, out OpenCvSharp.Rect wrapRoi))
-                    {
-                        // 算子级 ROI（通用包装）：只在框选区域内做处理，区域外保持原图不变。
-                        // 二值化系列已把 ROI 内置进算子（ParamDescriptions 含"启用区域"），不在这里重复包装。
-                        using Mat sub = new Mat(current, wrapRoi);           // ROI 子视图（不拷贝像素）
-                        Mat outSub = task.Execute(sub, VisionHelper.FillParams(task, stepValues));
-                        if (outSub == null || outSub.Empty())
-                            throw new InvalidOperationException("在框选区域内处理失败（无输出图）");
-                        output = current.Clone();
-                        RoiRegion.PasteAny(output, outSub, wrapRoi);         // 通道自适应贴回，框外原样
-                        if (!ReferenceEquals(outSub, sub)) outSub.Dispose();
-                        roiNote = $"（框选 {wrapRoi.Width}x{wrapRoi.Height}）";
-                    }
-                    else
-                    {
-                        output = task.Execute(current, VisionHelper.FillParams(task, stepValues));
-                    }
-                    sw.Stop();
-                    step.Ms = sw.ElapsedMilliseconds;
-                    // 防"共享引用"：若算子把输入原样返回（个别算子对无操作分支可能这样做），
-                    // 会让两步的 Output 指向同一个 Mat——重跑 foreach 释放一次后另一处字段就悬垂。
-                    // 强制成独立对象，链里每个步骤的输出都自持一份。
-                    if (output != null && ReferenceEquals(output, current))
-                        output = output.Clone();
-                    step.Output = output;
-                    step.Summary = (task as IResultReporter)?.LastSummary + (roiNote ?? "") ?? "";
-                    // 注意：**不要**释放 current —— 它就是上一步的 Output，界面上还要显示它。
-                    // 每一步的输出都留在 step.Output 里，下一轮运行或切换图片时统一释放。
-                    current = output;
-                }
-                catch (Exception ex)
-                {
-                    step.Summary = "失败：" + ex.Message;
-                    outcome.NgStep = i;
-                    outcome.ErrorStep = step.OpName;
-                    outcome.ErrorMessage = ex.Message;
-                    return outcome;
-                }
-                PublishStep(i);        // 后台 → UI 的进度（不在这里碰控件）
-            }
-            return outcome;
-        }
+        /// <summary>「中止」按钮：置位交给 VM 的后台线程，每步开头检查（正在执行的算子不能打断）</summary>
+        private void AbortChain() => Vm.Abort();
 
         private void ViewTab_Click(object sender, RoutedEventArgs e)
             => ViewTab(TabSource.IsChecked == true ? "input" : "result");
@@ -1662,51 +1203,17 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>切换 原图/结果 页签（命令入口）</summary>
         private void ViewTab(string tab)
         {
-            _showSource = tab == "input";
-            RenderView();
+            Vm.ShowSource = tab == "input";   // 换显示内容 → VM 触发 DisplayInvalidated → RenderView
+            if (tab == "input") TabSource.IsChecked = true; else TabResult.IsChecked = true;
         }
 
         // ================================================================ 显示
 
-        /// <summary>把步骤参数补足到算子声明的长度：短了用默认值补，长了截断，null 重建。
-        /// 链文件/模板导入后 Values 缺失是"运行即崩"的主要来源，统一在这里兜底。</summary>
-        /// <summary>
-        /// 参数防御：链文件/模板导入后 Values 可能缺失（null/短数组），统一用默认值补足。
-        /// 支持算子级 ROI 的算子额外补 5 个 ROI 参数位（默认 0=整图处理，与旧链兼容）。
-        /// </summary>
-        private static int[] PadValues(IVisionTask task, int[] values, int? need = null)
-        {
-            var desc = task?.ParamDescriptions;
-            if (desc == null || desc.Length == 0) return values ?? Array.Empty<int>();
-            int len = need ?? (desc.Length + RoiRegion.RoiTotal(desc, task.GetType().Name));
-            if (values != null && values.Length == len) return values;
-            var r = new int[len];
-            for (int i = 0; i < len; i++)
-                r[i] = (values != null && i < values.Length)
-                    ? values[i]
-                    : (i < desc.Length ? desc[i].DefaultValue : RoiRegion.DefaultValues[i - desc.Length]);
-            return r;
-        }
+        /// <summary>Mat 是否仍可用（转发 VM 的判定：IsDisposed 后 Empty() 会抛异常）</summary>
+        private static bool MatAlive(Mat m) => ViewModels.PipelineViewModel.MatAlive(m);
 
-        /// <summary>Mat 是否仍可用：非 null、未释放、非空。
-        /// 步骤的 Input 是上一步 Output 的引用别名，Output 一旦被释放（重跑/切页/清链），
-        /// 别的字段还可能指着它；直接 .Empty() 会抛 ObjectDisposedException，统一用这个判断。</summary>
-        private static bool MatAlive(Mat m) => m != null && !m.IsDisposed && !m.Empty();
-
-        private Mat CurrentDisplayMat()
-        {
-            // "原图"页签：选中链中某步时显示**该步的输入**（= 上一步的结果；第 1 步输入 = 原图），
-            // 没选中步骤或该步还没有输入时退回真正的原图。
-            if (_showSource)
-            {
-                if (_editing != null && MatAlive(_editing.Input)) return _editing.Input;
-                return MatAlive(_srcMat) ? _srcMat : null;
-            }
-            if (_editing != null && MatAlive(_editing.Output)) return _editing.Output;
-            for (int i = _chain.Count - 1; i >= 0; i--)
-                if (MatAlive(_chain[i].Output)) return _chain[i].Output;
-            return MatAlive(_srcMat) ? _srcMat : null;
-        }
+        /// <summary>当前该显示哪张图（判定在 VM：原图页签=选中步的输入，结果页签=选中步结果/最后一个有结果的步）</summary>
+        private Mat CurrentDisplayMat() => Vm.DisplayMat;
 
         private void RenderView()
         {
@@ -1719,11 +1226,11 @@ namespace VisionToolDemo.Wpf.Views
             string what;
             if (_showSource)
                 what = _editing != null && MatAlive(_editing.Input)
-                    ? "第 " + (_chain.IndexOf(_editing) + 1) + " 步的输入（上一步结果）"
+                    ? "第 " + (IndexOfStep(_editing) + 1) + " 步的输入（上一步结果）"
                     : "原图";
             else
                 what = _editing != null && MatAlive(_editing.Output)
-                    ? "链里第 " + (_chain.IndexOf(_editing) + 1) + " 步的结果"
+                    ? "链里第 " + (IndexOfStep(_editing) + 1) + " 步的结果"
                     : "结果图";
             // 降采样时把倍率写出来：坐标/框选是按原图算的，用户能一眼确认"看到的是缩过的图"
             string preview = _viewToMat > 1.01
@@ -2447,9 +1954,10 @@ namespace VisionToolDemo.Wpf.Views
         /// 链为空或没图时静默返回；失败原因写进状态栏而不是弹窗，避免涂抹时连环弹窗。</summary>
         private void RunChainSilently()
         {
-            if (_srcMat == null || _srcMat.Empty() || _chain.Count == 0) return;
-            try { RunChain_Click(null, null); }
-            catch (Exception ex) { SetStatus("重跑失败: " + ex.Message); }
+            // 静默重跑不叠加"用选区做 ROI"：涂抹/框选本来就是在图上局部操作，套 ROI 只会让结果更绕
+            OpenCvSharp.Rect? roi = ChkRoi.IsChecked == true && _hasSel && MatAlive(_srcMat)
+                ? SelectionRectOn(_srcMat) : null;
+            Vm.RunSilently(roi);
         }
 
         // ================================================================ 视图缩放 / 平移
@@ -2615,9 +2123,8 @@ namespace VisionToolDemo.Wpf.Views
             // "画线算子放第一个能画、下移到中间就画不了"的原因。
             if (!_showSource)
             {
-                _showSource = true;
+                _showSource = true;          // 写 VM.ShowSource，它会触发一次重绘（不要再显式 RenderView，省一次整图转换）
                 TabSource.IsChecked = true;
-                RenderView();
                 SetStatus("已切回「输入」视图：ROI/模板/几何请在图上操作（本次点击先切回，再点一次即可）");
                 e.Handled = true;
                 return;
@@ -3174,41 +2681,9 @@ namespace VisionToolDemo.Wpf.Views
         // ================================================================ 算子链（导出/导入/批量）
 
         /// <summary>把界面上的链转成可序列化的算子链（模板转 base64 PNG）</summary>
-        private List<ChainStepData> BuildChainData()
-        {
-            var list = new List<ChainStepData>();
-            foreach (var s in _chain)
-                list.Add(new ChainStepData
-                {
-                    OpName = s.OpName,
-                    Values = (int[])(s.Values ?? Array.Empty<int>()).Clone(),
-                    Texts = s.Texts != null && s.Texts.Length > 0 ? (string[])s.Texts.Clone() : null,
-                    TemplatePngBase64 = OperatorChain.EncodeTemplate(s.Template),
-                });
-            return list;
-        }
-
-        private void ApplyChainData(List<ChainStepData> data)
-        {
-            foreach (var s in _chain) { s.Output?.Dispose(); s.Template?.Dispose(); s.Input = null; }
-            _chain.Clear();
-            foreach (var d in data)
-                _chain.Add(new ChainStep
-                {
-                    OpName = d.OpName,
-                    Values = d.Values ?? Array.Empty<int>(),
-                    Texts = d.Texts ?? Array.Empty<string>(),
-                    Template = OperatorChain.DecodeTemplate(d.TemplatePngBase64),
-                });
-            _editing = null;
-            RefreshChain();
-            if (_chain.Count > 0) ChainList.SelectedItem = _chain[0];
-            RenderView();
-        }
-
         private void ExportChain()
         {
-            if (_chain.Count == 0) { Warn("算子链是空的：先加入几个算子"); return; }
+            if (Vm.ChainCount == 0) { Warn("算子链是空的：先加入几个算子"); return; }
             var dlg = new SaveFileDialog
             {
                 Title = "导出算子链",
@@ -3216,98 +2691,50 @@ namespace VisionToolDemo.Wpf.Views
                 FileName = "算子链.chain.json",
             };
             if (dlg.ShowDialog() != true) return;
-            try
-            {
-                VisionToolDemo.Vision.SafeFile.WriteAllText(dlg.FileName, OperatorChain.ToJson(BuildChainData()));
-                VisionToolDemo.Vision.Production.AuditLog.Write("导出算子链", dlg.FileName + " / " + _chain.Count + " 步");
-                SetStatus("算子链已导出：" + dlg.FileName +
-                          "（可在「批量处理…」里选它，也可交给无人值守跑同名图）");
-            }
-            catch (Exception ex) { Warn("导出失败：" + ex.Message); }
+            Vm.ExportChainTo(dlg.FileName);
         }
 
-        /// <summary>
-        /// 班次统计：每跑完一张图记一条（落盘 运行记录\班次-yyyyMMdd.csv）。
-        /// 关掉软件也不丢，交接班能导出"这一班跑了多少、良率多少、节拍稳不稳"。
-        /// 统计本身失败只写日志，绝不影响判定与结果展示。
-        /// </summary>
-        private void RecordShift(bool ok, long ms)
-        {
-            try
-            {
-                var names = new System.Text.StringBuilder();
-                for (int i = 0; i < _chain.Count; i++)
-                {
-                    if (i > 0) names.Append(" → ");
-                    names.Append(_chain[i].OpName);
-                }
-                VisionToolDemo.Vision.Production.ShiftReport.Record(ok, ms, _chain.Count, names.ToString());
-            }
-            catch (Exception ex)
-            {
-                VisionToolDemo.Vision.AppLog.Warn("班次统计失败（不影响运行）", ex);
-            }
-        }
-
-        /// <summary>导出当天班次报表（HTML：总数/OK/NG/良率/平均与最大节拍 + 按小时明细）</summary>
+        /// <summary>导出当天班次报表（内容由 VM 生成，这里只提醒路径便于转发给质量/生产）</summary>
         private void ExportShiftReport()
         {
-            try
-            {
-                string path = VisionToolDemo.Vision.Production.ShiftReport.ExportHtml(DateTime.Now, out string err);
-                if (path == null)
-                {
-                    Warn("生成班次报表失败：" + (err ?? "今天还没有运行记录"));
-                    return;
-                }
-                VisionToolDemo.Vision.Production.AuditLog.Write("导出班次报表", path);
-                SetStatus("班次报表已生成：" + path);
-                Warn("班次报表已生成（可直接发质量/生产）：\n" + path);
-            }
-            catch (Exception ex) { Warn("导出班次报表失败：" + ex.Message); }
+            string path = Vm.ExportShiftReport();
+            if (path != null) Warn("班次报表已生成（可直接发质量/生产）：\n" + path);
         }
 
         private void ImportChain()
         {
-            if (BlockedWhileRunning("导入算子链")) return;
-            if (!NeedEngineer("导入算子链（会替换当前链）")) return;
+            if (Vm.BlockedWhileRunning("导入算子链")) return;
+            if (!Vm.NeedEngineer("导入算子链（会替换当前链）")) return;
             var dlg = new OpenFileDialog
             {
                 Title = "导入算子链",
                 Filter = "算子链 (*.chain.json)|*.chain.json|JSON|*.json|所有文件|*.*",
             };
             if (dlg.ShowDialog() != true) return;
-            try
+            if (Vm.ImportChainFrom(dlg.FileName))
             {
-                var data = OperatorChain.FromJson(System.IO.File.ReadAllText(dlg.FileName));
-                ApplyChainData(data);
-                VisionToolDemo.Vision.Production.AuditLog.Write("导入算子链", dlg.FileName + " / " + data.Count + " 步");
-                SetStatus(string.Format("已导入算子链：{0} 步（模板随文件一起来）", data.Count));
+                ResetGeomToolState();   // 换了整条链：临时几何/种子点全清
+                if (Vm.ChainCount > 0) ChainList.SelectedItem = Vm.ChainItems[0];
             }
-            catch (Exception ex) { Warn("导入失败：" + ex.Message); }
         }
 
         /// <summary>批量处理：用当前链（或选一个算子链文件）跑整个文件夹</summary>
         private void OpenBatchWindow()
         {
             // 批量是一次跑几千张、还往输入目录写报告的操作：归到工程师能力里
-            if (!NeedEngineer("批量处理")) return;
-            var win = new BatchWindow(BuildChainData(), _rawParams) { Owner = Window.GetWindow(this) };
+            if (!Vm.NeedEngineer("批量处理")) return;
+            var win = new BatchWindow(Vm.BuildChainData(), _rawParams) { Owner = Window.GetWindow(this) };
             win.ShowDialog();
         }
 
-        /// <summary>切走页面时释放大图与链上缓存，避免长期占内存</summary>
+        /// <summary>切走页面时释放大图与链上缓存，避免长期占内存（Mat 所有权在 VM）</summary>
         public void ReleaseImages()
         {
-            MatImage.ResetCache();
-            _srcMat?.Dispose();
-            _srcMat = null;
-            // Input 是上一步 Output 的引用别名：释放 Output 后必须一起清 Input，
-            // 否则下次 RenderView 访问 _editing.Input.Empty() 会抛 ObjectDisposedException
-            foreach (var s in _chain) { s.Output?.Dispose(); s.Output = null; s.Input = null; }
+            Vm.ReleaseImages();
             CaliperLine.Visibility = Visibility.Collapsed;
             View.Source = null;
         }
+
         /// <summary>顶栏主题色点点击：应用主题并刷新本页色点（全软件风格统一）</summary>
         private void ThemeDot_Click(object sender, MouseButtonEventArgs e)
         {

@@ -36,7 +36,7 @@
 | **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
 | **TrainPage（训练）** | **54** | **703**（原 1960） | **TrainViewModel 1536** | **第 2 批完成** |
 | **AutomationPage（自动化）** | **13** | **1394**（原 1974） | **AutomationViewModel 1037** | **第 3 批完成** |
-| PipelinePage（视觉流水线） | 9 | 3318 | PipelineViewModel 72（薄） | 待迁移（最大，最后做） |
+| **PipelinePage（视觉流水线）** | **30** | **2747**（原 3318） | **PipelineViewModel 1161** | **第 4 批完成** |
 
 采集页这一批把 1042 行 code-behind 压到 78 行：业务全在 `CaptureViewModel`，
 View 只剩「装配 DataContext + 主题色点 + PasswordBox 中转 + Loaded/Unloaded 启停刷新」。
@@ -56,13 +56,27 @@ View 只剩画布控件生成与命中测试、拖动/平移/缩放、实例属�
 文件对话框与 JSON/示例/配方/帮助窗口。校验结果与运行记录由匿名类型 + 反射改强类型
 （`AutomationViewModel.IssueRow` / `RecordRow`），双击定位不再 `GetProperty("NodeId")`。
 
+视觉流水线页这一批（全项目最大的一页）把 3318 行 code-behind 压到 2747 行：
+算子库数据与筛选（搜索 150ms 防抖、分类计数、无命中退回「全部」）、算子链数据
+（`PipelineViewModel.ChainStep`：算子名/参数/文本/模板/输入输出图/耗时/摘要）与增删移位、
+参数数组防御（`PadValues`：旧链缺位补齐 + 算子级 ROI 的 5 位）、整条链后台执行
+（逐步进度、按步中止）、结果面板（`ResultRows`/`ResultStats`/`ResultBrushKey`）、
+班次统计与报表、输入图与各步输出图的所有权（换图/清链/释放）、算子链导出导入、
+工程师与运行期闸门全部搬进 `PipelineViewModel`。
+View 只剩画布控件与鼠标交互（框选/卡尺/笔刷/几何/缩放平移）、参数/模板/模型/跟踪控件的生成、
+图像位图渲染、文件对话框与弹窗；链步类型改用 `using ChainStep = PipelineViewModel.ChainStep` 别名，
+画布那几百行不必逐处改名。链列表的 `SelectedItem` 是 **OneWay** 绑定 + `SelectionChanged` 显式回写，
+避免"重建 ItemsSource 时清空选中被反向写回 VM"这一经典坑。
+
 ## 3. 分批计划（每批独立可编译、可验收）
 
 1. **采集与通信页** —— 已完成（第 1 批）。
 2. **训练页** —— 已完成（第 2 批，原 1960 行 → 703 行）。
 3. **自动化页** —— 已完成（第 3 批，原 1974 行 → 1394 行）。
-4. **视觉流水线页**（3318 行，最大）：算子分类、算子链增删移、参数面板数据源、结果面板数据搬进 `PipelineViewModel`；
-   画布交互、参数控件生成留 View。
+4. **视觉流水线页** —— 已完成（第 4 批，原 3318 行 → 2747 行）。
+
+四批全部完成：9 个 View 的绑定名校验通过（`tools/check_mvvm_bindings.py`），
+内存与 GDI+ 文字检查保持 ERROR 0，两个工程 `dotnet build` 均 0 error 0 warning。
 
 每批完成的验收条件（三条全过才算完）：
 - `dotnet build` 0 error 0 warning（云端可验）；
