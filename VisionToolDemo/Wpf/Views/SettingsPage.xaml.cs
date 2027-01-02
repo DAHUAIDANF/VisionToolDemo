@@ -26,7 +26,6 @@ namespace VisionToolDemo.Wpf.Views
             DataContext = _vm;
             ThemeManager.RegisterPage(this);
             BuildThemeCards();
-            BuildImageFormatOptions();
             RefreshRoleInfo();
 
             // 状态栏文字：经 ViewModel 事件 → 主窗口 SetStatus
@@ -39,53 +38,6 @@ namespace VisionToolDemo.Wpf.Views
                 if (e.PropertyName == nameof(SettingsViewModel.ReportText))
                     Report.ScrollToEnd();
             };
-        }
-
-        /// <summary>
-        /// 存图格式下拉：一个下拉同时表达"格式 + 质量"，比"格式 + 质量"两个控件少一次点击。
-        /// 选中项直接写 ImageSaveFormat（它自己持久化到 imagesave.json）。
-        /// </summary>
-        private sealed class FormatOption
-        {
-            public string Text;
-            public VisionToolDemo.Vision.ImageSaveFormat.Kind Kind;
-            public int Quality;
-            public override string ToString() => Text;   // ComboBox 直接显示
-        }
-
-        private bool _imgFormatLoading;   // 填充/同步选中项时别触发"用户切换"的写盘
-
-        private void BuildImageFormatOptions()
-        {
-            _imgFormatLoading = true;
-            try
-            {
-                CmbImgFormat.Items.Clear();
-                CmbImgFormat.Items.Add(new FormatOption { Text = "JPEG q95（最快，画质高）", Kind = VisionToolDemo.Vision.ImageSaveFormat.Kind.Jpeg, Quality = 95 });
-                CmbImgFormat.Items.Add(new FormatOption { Text = "JPEG q90（默认，推荐）", Kind = VisionToolDemo.Vision.ImageSaveFormat.Kind.Jpeg, Quality = 90 });
-                CmbImgFormat.Items.Add(new FormatOption { Text = "JPEG q80（更小，细节略糊）", Kind = VisionToolDemo.Vision.ImageSaveFormat.Kind.Jpeg, Quality = 80 });
-                CmbImgFormat.Items.Add(new FormatOption { Text = "PNG（无损，最慢）", Kind = VisionToolDemo.Vision.ImageSaveFormat.Kind.Png, Quality = 90 });
-
-                var cur = VisionToolDemo.Vision.ImageSaveFormat.Current;
-                int curQ = VisionToolDemo.Vision.ImageSaveFormat.JpegQuality;
-                int pick = cur == VisionToolDemo.Vision.ImageSaveFormat.Kind.Png ? 3
-                    : curQ >= 95 ? 0 : curQ >= 90 ? 1 : 2;
-                CmbImgFormat.SelectedIndex = pick;
-                ImgFormatInfo.Text = "当前：" + VisionToolDemo.Vision.ImageSaveFormat.Describe;
-            }
-            finally { _imgFormatLoading = false; }
-        }
-
-        private void CmbImgFormat_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_imgFormatLoading) return;
-            if (CmbImgFormat.SelectedItem is not FormatOption opt) return;
-            VisionToolDemo.Vision.ImageSaveFormat.Current = opt.Kind;
-            VisionToolDemo.Vision.ImageSaveFormat.JpegQuality = opt.Quality;
-            ImgFormatInfo.Text = "当前：" + VisionToolDemo.Vision.ImageSaveFormat.Describe;
-            (Window.GetWindow(this) as MainWindow)?.SetStatus(
-                "结果图存盘格式已切换：" + VisionToolDemo.Vision.ImageSaveFormat.Describe
-                + "（模板/OCR/训练集/判定原图不受影响，仍为 PNG 无损）");
         }
 
         /// <summary>生成主题选择卡片：每张卡片显示 5 色块预览 + 主题名，点击即应用并保存</summary>

@@ -35,6 +35,57 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>当前主题索引（主题卡片高亮用）</summary>
         public int CurrentTheme { get => _currentTheme; private set => Set(ref _currentTheme, value); }
 
+        // ===================== 结果图存盘格式 =====================
+
+        /// <summary>下拉选项：一个选项同时表达"格式 + 质量"，比两个控件少一次操作</summary>
+        public sealed class ImageFormatOption
+        {
+            public ImageFormatOption(string text, ImageSaveFormat.Kind kind, int quality)
+            {
+                Text = text;
+                Kind = kind;
+                Quality = quality;
+            }
+
+            /// <summary>下拉里显示的文字</summary>
+            public string Text { get; }
+
+            public ImageSaveFormat.Kind Kind { get; }
+
+            public int Quality { get; }
+
+            public override string ToString() => Text;   // ComboBox 默认用 ToString 显示
+        }
+
+        private ImageFormatOption _selectedImageFormat;
+        private string _imageFormatInfo = "";
+
+        /// <summary>存图格式选项（ComboBox 的 ItemsSource）</summary>
+        public ImageFormatOption[] ImageFormatOptions { get; }
+
+        /// <summary>
+        /// 当前存图格式。切换即写 ImageSaveFormat（它自己持久化到 imagesave.json）并回执状态栏；
+        /// 构造时直接给字段赋值、不走 setter，避免启动时先读盘再回写一次。
+        /// </summary>
+        public ImageFormatOption SelectedImageFormat
+        {
+            get => _selectedImageFormat;
+            set
+            {
+                if (value == null || ReferenceEquals(value, _selectedImageFormat)) return;
+                if (!Set(ref _selectedImageFormat, value)) return;
+
+                ImageSaveFormat.Current = value.Kind;
+                ImageSaveFormat.JpegQuality = value.Quality;
+                ImageFormatInfo = "当前：" + ImageSaveFormat.Describe;
+                StatusRequested?.Invoke("结果图存盘格式已切换：" + ImageSaveFormat.Describe
+                    + "（模板/OCR/训练集/判定原图仍为 PNG 无损）");
+            }
+        }
+
+        /// <summary>当前格式的一行说明（界面提示）</summary>
+        public string ImageFormatInfo { get => _imageFormatInfo; private set => Set(ref _imageFormatInfo, value); }
+
         /// <summary>主题集合（View 构建卡片时遍历）</summary>
         public ThemePalette[] Themes => ThemeManager.Themes;
 
@@ -74,6 +125,22 @@ namespace VisionToolDemo.Wpf.ViewModels
                 + "\n算子：" + VisionTaskRegistry.GetVisionToolNames().Count() + " 个视觉算子 + 自动化节点"
                 + "\n程序目录：" + AppContext.BaseDirectory;
             CurrentTheme = ThemeManager.Current;
+
+            // 存图格式：选项固定四档，选中项按当前设置回填（直接写字段，不触发写盘与状态栏）
+            ImageFormatOptions =
+            [
+                new ImageFormatOption("JPEG q95（最快，画质高）", ImageSaveFormat.Kind.Jpeg, 95),
+                new ImageFormatOption("JPEG q90（默认，推荐）", ImageSaveFormat.Kind.Jpeg, 90),
+                new ImageFormatOption("JPEG q80（更小，细节略糊）", ImageSaveFormat.Kind.Jpeg, 80),
+                new ImageFormatOption("PNG（无损，最慢）", ImageSaveFormat.Kind.Png, 90),
+            ];
+            int curQuality = ImageSaveFormat.JpegQuality;
+            _selectedImageFormat = ImageSaveFormat.Current == ImageSaveFormat.Kind.Png
+                ? ImageFormatOptions[3]
+                : curQuality >= 95 ? ImageFormatOptions[0]
+                : curQuality >= 90 ? ImageFormatOptions[1]
+                : ImageFormatOptions[2];
+            _imageFormatInfo = "当前：" + ImageSaveFormat.Describe;
 
             ApplyThemeCommand = new RelayCommand(p =>
             {
