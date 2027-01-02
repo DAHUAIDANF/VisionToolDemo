@@ -70,7 +70,7 @@ namespace VisionToolDemo.Wpf
 
             AddKind(AutoNodeKind.Capture, "采集", "屏幕截图（可存图、可隐藏本窗口）");
             AddKind(AutoNodeKind.Roi, "采集", "区域裁剪ROI：把当前图裁到指定区域并替换，后续节点只在该区域检测");
-            AddKind(AutoNodeKind.CameraGrab, "采集", "相机取图：从「采集」页已连接的相机抓一帧作为当前图");
+            AddKind(AutoNodeKind.CameraGrab, "采集", "相机取图：从「采集」页已连接的相机抓一帧作为当前图（可存图上监视墙，文件名带位号）");
             AddKind(AutoNodeKind.PlcRead, "采集", "PLC读取：读寄存器/线圈 → 全局变量（Modbus TCP/RTU）");
             AddKind(AutoNodeKind.PlcWrite, "采集", "PLC写入：写寄存器/线圈 ← 常量或变量（Modbus TCP/RTU）");
             // 工作流页的"数据源"也要有 OPC UA / MQTT：产线上位机现在走这两条线，比 PLC 更常用

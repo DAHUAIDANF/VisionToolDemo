@@ -364,6 +364,17 @@ namespace VisionToolDemo.Wpf.ViewModels
                 case AutoNodeKind.Capture:
                     text = _graph.GetNodeText(n.Id).Length > 0 ? "存图 → " + _graph.GetNodeText(n.Id) : "全屏截图";
                     break;
+                case AutoNodeKind.CameraGrab:
+                    {
+                        // 画布上一眼看出"抓一帧"还是"抓一帧并存图去哪"：现场选错这一步，
+                        // 监视墙就一直空着，而日志里只写"相机取图成功"，很难看出是没开存图
+                        bool saveFrame = n.Params != null && n.Params.Length > 0 && n.Params[0] == 1;
+                        string saveDir = _graph.GetNodeText(n.Id);
+                        text = saveFrame
+                            ? "存图 → " + (saveDir.Length > 0 ? saveDir : "程序目录\\运行记录")
+                            : "抓一帧（不存图）";
+                        break;
+                    }
                 case AutoNodeKind.Roi:
                     {
                         if (n.Params != null && n.Params.Length > 0 && n.Params[0] == 1)

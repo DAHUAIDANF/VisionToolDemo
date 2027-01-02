@@ -746,6 +746,9 @@ namespace VisionToolDemo.Wpf.Views
             (AutoNodeKind.SetVar, 0) => "变量名",
             (AutoNodeKind.SetVar, 1) => "固定文本（值来源=固定文本 时用）",
             (AutoNodeKind.Capture, 0) => "保存目录（留空=程序目录\\截图）",
+            // 相机取图同样只有"保存目录"一个字符串槽（位号走全局变量，不必再占一栏）
+            (AutoNodeKind.CameraGrab, 0) => "保存目录（留空=程序目录\\运行记录，监视墙默认目录）",
+            (AutoNodeKind.CameraGrab, 1) => "（本节点不用）",
             (AutoNodeKind.Condition, 0) => "变量名（判断依据=全局变量 时用）",
             (AutoNodeKind.Condition, 1) => "比较值",
             (AutoNodeKind.Loop, 0) => "变量名（次数来源=全局变量 时用）",
@@ -1320,7 +1323,7 @@ namespace VisionToolDemo.Wpf.Views
             var panel = new StackPanel { Margin = new Thickness(16) };
             panel.Children.Add(new TextBlock
             {
-                Text = "选择一个内置示例载入画布（当前画布会被替换）。样本用「全局变量 / 表达式 / 条件 / 循环 / 规则」演示节点图的常见写法，可直接运行或改造。",
+                Text = "选择一个内置示例载入画布（当前画布会被替换）。样本覆盖变量/表达式/条件/循环/规则，以及网页自动化与「USB 相机拍一张 → 上监视墙」的完整闭环，可直接运行或改造。",
                 TextWrapping = TextWrapping.Wrap,
                 Style = (Style)FindResource("DimText"),
                 Margin = new Thickness(0, 0, 0, 12),
