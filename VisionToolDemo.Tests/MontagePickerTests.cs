@@ -182,5 +182,43 @@ namespace VisionToolDemo.Tests
             Assert.True(MontagePicker.Matches("定位_0007.png", MontagePicker.SplitPatterns("定位_000?.png")));
             Assert.True(MontagePicker.Matches("aB.png", MontagePicker.SplitPatterns("ab.png")));    // 不区分大小写
         }
+
+        [Theory(DisplayName = "阵列排布：产品数 → 尽量方正、尽量少留空位（6→2×3，7→2×4，12→3×4）")]
+        [InlineData(1, 1, 1)]
+        [InlineData(2, 1, 2)]
+        [InlineData(4, 2, 2)]
+        [InlineData(6, 2, 3)]
+        [InlineData(7, 2, 4)]
+        [InlineData(8, 2, 4)]
+        [InlineData(9, 3, 3)]
+        [InlineData(10, 2, 5)]
+        [InlineData(12, 3, 4)]
+        [InlineData(16, 4, 4)]
+        [InlineData(24, 4, 6)]
+        [InlineData(48, 6, 8)]
+        public void BestGridFor_FitsProducts(int count, int expectRows, int expectCols)
+        {
+            MontagePicker.BestGridFor(count, MontageConfigFile.MaxRows, MontageConfigFile.MaxColumns,
+                out int rows, out int cols);
+            Assert.Equal(expectRows, rows);
+            Assert.Equal(expectCols, cols);
+            Assert.True(rows * cols >= count || count > MontageConfigFile.MaxRows * MontageConfigFile.MaxColumns);
+        }
+
+        [Fact(DisplayName = "阵列排布：产品数超上限给满阵列 / 非正数按 1 个处理，都不抛")]
+        public void BestGridFor_OutOfRange()
+        {
+            MontagePicker.BestGridFor(999, MontageConfigFile.MaxRows, MontageConfigFile.MaxColumns,
+                out int rows, out int cols);
+            Assert.Equal(MontageConfigFile.MaxRows, rows);
+            Assert.Equal(MontageConfigFile.MaxColumns, cols);
+
+            MontagePicker.BestGridFor(0, MontageConfigFile.MaxRows, MontageConfigFile.MaxColumns,
+                out int r1, out int c1);
+            Assert.Equal(1, r1 * c1);
+
+            MontagePicker.BestGridFor(-5, 0, 0, out int r2, out int c2);   // 上限写坏也不能除零/死循环
+            Assert.Equal(1, r2 * c2);
+        }
     }
 }

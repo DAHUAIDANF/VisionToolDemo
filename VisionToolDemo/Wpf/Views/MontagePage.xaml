@@ -11,32 +11,52 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <DockPanel Margin="10">
+    <DockPanel Margin="6">
 
-        <!-- 顶部：标题 + 主题点 -->
-        <Border Style="{StaticResource Card}" DockPanel.Dock="Top" Padding="12" Margin="0,0,0,8">
+        <!-- 顶部：标题 + 显示设置条开关 + 主题点 -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,6">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Left" Text="监视墙" Style="{StaticResource PageHeader}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Left" Text="监视墙" Style="{StaticResource PageHeader}"
+                           VerticalAlignment="Center" Margin="2,0,14,0" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="主题" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="20,0,10,0" />
-                    <Border x:Name="ThemeDot0" Width="24" Height="24" Margin="7,0,0,0" CornerRadius="12" BorderThickness="2"
+                    <CheckBox Content="设置条" IsChecked="{Binding ShowSettings, Mode=TwoWay}"
+                              VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="关掉后设置条收起，阵列占满整页，纯当监视墙用；配置本身不会丢" />
+                    <TextBlock Text="主题" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="6,0,6,0" />
+                    <Border x:Name="ThemeDot0" Width="20" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="2"
                             ToolTip="深蓝灰（默认）" MouseLeftButtonDown="ThemeDot_Click" Tag="0" />
-                    <Border x:Name="ThemeDot1" Width="24" Height="24" Margin="7,0,0,0" CornerRadius="12" BorderThickness="2"
+                    <Border x:Name="ThemeDot1" Width="20" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="2"
                             ToolTip="深墨绿" MouseLeftButtonDown="ThemeDot_Click" Tag="1" />
-                    <Border x:Name="ThemeDot2" Width="24" Height="24" Margin="7,0,0,0" CornerRadius="12" BorderThickness="2"
+                    <Border x:Name="ThemeDot2" Width="20" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="2"
                             ToolTip="深紫罗兰" MouseLeftButtonDown="ThemeDot_Click" Tag="2" />
-                    <Border x:Name="ThemeDot3" Width="24" Height="24" Margin="7,0,0,0" CornerRadius="12" BorderThickness="2"
+                    <Border x:Name="ThemeDot3" Width="20" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="2"
                             ToolTip="暖橙红" MouseLeftButtonDown="ThemeDot_Click" Tag="3" />
-                    <Border x:Name="ThemeDot4" Width="24" Height="24" Margin="7,0,0,0" CornerRadius="12" BorderThickness="2"
+                    <Border x:Name="ThemeDot4" Width="20" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="2"
                             ToolTip="亮色浅色" MouseLeftButtonDown="ThemeDot_Click" Tag="4" />
                 </StackPanel>
+                <TextBlock Text="生产时同屏盯定位图与 AOI 图：行列就是托盘布局，每格按位号取图"
+                           Style="{StaticResource FaintText}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
             </DockPanel>
         </Border>
 
-        <!-- 设置条：阵列 / 目录 / 筛选 / 刷新 -->
-        <Border Style="{StaticResource Panel}" DockPanel.Dock="Top" Padding="12,10" Margin="0,0,0,8">
+        <!-- 设置条（可折叠）：阵列 / 按产品数排布 / 托盘位号 / 目录 / 筛选 / 刷新 -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShowSettings}" Value="False">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <StackPanel>
-                <Grid Margin="0,0,0,8">
+                <!-- 第一行：阵列尺寸 + 按产品数排布 + 托盘位号 -->
+                <Grid Margin="0,0,0,7">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -46,98 +66,101 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="行数" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox Grid.Column="1" Width="46" Text="{Binding Rows, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                    <TextBox Grid.Column="1" Width="40" MinWidth="40" Text="{Binding Rows, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center" ToolTip="阵列行数 1~6。改完自动重建格子并记住每格配置" />
                     <TextBlock Grid.Column="2" Text="列数" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="10,0,4,0" />
-                    <TextBox Grid.Column="3" Width="46" Text="{Binding Columns, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                    <TextBox Grid.Column="3" Width="40" MinWidth="40" Text="{Binding Columns, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center" ToolTip="阵列列数 1~8。总格数最多 48（6×8）" />
-                    <TextBlock Grid.Column="4" Text="{Binding CellCountText}" Style="{StaticResource DimText}"
-                               VerticalAlignment="Center" Margin="10,0,0,0" />
-                    <CheckBox Grid.Column="5" Content="自动刷新" IsChecked="{Binding AutoRefresh, Mode=TwoWay}"
-                              VerticalAlignment="Center" Margin="16,0,0,0" ToolTip="默认关。生产时定时刷新会持续读盘，需要盯趋势时再打开" />
-                    <TextBox Grid.Column="6" Width="46" Text="{Binding IntervalSeconds, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                             VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="自动刷新间隔（秒）1~120" />
-                    <TextBlock Grid.Column="7" Text="秒" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                    <StackPanel Grid.Column="8" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="刷新" Style="{StaticResource PrimaryButton}" Height="30" Command="{Binding RefreshCommand}"
-                                ToolTip="按每格的来源与「第几新」重新取图（F5 也可）" />
-                        <Button Content="清空显示" Style="{StaticResource FlatButton}" Height="30" Margin="8,0,0,0"
-                                Command="{Binding ClearImagesCommand}" ToolTip="只清屏幕，不删磁盘文件" />
-                    </StackPanel>
+                    <TextBlock Grid.Column="4" Text="产品数" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <TextBox Grid.Column="5" Width="40" MinWidth="40" Text="{Binding ProductCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                             VerticalContentAlignment="Center"
+                             ToolTip="托盘里实际有几个产品：填 6 点「排阵列」就是 2 行 3 列，不用自己猜行列" />
+                    <Button Grid.Column="6" Content="排阵列" Style="{StaticResource FlatButton}" Height="26" MinHeight="0"
+                            Padding="10,0" Margin="6,0,0,0" Command="{Binding ArrangeByProductCountCommand}"
+                            ToolTip="按产品数自动选行×列（尽量方正、尽量少留空位），并按新布局重算位号" />
+                    <CheckBox Grid.Column="7" Content="托盘阵列（标题=位号）" IsChecked="{Binding TrayMode, Mode=TwoWay}"
+                              VerticalAlignment="Center" Margin="14,0,0,0"
+                              ToolTip="打开后：行/列就是托盘布局，每格标题自动是位号，取该位号最新一张；文件名里要带位号" />
+                    <TextBlock Grid.Column="8" Text="位号样式" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <ComboBox Grid.Column="9" MinWidth="146" SelectedIndex="{Binding SlotStyle, Mode=TwoWay}"
+                              ToolTip="位号怎么编号，要与机械手/贴标机/PLC 认的位号一致">
+                        <ComboBoxItem Content="字母行+数字列 A1" />
+                        <ComboBoxItem Content="纯顺序号 1,2,3" />
+                        <ComboBoxItem Content="数字行+字母列 1A" />
+                    </ComboBox>
+                    <TextBlock Grid.Column="10" Text="位号前缀" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <TextBox Grid.Column="11" Width="60" Text="{Binding SlotPrefix, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                             VerticalContentAlignment="Center"
+                             ToolTip="文件名里位号前面固定带的词（可留空）：填「位」则匹配 定位_位A3_0007.png，标题也显示 位A3" />
+                    <TextBlock Grid.Column="12" Text="{Binding CellCountText}" Style="{StaticResource DimText}"
+                               VerticalAlignment="Center" Margin="14,0,8,0" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="13" Content="刷新" Style="{StaticResource PrimaryButton}" Height="26" MinHeight="0"
+                            Padding="14,0" Command="{Binding RefreshCommand}"
+                            ToolTip="按每格的来源与「第几新」重新取图（F5 也可）" />
+                    <Button Grid.Column="14" Content="清空" Style="{StaticResource FlatButton}" Height="26" MinHeight="0"
+                            Padding="14,0" Margin="6,0,0,0" Command="{Binding ClearImagesCommand}"
+                            ToolTip="只清屏幕，不删磁盘文件" />
                 </Grid>
 
+                <!-- 第二行：目录 + 筛选 + 自动刷新 -->
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="看图目录" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <TextBox Grid.Column="1" Text="{Binding RootDir, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center" ToolTip="生产时通常是批量结果图目录或「运行记录」目录" />
-                    <Button Grid.Column="2" Content="选择目录" Style="{StaticResource FlatButton}" Height="30" Margin="8,0,0,0"
-                            Command="{Binding BrowseDirCommand}" />
-                    <Button Grid.Column="3" Content="打开目录" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0"
-                            Command="{Binding OpenRootCommand}" />
-                </Grid>
-
-                <Grid Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="文件名筛选" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox Grid.Column="1" Text="{Binding FileFilter, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                    <Button Grid.Column="2" Content="选择" Style="{StaticResource FlatButton}" Height="26" MinHeight="0"
+                            Padding="10,0" Margin="6,0,0,0" Command="{Binding BrowseDirCommand}" />
+                    <Button Grid.Column="3" Content="打开" Style="{StaticResource FlatButton}" Height="26" MinHeight="0"
+                            Padding="10,0" Margin="4,0,0,0" Command="{Binding OpenRootCommand}" />
+                    <TextBlock Grid.Column="4" Text="筛选" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <TextBox Grid.Column="5" Width="230" MinWidth="160"
+                             Text="{Binding FileFilter, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center"
                              ToolTip="多模式用分号或竖线分隔：*.png;*.jpg 或 定位_*.png|AOI_*.png（留空=只认常见图像扩展名）" />
-                    <CheckBox Grid.Column="2" Content="含子目录" IsChecked="{Binding IncludeSubDirs, Mode=TwoWay}"
+                    <CheckBox Grid.Column="6" Content="含子目录" IsChecked="{Binding IncludeSubDirs, Mode=TwoWay}"
                               VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="运行记录按轮次分子目录，一般要勾上" />
-                    <Button Grid.Column="3" Content="第1格应用到全部" Style="{StaticResource FlatButton}" Height="30" Margin="10,0,0,0"
-                            Command="{Binding ApplyToAllCommand}"
-                            ToolTip="把第 1 格的「来源/筛选/第几新」复制到其余格（标签各自保留）" />
+                    <CheckBox Grid.Column="7" Content="自动刷新" IsChecked="{Binding AutoRefresh, Mode=TwoWay}"
+                              VerticalAlignment="Center" Margin="14,0,0,0"
+                              ToolTip="默认关。生产时定时刷新会持续读盘，需要盯趋势时再打开" />
+                    <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0"
+                                MinWidth="64">
+                        <TextBox Width="44" MinWidth="44" Text="{Binding IntervalSeconds, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 VerticalContentAlignment="Center" ToolTip="自动刷新间隔（秒）1~120" />
+                        <TextBlock Text="秒" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    </StackPanel>
                 </Grid>
 
-                <Grid Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <CheckBox Content="托盘阵列（标签=位号，按位号取图）" IsChecked="{Binding TrayMode, Mode=TwoWay}"
-                              VerticalAlignment="Center"
-                              ToolTip="打开后：行/列就是托盘布局，每格标签自动是位号，取该位号最新一张；文件名里要带位号" />
-                    <TextBlock Grid.Column="1" Text="位号样式" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="16,0,4,0" />
-                    <ComboBox Grid.Column="2" Width="150" SelectedIndex="{Binding SlotStyle, Mode=TwoWay}"
-                              ToolTip="位号怎么编号，要与机械手/贴标机/PLC 认的位号一致">
-                        <ComboBoxItem Content="字母行+数字列 A1" />
-                        <ComboBoxItem Content="纯顺序号 1,2,3" />
-                        <ComboBoxItem Content="数字行+字母列 1A" />
-                    </ComboBox>
-                    <TextBlock Grid.Column="3" Text="位号前缀" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="16,0,4,0" />
-                    <TextBox Grid.Column="4" Text="{Binding SlotPrefix, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                             VerticalContentAlignment="Center"
-                             ToolTip="文件名里位号前面固定带的词（可留空）：填「位」则匹配 定位_位A3_0007.png，标签也显示 位A3" />
-                </Grid>
-
-                <TextBlock Text="{Binding Status}" Style="{StaticResource DimText}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding HelpText}" Style="{StaticResource FaintText}" Margin="0,7,0,0"
+                           TextTrimming="CharacterEllipsis" MaxHeight="34" ToolTip="{Binding HelpText}" />
             </StackPanel>
         </Border>
 
-        <!-- 底部：自解释说明 -->
-        <Border Style="{StaticResource Panel}" DockPanel.Dock="Bottom" Padding="12,8" Margin="0,8,0,0">
-            <TextBlock Text="{Binding HelpText}" Style="{StaticResource FaintText}" TextWrapping="Wrap" />
-        </Border>
+        <!-- 底部：位号缺失/刷新说明以外的常驻提示，收起设置条后仍能看到 -->
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource FaintText}"
+                   Margin="2,4,2,0" TextTrimming="CharacterEllipsis" />
 
-        <!-- 阵列本体 -->
-        <Border Style="{StaticResource Panel}" Padding="6">
+        <!-- 阵列本体：每格一张工站卡（标题条 + 工具按钮 + 图像 + 信息来源） -->
+        <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="1" CornerRadius="6" Padding="3">
             <ItemsControl ItemsSource="{Binding Cells}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -146,59 +169,113 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                                CornerRadius="4" Margin="3" Padding="4" MouseLeftButtonDown="Cell_MouseLeftButtonDown"
-                                Tag="{Binding}">
+                        <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}"
+                                BorderThickness="1" CornerRadius="3" Margin="2"
+                                MouseLeftButtonDown="Cell_MouseLeftButtonDown" Tag="{Binding}">
                             <DockPanel>
-                                <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+
+                                <!-- 标题条：序号 + 位号/站名 + 四个工具按钮 -->
+                                <Grid DockPanel.Dock="Top" Height="30" Background="{DynamicResource PanelBg}"
+                                      Margin="0,0,0,3">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox Text="{Binding Label, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                    <TextBlock Grid.Column="0" Text="{Binding Index}" Style="{StaticResource FaintText}"
+                                               VerticalAlignment="Center" Width="18" TextAlignment="Center"
+                                               ToolTip="第几格（左上格=1，行优先）" />
+                                    <TextBox Grid.Column="1" Text="{Binding Label, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                              Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Fg}"
-                                             FontWeight="Bold" VerticalContentAlignment="Center"
+                                             FontWeight="Bold" FontSize="13" Padding="0" Margin="0" MinWidth="40"
+                                             VerticalContentAlignment="Center"
                                              IsReadOnly="{Binding LabelReadOnly}"
                                              ToolTip="这一格的名字：托盘阵列下是自动算出的位号（只读），关掉托盘阵列后可自己写" />
-                                    <ComboBox Grid.Column="1" Width="86" SelectedIndex="{Binding SourceIndex, Mode=TwoWay}"
-                                              ToolTip="来源：目录第 N 新（生产常用）/ 固定文件 / 相机实时">
-                                        <ComboBoxItem Content="目录第N新" />
-                                        <ComboBoxItem Content="固定文件" />
-                                        <ComboBoxItem Content="相机实时" />
-                                    </ComboBox>
-                                    <Button Grid.Column="2" Content="↻" Width="26" Height="22" Margin="4,0,0,0"
-                                            Style="{StaticResource FlatButton}" Command="{Binding RefreshCommand}"
-                                            ToolTip="只刷新这一格" />
+
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,3,0"
+                                                VerticalAlignment="Center">
+                                        <Button Content="↻" Style="{StaticResource FlatButton}" Width="24" Height="21"
+                                                MinHeight="0" Padding="0" FontSize="12"
+                                                Command="{Binding RefreshCommand}" ToolTip="只刷新这一格" />
+                                        <ToggleButton x:Name="CellSettingsToggle" Content="⚙" Style="{StaticResource FlatToggleButton}"
+                                                      Width="24" Height="21" MinHeight="0" Padding="0" FontSize="12"
+                                                      Margin="2,0,0,0"
+                                                      IsChecked="{Binding CellSettingsOpen, Mode=TwoWay}"
+                                                      ToolTip="这一格的设置：来源（目录/固定文件/相机）、筛选、第几新、选文件" />
+                                        <Button Content="⤢" Style="{StaticResource FlatButton}" Width="24" Height="21"
+                                                MinHeight="0" Padding="0" FontSize="12" Margin="2,0,0,0"
+                                                Tag="{Binding}" Click="CellZoom_Click" ToolTip="看原图（也可双击这一格）" />
+                                        <Button Content="夹" Style="{StaticResource FlatButton}" Width="24" Height="21"
+                                                MinHeight="0" Padding="0" FontSize="12" Margin="2,0,0,0"
+                                                Command="{Binding OpenFolderCommand}" ToolTip="打开这张图所在的文件夹" />
+                                    </StackPanel>
                                 </Grid>
 
-                                <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Grid.Column="0" Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                             VerticalContentAlignment="Center" ToolTip="本格筛选，留空=用页面上的全局筛选（如 定位_*.png）" />
-                                    <TextBox Grid.Column="1" Width="40" Margin="4,0,0,0" VerticalContentAlignment="Center"
-                                             Text="{Binding Newest, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip="第几新：1=最新一张，2=上一张（成对看最近两件时用）" />
-                                    <Button Grid.Column="2" Content="选文件" Style="{StaticResource FlatButton}" Height="24"
-                                            Margin="4,0,0,0" Command="{Binding BrowseCommand}" />
-                                    <TextBlock Grid.Column="3" Text="新" Style="{StaticResource FaintText}"
-                                               VerticalAlignment="Center" Margin="4,0,0,0" />
-                                </Grid>
+                                <!-- 每格设置条（开关就是上面的 ⚙）：做成格内展开而不是 Popup ——
+                                     自绘标题栏窗口里 Popup 会被算成很小一块，点开等于没反应。
+                                     必须挂在标题条 Grid 之外，否则会被 28 高的标题条裁扁。 -->
+                                <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBg}"
+                                        BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"
+                                        Padding="6,5,6,6" Margin="0,0,0,3">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CellSettingsOpen}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="来源" Style="{StaticResource DimText}" Margin="0,0,0,3" />
+                                        <ComboBox SelectedIndex="{Binding SourceIndex, Mode=TwoWay}"
+                                                  ToolTip="目录第N新（生产常用）/ 固定文件 / 相机实时">
+                                            <ComboBoxItem Content="目录第N新" />
+                                            <ComboBoxItem Content="固定文件" />
+                                            <ComboBoxItem Content="相机实时" />
+                                        </ComboBox>
+                                        <TextBlock Text="本格筛选（留空=用页面筛选）" Style="{StaticResource DimText}"
+                                                   Margin="0,6,0,3" TextTrimming="CharacterEllipsis" />
+                                        <TextBox Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 VerticalContentAlignment="Center" ToolTip="如 定位_*.png / AOI_*.png" />
+                                        <Grid Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="第几新（1=最新）" Style="{StaticResource DimText}"
+                                                           Margin="0,0,0,3" />
+                                                <TextBox Text="{Binding Newest, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                         VerticalContentAlignment="Center"
+                                                         ToolTip="成对看最近两件时填 2" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="选固定文件…" Style="{StaticResource FlatButton}"
+                                                    Height="26" MinHeight="0" Padding="8,0" Margin="8,0,0,0"
+                                                    VerticalAlignment="Bottom" Command="{Binding BrowseCommand}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
 
-                                <Border Background="{DynamicResource InputBg}" CornerRadius="3">
+                                <!-- 来源信息（文件名与写入时间，现场靠它判断是不是刚跑的那件） -->
+                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Info}" Style="{StaticResource FaintText}"
+                                           Margin="5,3,5,0" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Info}" />
+
+                                <!-- 图像区：黑底、等比缩放、无图时给一句能照着做的提示 -->
+                                <Border Background="#0B0B0B" ClipToBounds="True" Margin="3,0,3,0">
                                     <Grid>
-                                        <Image Source="{Binding Image}" Stretch="Uniform" StretchDirection="DownOnly"
+                                        <Image Source="{Binding Image}" Stretch="Uniform"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                         <TextBlock Text="{Binding Hint}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
-                                                   Margin="10" TextAlignment="Center">
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" Margin="12" TextAlignment="Center">
                                             <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource FaintText}">
+                                                <!-- 图像区是纯黑底，占位文字不能跟主题走（深色主题下会看不清），用固定浅灰 -->
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#9AA6B2" />
+                                                    <Setter Property="FontSize" Value="12.5" />
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding HasImage}" Value="False">
@@ -211,9 +288,6 @@
                                     </Grid>
                                 </Border>
 
-                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Info}" Style="{StaticResource FaintText}"
-                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
-                                           ToolTip="文件名与写入时间（判断是不是刚跑的那件）" />
                             </DockPanel>
                         </Border>
                     </DataTemplate>

@@ -49,6 +49,16 @@ namespace VisionToolDemo.Wpf.Views
             }
         }
 
+        /// <summary>格子上「⤢」按钮：与双击等价，鼠标用户和触屏用户各有一条路</summary>
+        private void CellZoom_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.Tag is MontageCell cell && cell.HasImage)
+            {
+                ShowPreview(cell);
+                e.Handled = true;
+            }
+        }
+
         private void ShowPreview(MontageCell cell)
         {
             ImageSource source = LoadFullSize(cell.LastPath) ?? cell.Image;

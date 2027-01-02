@@ -213,6 +213,39 @@ namespace VisionToolDemo.Vision.Monitor
             }
         }
 
+        /// <summary>
+        /// 按产品数量挑最合适的阵列（行/列都由软件算，不让现场自己试）。
+        ///
+        /// 评分 = 空位数 × 2 + |行−列|：先少留空格，再尽量方正；同分的取行数小的（横屏下更宽）。
+        /// 例：4 个产品 → 2×2；6 个 → 2×3（不是 1×6，太扁）；7 个 → 2×4；12 个 → 3×4。
+        /// 数量超过上限（行 6 × 列 8 = 48）时给满阵列，不报错。
+        /// </summary>
+        public static void BestGridFor(int count, int maxRows, int maxColumns, out int rows, out int columns)
+        {
+            int mr = Math.Max(1, maxRows);
+            int mc = Math.Max(1, maxColumns);
+            int n = Math.Clamp(count, 1, mr * mc);
+            int bestR = 1, bestC = Math.Min(n, mc), bestScore = int.MaxValue;
+            for (int r = 1; r <= mr; r++)
+            {
+                for (int c = 1; c <= mc; c++)
+                {
+                    int area = r * c;
+                    if (area < n) continue;
+                    int score = (area - n) * 2 + Math.Abs(r - c);
+                    // 严格小于才换：遍历从 r=1 起，同分时自然保留行数更小的组合
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestR = r;
+                        bestC = c;
+                    }
+                }
+            }
+            rows = bestR;
+            columns = bestC;
+        }
+
         /// <summary>按位号取第 N 新的一张（1 = 最新）；没有该位号的图返回 null。</summary>
         public static string PickBySlot(IEnumerable<string> paths, string filter, string slot, int newestIndex)
         {

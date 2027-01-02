@@ -33,6 +33,7 @@ namespace VisionToolDemo.Wpf.ViewModels
         private string _lastPath = "";
         private string _traySlot = "";
         private bool _labelReadOnly;
+        private bool _cellSettingsOpen;
 
         public MontageCell(int index)
         {
@@ -82,6 +83,11 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>标签是否只读：托盘模式下位号由布局算出来，不允许手改（手改就会与取图口径错位）</summary>
         public bool LabelReadOnly { get => _labelReadOnly; set => Set(ref _labelReadOnly, value); }
 
+        /// <summary>这一格的设置面板是否展开（点 ⚙ 切换）。
+        /// 只影响界面，不进配置文件：换班次重新打开还是干净的阵列。
+        /// 用页内展开而不是 Popup：自绘标题栏窗口里 Popup 会被算成很小一块，点开后看不见内容。</summary>
+        public bool CellSettingsOpen { get => _cellSettingsOpen; set => Set(ref _cellSettingsOpen, value); }
+
         /// <summary>这一格最近一次取到的图像文件路径（空 = 相机实时帧或没取到）。
         /// 双击放大时用它按原图重新解码：缩略图只有 640 像素，直接放大就糊了。</summary>
         public string LastPath { get => _lastPath; internal set => _lastPath = value ?? ""; }
@@ -91,6 +97,9 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         /// <summary>只刷新这一格</summary>
         public System.Windows.Input.ICommand RefreshCommand { get; set; }
+
+        /// <summary>打开这一格当前显示的图所在文件夹（现场要拿原图看细节时用）</summary>
+        public System.Windows.Input.ICommand OpenFolderCommand { get; set; }
 
         internal void ShowImage(ImageSource image, string info, string hint, string path = "")
         {
@@ -156,6 +165,8 @@ namespace VisionToolDemo.Wpf.ViewModels
         private string _slotPrefix = "";
         private string _status = "就绪";
         private string _cellCountText = "";
+        private int _productCount = 4;
+        private bool _showSettings = true;
 
         public MontageViewModel()
         {
@@ -164,6 +175,7 @@ namespace VisionToolDemo.Wpf.ViewModels
             OpenRootCommand = new RelayCommand(_ => OpenRoot());
             ApplyToAllCommand = new RelayCommand(_ => ApplyFirstCellToAll());
             ClearImagesCommand = new RelayCommand(_ => ClearImages());
+            ArrangeByProductCountCommand = new RelayCommand(_ => ArrangeByProductCount());
 
             _rootDir = DefaultRootDir();
             LoadConfig();
@@ -184,7 +196,28 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         public System.Windows.Input.ICommand ClearImagesCommand { get; }
 
+        /// <summary>按「托盘里实际有几个产品」自动排阵列（行/列由软件算，现场不用试）</summary>
+        public System.Windows.Input.ICommand ArrangeByProductCountCommand { get; }
+
         // ===================== 阵列与来源 =====================
+
+        /// <summary>
+        /// 托盘里的实际产品数（只用于「按产品数排布」，不参与取图）。
+        /// 现场换托盘时只需改这个数：6 个产品自动排 2 行 3 列，7 个排 2 行 4 列，
+        /// 而不是让人去猜"到底该填几行几列"。
+        /// </summary>
+        public int ProductCount
+        {
+            get => _productCount;
+            set => Set(ref _productCount, Math.Clamp(value, 1, MontageConfigFile.MaxRows * MontageConfigFile.MaxColumns));
+        }
+
+        /// <summary>是否展开顶部设置条（关掉后阵列占满整页，纯粹当监视墙用）</summary>
+        public bool ShowSettings
+        {
+            get => _showSettings;
+            set => Set(ref _showSettings, value);
+        }
 
         /// <summary>
         /// 托盘阵列模式（默认开）：格子标签 = 托盘位号（按布局自动算），取图 = "该位号最新一张"。
@@ -328,9 +361,11 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>页面说明（现场自解释，不要把用法写在说明书里就完事）</summary>
         public string HelpText =>
             "看生产时的定位图与 AOI 图：填目录与筛选（如 定位_*.png / AOI_*.png），点刷新即可同屏对比。\n" +
-            "托盘阵列（默认开）：行/列就是托盘布局，每格标签自动是位号（A1、A2…），取「该位号最新一张」——\n" +
-            "文件名里要带位号（如 定位_A3_0007.png），否则这一格会显示「没匹配到」。关掉托盘阵列则按「第几新」取图。\n" +
-            "行 1~6、列 1~8；双击任一格看原图（滚轮缩放、拖动平移）。默认不自动刷新，要盯趋势再勾。";
+            "托盘阵列（默认开）：行/列就是托盘布局，每格标题自动是位号（A1、A2…），取「该位号最新一张」——\n" +
+            "文件名里要带位号（如 定位_A3_0007.png），否则这一格会显示「没匹配到」，状态栏会点名缺哪几个位号。\n" +
+            "换托盘时不用手算行列：填「产品数」点「排阵列」，6 个产品自动排 2 行 3 列。\n" +
+            "每格右上角四个按钮：刷新本格 / 设置（来源·筛选·第几新·选文件）/ 看原图 / 打开该图文件夹；双击格子同样看原图（滚轮缩放、拖动平移）。\n" +
+            "行 1~6、列 1~8；关掉顶部设置条可让阵列占满整页。默认不自动刷新，要盯趋势再勾。";
 
         // ===================== 生命周期 =====================
 
@@ -360,6 +395,7 @@ namespace VisionToolDemo.Wpf.ViewModels
                 else ApplyDefaultLayout(cell, i);
                 cell.BrowseCommand = new RelayCommand(_ => BrowseCellFile(cell));
                 cell.RefreshCommand = new RelayCommand(_ => RefreshOne(cell));
+                cell.OpenFolderCommand = new RelayCommand(_ => OpenCellFolder(cell));
                 Cells.Add(cell);
             }
             ApplyTrayLayout();
@@ -404,6 +440,39 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         private string DescribeCount() => string.Format("{0} 行 × {1} 列 = {2} 格", _rows, _columns, _rows * _columns);
 
+        /// <summary>
+        /// 按产品数一次排好阵列：行/列只在这里统一改一次，
+        /// 避免「先改行再改列」中间态建出一批错位的格子（中间态还会各存一次配置）。
+        /// </summary>
+        private void ArrangeByProductCount()
+        {
+            MontagePicker.BestGridFor(_productCount, MontageConfigFile.MaxRows, MontageConfigFile.MaxColumns,
+                out int rows, out int cols);
+            bool changed = false;
+            if (rows != _rows)
+            {
+                _rows = rows;
+                OnPropertyChanged(nameof(Rows));
+                changed = true;
+            }
+            if (cols != _columns)
+            {
+                _columns = cols;
+                OnPropertyChanged(nameof(Columns));
+                changed = true;
+            }
+            if (changed)
+            {
+                RebuildCells();
+                CellCountText = DescribeCount();
+                SaveConfig();
+            }
+            string range = _trayMode && Cells.Count > 0
+                ? string.Format("（位号 {0} … {1}）", Cells[0].TraySlot, Cells[Cells.Count - 1].TraySlot)
+                : "";
+            Status = string.Format("已按 {0} 个产品排成 {1} 行 × {2} 列{3}", _productCount, _rows, _columns, range);
+        }
+
         // ===================== 刷新 =====================
 
         private void RefreshAll()
@@ -434,7 +503,18 @@ namespace VisionToolDemo.Wpf.ViewModels
                     for (int i = 0; i < Cells.Count && i < results.Count; i++)
                         Cells[i].ShowImage(results[i].Image, results[i].Info, results[i].Hint, results[i].Path);
                     int ok = results.Count(r => r.Image != null);
-                    Status = string.Format("已刷新 {0}/{1} 格 · {2:HH:mm:ss}", ok, results.Count, DateTime.Now);
+                    // 托盘模式下把"哪几个位号没取到图"直接写进状态栏：
+                    // 一盘漏拍一个穴位，屏幕上少一格很容易被当成"没排到"，必须点名说出来。
+                    string missing = "";
+                    if (tray)
+                    {
+                        string[] lack = Cells
+                            .Where(c => !c.HasImage && !string.IsNullOrEmpty(c.TraySlot))
+                            .Select(c => c.TraySlot)
+                            .ToArray();
+                        if (lack.Length > 0) missing = " · 缺位号：" + string.Join("、", lack);
+                    }
+                    Status = string.Format("已刷新 {0}/{1} 格{2} · {3:HH:mm:ss}", ok, results.Count, missing, DateTime.Now);
                     _busy = false;
                 });
             });
@@ -671,6 +751,7 @@ namespace VisionToolDemo.Wpf.ViewModels
                     cell.RefreshCommand = new RelayCommand(_ => RefreshOne(cell));
                     Cells.Add(cell);
                 }
+                _productCount = _rows * _columns;
             }
             catch (Exception ex)
             {
@@ -782,6 +863,30 @@ namespace VisionToolDemo.Wpf.ViewModels
             catch (Exception ex)
             {
                 Status = "打开目录失败：" + ex.Message;
+            }
+        }
+
+        /// <summary>打开这一格当前那张图所在的文件夹（没取到图时退回看图目录）</summary>
+        private void OpenCellFolder(MontageCell cell)
+        {
+            if (cell == null) return;
+            string dir = "";
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(cell.LastPath))
+                    dir = Path.GetDirectoryName(cell.LastPath) ?? "";
+                if (dir.Length == 0 || !Directory.Exists(dir)) dir = RootDir;
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                {
+                    Status = "这一格还没有图，看图目录也不存在：" + dir;
+                    return;
+                }
+                Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+                Status = "已打开文件夹：" + dir;
+            }
+            catch (Exception ex)
+            {
+                Status = "打开文件夹失败：" + ex.Message;
             }
         }
 
