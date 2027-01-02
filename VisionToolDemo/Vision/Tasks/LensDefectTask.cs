@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -153,14 +154,16 @@ namespace VisionToolDemo.Vision.Tasks
                 return srcMat?.Clone();
             }
 
-            int thr = paramValues[0];
-            int polarity = paramValues[1];
-            int shrinkPct = paramValues[2];
-            int bgK = paramValues[3];
-            int diffThresh = paramValues[4];
-            int kind = paramValues[5];
-            int minArea = paramValues[6];
-            int maxArea = paramValues[7];
+            // 取值走强类型层（P2）：10 个槽位换成命名字段；背景核强制奇数留在下面
+            LensDefectParams lp = ParamCodec.FromValues<LensDefectParams>(this, paramValues);
+            int thr = lp.Threshold;
+            int polarity = lp.Polarity;
+            int shrinkPct = lp.ShrinkPercent;
+            int bgK = lp.BackgroundKernel;
+            int diffThresh = lp.DiffThresh;
+            int kind = lp.Kind;
+            int minArea = lp.MinArea;
+            int maxArea = lp.MaxArea;
 
             if (bgK % 2 == 0) bgK++;
             if (bgK < 3) bgK = 3;
@@ -262,8 +265,9 @@ namespace VisionToolDemo.Vision.Tasks
                 kept.Add(new Rect(x, y, w, h));
             }
             DefectCount = kept.Count;
-            CountLimit = paramValues.Length > 8 ? Math.Max(0, paramValues[8]) : 0;
-            AreaLimitX1000 = paramValues.Length > 9 ? Math.Max(0, paramValues[9]) : 0;
+            // 两个上限是后来追加的槽位：老配方短数组由编解码补齐（0=不判）
+            CountLimit = lp.CountLimit;
+            AreaLimitX1000 = lp.AreaLimitX1000;
             DefectAreaPercent = effR > 1e-6 ? 100.0 * areaSum / (Math.PI * effR * effR) : double.NaN;
             CountState = DefectVerdict.CountState(DefectCount, CountLimit);
             AreaState = DefectVerdict.AreaState(DefectAreaPercent, DefectVerdict.LimitFromPermille(AreaLimitX1000));

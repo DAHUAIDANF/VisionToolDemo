@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -187,6 +188,9 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
+            // 取值走强类型层（P2）：手动画线分支与自动取样分支共用这一份参数
+            ParallelPerpParams pp = ParamCodec.FromValues<ParallelPerpParams>(this, paramValues);
+
             // —— 手动模式：用户分别画了两条线，直接判定平行/垂直 ——
             if (HasManualLines)
             {
@@ -202,12 +206,12 @@ namespace VisionToolDemo.Vision.Tasks
                 StraightnessA = GeometryFit.Straightness(ml1, mla);
                 StraightnessB = GeometryFit.Straightness(ml2, mlb);
                 LastPointCount = 4;
-                Mode = paramValues[0];
+                Mode = pp.VerdictMode;
                 AngleDeg = GeometryFit.AngleBetween(mla, mlb);
                 NominalAngle = Mode == 1 ? 90.0 : 0.0;
                 AngleDeviation = AngleDeg - NominalAngle;
-                MmPerPixel = paramValues[8] / 1000.0;
-                JudgeAngleTolerance(AngleDeviation, Pv(paramValues, 9));
+                MmPerPixel = pp.MicronPerPixel / 1000.0;
+                JudgeAngleTolerance(AngleDeviation, pp.AngleToleranceX100);
 
                 double nlen = Math.Max(dst.Cols, dst.Rows) * 1.5;
                 Cv2.Line(dst,
@@ -227,12 +231,12 @@ namespace VisionToolDemo.Vision.Tasks
                 return dst;
             }
 
-            Mode = paramValues[0];
-            MmPerPixel = paramValues[8] / 1000.0;
+            Mode = pp.VerdictMode;
+            MmPerPixel = pp.MicronPerPixel / 1000.0;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
-            List<GeometryFit.P2> pts = SamplePoints(gray, paramValues[1], paramValues[2],
-                paramValues[3], paramValues[4], Math.Max(2, paramValues[5]), paramValues[6]);
+            List<GeometryFit.P2> pts = SamplePoints(gray, pp.SampleMode, pp.Threshold,
+                pp.Polarity, pp.ScanStep, Math.Max(2, pp.MaxContours), pp.MinAreaPercent);
 
             if (pts.Count < 4)
             {
@@ -242,7 +246,7 @@ namespace VisionToolDemo.Vision.Tasks
 
             // 按分割轴把点分到两组
             double splitVal;
-            if (paramValues[7] == 0)
+            if (pp.SplitAxis == 0)
             {
                 double ymin = double.MaxValue, ymax = double.MinValue;
                 foreach (var p in pts) { if (p.Y < ymin) ymin = p.Y; if (p.Y > ymax) ymax = p.Y; }
@@ -261,7 +265,7 @@ namespace VisionToolDemo.Vision.Tasks
             // 同一根条的两个侧面，夹角恒为 0、间距恒等于条宽，完全不是用户要的量。
             // 正确做法：每个连通块（=一根条/一条边）算一个质心，按质心分区，
             // 再把整块的点归入该组。
-            var comps = SplitComponents(pts, Math.Max(2, paramValues[5]));
+            var comps = SplitComponents(pts, Math.Max(2, pp.MaxContours));
 
             var g1 = new List<GeometryFit.P2>();
             var g2 = new List<GeometryFit.P2>();
@@ -272,7 +276,7 @@ namespace VisionToolDemo.Vision.Tasks
                     double cxSum = 0, cySum = 0;
                     foreach (var p in comp) { cxSum += p.X; cySum += p.Y; }
                     double mx = cxSum / comp.Count, my = cySum / comp.Count;
-                    double key = paramValues[7] == 0 ? my : mx;
+                    double key = pp.SplitAxis == 0 ? my : mx;
                     if (key <= splitVal) g1.AddRange(comp); else g2.AddRange(comp);
                 }
             }
@@ -336,7 +340,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Mode == 1 ? "垂直度" : "平行度", AngleDeg, AngleDeviation), 6, 20, Scalar.Yellow);
             DrawText(dst, string.Format("包容带 {0}", Unit(ToleranceWidth)), 6, 40, Scalar.Orange);
 
-            JudgeAngleTolerance(AngleDeviation, Pv(paramValues, 9));
+            JudgeAngleTolerance(AngleDeviation, pp.AngleToleranceX100);
             LastSummary = string.Format(
                 "{0}: 夹角 {1:F3}deg (理想 {2:F0}deg, 偏差 {3:+0.000;-0.000}deg), 包容带 {4}, 平均间距 {5}, 直线度 {6}/{7}{8}",
                 Mode == 1 ? "垂直度" : "平行度", AngleDeg, NominalAngle, AngleDeviation,

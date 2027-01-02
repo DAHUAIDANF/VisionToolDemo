@@ -402,5 +402,95 @@ namespace VisionToolDemo.Tests
             Assert.Equal(10000, e.X);
             Assert.Equal(0, e.RandomRadius);
         }
+
+        [Fact(DisplayName = "真实算子：脏污坏点检测 10 槽位、形态学核取奇、两个上限短数组补齐")]
+        public void RealTask_DirtDeadPixel_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.DirtDeadPixelTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(DirtDeadPixelParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(10, defaults.Length);
+            DirtDeadPixelParams p = ParamCodec.FromValues<DirtDeadPixelParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 形态学核：参数表申明 MustOdd，传偶数必须变成奇数再进算子
+            int[] even = (int[])defaults.Clone();
+            even[1] = 10;
+            Assert.Equal(11, ParamCodec.FromValues<DirtDeadPixelParams>(task, even).KernelSize);
+
+            // 老配方只有前 8 项：两个上限补齐为 0（=不判）
+            DirtDeadPixelParams legacy = ParamCodec.FromValues<DirtDeadPixelParams>(task, defaults.Take(8).ToArray());
+            Assert.Equal(0, legacy.CountLimit);
+            Assert.Equal(0, legacy.AreaLimitX1000);
+
+            int[] over = (int[])defaults.Clone();
+            over[9] = 999999;
+            Assert.Equal(100000, ParamCodec.FromValues<DirtDeadPixelParams>(task, over).AreaLimitX1000);
+        }
+
+        [Fact(DisplayName = "真实算子：异物偏位检测 10 槽位、最小面积下限 1 与短数组补齐")]
+        public void RealTask_OffsetInspect_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.OffsetInspectTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(OffsetInspectParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(10, defaults.Length);
+            OffsetInspectParams p = ParamCodec.FromValues<OffsetInspectParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            int[] zeroArea = (int[])defaults.Clone();
+            zeroArea[5] = 0;          // 参数表下限是 1：0 面积没有意义
+            Assert.Equal(1, ParamCodec.FromValues<OffsetInspectParams>(task, zeroArea).MinForeignArea);
+
+            OffsetInspectParams legacy = ParamCodec.FromValues<OffsetInspectParams>(task, defaults.Take(3).ToArray());
+            Assert.Equal(defaults[4], legacy.DoAlign);
+            Assert.Equal(defaults[9], legacy.MicronPerPixel);
+        }
+
+        [Fact(DisplayName = "真实算子：平行垂直度 10 槽位、角度公差夹到 4500")]
+        public void RealTask_ParallelPerp_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.ParallelPerpTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(ParallelPerpParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(10, defaults.Length);
+            ParallelPerpParams p = ParamCodec.FromValues<ParallelPerpParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            int[] huge = (int[])defaults.Clone();
+            huge[9] = 99999;          // 角度公差上限 4500（=45°）
+            Assert.Equal(4500, ParamCodec.FromValues<ParallelPerpParams>(task, huge).AngleToleranceX100);
+
+            int[] maxContours = (int[])defaults.Clone();
+            maxContours[5] = 2;       // 最大轮廓数下限 2，算子内部再 Math.Max(2, …)
+            Assert.Equal(2, ParamCodec.FromValues<ParallelPerpParams>(task, maxContours).MaxContours);
+        }
+
+        [Fact(DisplayName = "真实算子：Lens缺陷检测 10 槽位、背景核取奇、面积占比上限夹取")]
+        public void RealTask_LensDefect_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.LensDefectTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(LensDefectParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(10, defaults.Length);
+            LensDefectParams p = ParamCodec.FromValues<LensDefectParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            int[] even = (int[])defaults.Clone();
+            even[3] = 100;            // 背景核 100 → 101（MustOdd）
+            Assert.Equal(101, ParamCodec.FromValues<LensDefectParams>(task, even).BackgroundKernel);
+
+            int[] over = (int[])defaults.Clone();
+            over[3] = 200;            // 越上限 151，取奇后仍是 151
+            Assert.Equal(151, ParamCodec.FromValues<LensDefectParams>(task, over).BackgroundKernel);
+
+            int[] areaOver = (int[])defaults.Clone();
+            areaOver[9] = -7;         // 上限项不能为负
+            Assert.Equal(0, ParamCodec.FromValues<LensDefectParams>(task, areaOver).AreaLimitX1000);
+        }
     }
 }

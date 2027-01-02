@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -114,15 +115,17 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
-            int mode = paramValues[0];
-            int threshold = paramValues[1], polarity = paramValues[2];
-            double diffThresh = paramValues[3];
-            bool doAlign = paramValues[4] == 1;
-            double minArea = paramValues[5];
-            double minLen = paramValues[6];
-            double tolOffset = paramValues[7];
-            double tolAreaPct = paramValues[8];
-            double mmPerPx = paramValues[9] / 1000.0;
+            // 取值走强类型层（P2）：10 个槽位换成命名字段；像素当量 /1000 换算留在原位
+            OffsetInspectParams op = ParamCodec.FromValues<OffsetInspectParams>(this, paramValues);
+            int mode = op.Mode;
+            int threshold = op.Threshold, polarity = op.Polarity;
+            double diffThresh = op.DiffThresh;
+            bool doAlign = op.DoAlign == 1;
+            double minArea = op.MinForeignArea;
+            double minLen = op.MinForeignLength;
+            double tolOffset = op.OffsetTolerance;
+            double tolAreaPct = op.AreaTolerancePercent;
+            double mmPerPx = op.MicronPerPixel / 1000.0;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
 
