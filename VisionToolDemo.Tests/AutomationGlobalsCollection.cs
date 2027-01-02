@@ -52,6 +52,8 @@ namespace VisionToolDemo.Tests
             typeof(ResumeAndRecoveryTests),
             // 标定算子读 AutomationContext.DryRun：干跑时不写变换文件
             typeof(PointPairCalibTests),
+            // 改 ImageSaveFormat.Current（png/jpg 切换），会影响批量写盘的文件名
+            typeof(ImageSaveFormatTests),
         ];
 
         [Fact]

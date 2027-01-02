@@ -26,6 +26,8 @@ namespace VisionToolDemo.Tests
             _dir = Path.Combine(Path.GetTempPath(), "resume-tests-" + Guid.NewGuid().ToString("N"));
             _logDir = Path.Combine(_dir, "logs");
             Directory.CreateDirectory(_dir);
+            // 整类按 x_结果.png 断言：显式钉住格式，不受别的用例切换 png/jpg 影响
+            ImageSaveFormat.Current = ImageSaveFormat.Kind.Png;
             // BatchProcessor.Run 会写 AppLog：先指到临时目录，避免懒初始化到真实 %LOCALAPPDATA%
             AppLog.Enabled = true;
             AppLog.Initialize(_logDir);
