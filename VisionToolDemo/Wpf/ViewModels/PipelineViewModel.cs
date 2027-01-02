@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.ML.OnnxRuntime;   // 加载模型时构造 InferenceSession 做"能不能打开"的当场验证
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Automation;
 using VisionToolDemo.Vision.Production;
@@ -514,6 +515,199 @@ namespace VisionToolDemo.Wpf.ViewModels
             step.Template?.Dispose();
             step.Template = null;
             RefreshChain();
+        }
+
+        // ==================== 深度学习模型 / 参考图 / 目标跟踪 ====================
+
+        /// <summary>这个算子是否需要"模型行"（深度学习 / 深度学习相似度）</summary>
+        public static bool NeedsModelRow(IVisionTask task) => task != null && AutomationSupport.NeedsModel(task);
+
+        /// <summary>这个算子是否需要"跟踪行"</summary>
+        public static bool NeedsTrackRow(IVisionTask task) => task is TrackTask;
+
+        /// <summary>
+        /// 模型状态文案：模型文件名 + 标签数 + 前几个标签；深度学习相似度额外显示参考图状态。
+        /// 只读算子实例上的状态字段，不改任何东西（面板每次重建都调它）。
+        /// </summary>
+        public static string ModelStatusText(IVisionTask task)
+        {
+            if (task is DeepSimTask sim)
+            {
+                bool hasModel = !string.IsNullOrWhiteSpace(sim.FeatureModelPath);
+                return hasModel
+                    ? string.Format("特征模型：{0}\n参考图：{1}",
+                        Path.GetFileName(sim.FeatureModelPath),
+                        sim.HasReference ? "已设置（" + (SimRefLabel(sim) ?? "当前图") + "）" : "未设置")
+                    : "这个算子需要特征 .onnx 模型 + 一张参考图（还没配）";
+            }
+            var dl = task as DeepLearnTask;
+            if (dl == null || string.IsNullOrWhiteSpace(dl.ModelPath))
+                return "这个算子需要 .onnx 模型 + 标签文件（还没加载）";
+            return string.Format("模型：{0}\n标签：{1} 类（{2}）",
+                Path.GetFileName(dl.ModelPath), dl.Labels.Count,
+                string.Join("/", dl.Labels.Take(4)) + (dl.Labels.Count > 4 ? "…" : ""));
+        }
+
+        /// <summary>
+        /// 加载 .onnx 模型：**当场验证能加载**（构造 InferenceSession 即解析计算图），
+        /// 失败立刻提示而不是拖到运行；并读出输入元数据（输入名/元素类型/形状）便于核对模型与参数。
+        /// 返回 false 表示失败（原因已提示）。
+        /// </summary>
+        public bool LoadDeepModel(ChainStep step, string path)
+        {
+            if (step == null || string.IsNullOrWhiteSpace(path)) return false;
+            var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);
+            try
+            {
+                string info;
+                using (var probe = new InferenceSession(path))
+                {
+                    var m = probe.InputMetadata.FirstOrDefault();
+                    info = m.Key != null && m.Value != null
+                        ? string.Format("输入: {0} 类型:{1} 形状:[{2}]",
+                            m.Key, m.Value.ElementDataType, string.Join("x", m.Value.Dimensions))
+                        : "输入元数据为空（模型可能异常）";
+                }
+                if (task is DeepSimTask sim) { sim.FeatureModelPath = path; sim.UnloadModel(); }
+                else if (task is DeepLearnTask dl) { dl.ModelPath = path; dl.UnloadModel(); }
+                else { Warn(step.OpName + " 不需要深度学习模型"); return false; }
+
+                RefreshChain();
+                SetStatus("已加载模型：" + path + "（" + info + "）");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Warn("这个 .onnx 模型打不开：\n" + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 加载标签文件：兼容直接粘贴 coco.yaml / 带序号 / 带引号的常见格式
+        /// （"names:" 行、注释、"0: person"、"person"、"\'person\'""、"- person" 都能正确解析）。
+        /// 返回 false 表示失败（原因已提示）。
+        /// </summary>
+        public bool LoadDeepLabels(ChainStep step, string path)
+        {
+            if (step == null || string.IsNullOrWhiteSpace(path)) return false;
+            var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);
+            if (task is not DeepLearnTask dl) { Warn(step.OpName + " 不需要标签文件"); return false; }
+            try
+            {
+                var lines = File.ReadAllLines(path)
+                    .Select(l => l.Trim())
+                    .Where(l => l.Length > 0 && !l.StartsWith("names:") && !l.StartsWith("---") && !l.StartsWith("#"))
+                    .Select(l => l.StartsWith("- ") ? l.Substring(2).Trim() : l)
+                    .Select(l => (l.Length >= 2 && l[0] == '"' && l[l.Length - 1] == '"')
+                              || (l.Length >= 2 && l[0] == '\'' && l[l.Length - 1] == '\'') ? l.Substring(1, l.Length - 2) : l)
+                    .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"^\d+\s*[:：]?\s*", ""))
+                    .Where(l => l.Length > 0)
+                    .ToList();
+                if (lines.Count == 0) { Warn("标签文件里没有内容"); return false; }
+                dl.Labels.Clear();
+                dl.Labels.AddRange(lines);
+                SetStatus(string.Format("已加载标签 {0} 类：{1}", lines.Count, string.Join("/", lines.Take(6))));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Warn("标签文件读不了：\n" + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>清除深度模型（路径与标签一起清，并卸载已加载的会话）</summary>
+        public void ClearDeepModel(ChainStep step)
+        {
+            var task = step?.Task;   // 清除只看已建好的实例（还没建过就等于没配过，无需处理）
+            if (task is DeepSimTask sim) { sim.FeatureModelPath = ""; sim.UnloadModel(); SetStatus("已清除特征模型"); }
+            else if (task is DeepLearnTask dl) { dl.ModelPath = ""; dl.Labels.Clear(); dl.UnloadModel(); SetStatus("已清除深度学习模型"); }
+            RefreshChain();
+        }
+
+        /// <summary>把当前主图设为深度学习相似度的参考图（特征要能提出来，否则当场说原因）</summary>
+        public bool SetDeepReference(ChainStep step)
+        {
+            if (step?.Task is not DeepSimTask sim) return false;
+            if (!MatAlive(_srcMat)) { Warn("先打开一张图片作为参考图"); return false; }
+            if (!sim.SetReferenceFrom(_srcMat, Path.GetFileName(_lastInputName)))
+            {
+                Warn("参考图特征提取失败：\n" + SimLastError(sim));
+                return false;
+            }
+            SetStatus("已设参考图：相似度算子将对后续输入与它比较");
+            return true;
+        }
+
+        /// <summary>清除参考图</summary>
+        public void ClearDeepReference(ChainStep step)
+        {
+            if (step?.Task is not DeepSimTask sim) return;
+            sim.ClearReference();
+            SetStatus("已清除参考图");
+        }
+
+        /// <summary>跟踪状态文案（已框选的目标框 + 累计帧数）</summary>
+        public static string TrackStatusText(IVisionTask task)
+        {
+            if (task is not TrackTask tr) return "";
+            return tr.LastBox != null
+                ? string.Format("目标跟踪：已框选（{0},{1} {2}x{3}），累计 {4} 帧",
+                    tr.LastBox.Value.X, tr.LastBox.Value.Y,
+                    tr.LastBox.Value.Width, tr.LastBox.Value.Height, tr.FrameCount)
+                : "先在主图上用鼠标拖一个框框住目标，再点「框选目标」开始跟踪";
+        }
+
+        /// <summary>
+        /// 用主图上的选区初始化跟踪器（rect 是原图像素矩形）。
+        /// 跟踪类型取该步参数第 0 位（与运行期一致），失败原因从算子内部提示里取。
+        /// </summary>
+        public bool TrackSetTarget(ChainStep step, OpenCvSharp.Rect rect)
+        {
+            if (step?.Task is not TrackTask tr) return false;
+            if (!MatAlive(_srcMat)) { Warn("先在主图上用鼠标拖一个框框住目标（左键拖动），再点这里"); return false; }
+            if (rect.Width < 4 || rect.Height < 4) { Warn("选区太小或超出图片"); return false; }
+            int type = step.Values != null && step.Values.Length > 0 ? step.Values[0] : 0;
+            if (!tr.SetTarget(_srcMat, rect, type))
+            {
+                Warn("框选失败：" + TrackLastHint(tr));
+                return false;
+            }
+            SetStatus("目标跟踪已初始化：后续帧将自动跟踪并画框");
+            return true;
+        }
+
+        /// <summary>重置跟踪器（重新框选才能继续跟踪）</summary>
+        public void TrackReset(ChainStep step)
+        {
+            if (step?.Task is not TrackTask tr) return;
+            tr.ResetTracking();
+            SetStatus("目标跟踪已重置，请重新框选");
+        }
+
+        /// <summary>深度学习相似度：参考图说明（内部字段 _refLabel 取不到就显示"当前图"）</summary>
+        private static string SimRefLabel(DeepSimTask sim)
+        {
+            var f = typeof(DeepSimTask).GetField("_refLabel",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            return f?.GetValue(sim) as string;
+        }
+
+        /// <summary>深度学习相似度：最近一次参考特征提取失败原因（内部字段 _loadError）</summary>
+        private static string SimLastError(DeepSimTask sim)
+        {
+            var f = typeof(DeepSimTask).GetField("_loadError",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            return (f?.GetValue(sim) as string) ?? "未知原因";
+        }
+
+        /// <summary>目标跟踪：最近一次失败提示（内部字段 _hint）</summary>
+        private static string TrackLastHint(TrackTask tr)
+        {
+            var f = typeof(TrackTask).GetField("_hint",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            return (f?.GetValue(tr) as string) ?? "未知原因";
         }
 
         // ==================== 显示 / 输入图 ====================

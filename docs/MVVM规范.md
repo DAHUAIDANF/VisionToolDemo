@@ -36,7 +36,7 @@
 | **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
 | **TrainPage（训练）** | **54** | **703**（原 1960） | **TrainViewModel 1536** | **第 2 批完成** |
 | **AutomationPage（自动化）** | **13** | **1394**（原 1974） | **AutomationViewModel 1037** | **第 3 批完成** |
-| **PipelinePage（视觉流水线）** | **30** | **2747**（原 3318） | **PipelineViewModel 1161** | **第 4 批完成** |
+| **PipelinePage（视觉流水线）** | **30** | **2611**（原 3318） | **PipelineViewModel 1355** | **第 4/5 批完成** |
 
 采集页这一批把 1042 行 code-behind 压到 78 行：业务全在 `CaptureViewModel`，
 View 只剩「装配 DataContext + 主题色点 + PasswordBox 中转 + Loaded/Unloaded 启停刷新」。
@@ -67,6 +67,14 @@ View 只剩画布控件与鼠标交互（框选/卡尺/笔刷/几何/缩放平�
 图像位图渲染、文件对话框与弹窗；链步类型改用 `using ChainStep = PipelineViewModel.ChainStep` 别名，
 画布那几百行不必逐处改名。链列表的 `SelectedItem` 是 **OneWay** 绑定 + `SelectionChanged` 显式回写，
 避免"重建 ItemsSource 时清空选中被反向写回 VM"这一经典坑。
+
+第 5 批继续把"算子实例上的业务操作"从 View 收进 VM（面板控件生成仍留 View）：
+深度学习/相似度的模型加载（**当场构造 InferenceSession 验证能不能打开** + 读出输入元数据）、
+标签文件解析（兼容 coco.yaml / 序号 / 引号 / 短横线）、清模型、设/清参考图、模型状态文案；
+目标跟踪的框选目标初始化（类型取该步参数第 0 位）与重置、跟踪状态文案；
+模板导入/裁模板/清除统一走 `Vm.ImportTemplate` / `SetTemplateFromSelection` / `ClearTemplate`
+（原来 View 里自己 `Cv2.ImRead` 并直接改 `step.Template`，绕过了 VM 的释放与审计路径）。
+code-behind 2747 → 2611 行，VM 1161 → 1355 行。
 
 ## 3. 分批计划（每批独立可编译、可验收）
 

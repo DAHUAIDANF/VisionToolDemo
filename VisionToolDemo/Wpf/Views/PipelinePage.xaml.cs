@@ -795,13 +795,15 @@ namespace VisionToolDemo.Wpf.Views
         ///   · 深度学习相似度：选择特征 .onnx 模型 + 「设当前主图为参考」/「清除参考」。
         /// 与模板行同构：未加入链先提示；状态显示模型路径；失败当场 Warn。
         /// </summary>
+        /// <summary>
+        /// 模型行：控件生成本身是视图职责，模型/标签文件的"能不能打开、状态文案、清空、设参考图"都在 VM。
+        /// 未加入链的预览算子没处挂模型，这里先拦下并提示（这是交互顺序，不是业务）。
+        /// </summary>
         private void BuildModelRow(ChainStep step, IVisionTask task)
         {
             ModelHost.Children.Clear();
-            if (task == null || !AutomationSupport.NeedsModel(task)) return;
+            if (!ViewModels.PipelineViewModel.NeedsModelRow(task)) return;
             bool isSim = task is Vision.Tasks.DeepSimTask;
-            var dl = task as Vision.Tasks.DeepLearnTask;
-            var sim = task as Vision.Tasks.DeepSimTask;
 
             var box = new Border
             {
@@ -809,35 +811,12 @@ namespace VisionToolDemo.Wpf.Views
                 Margin = new Thickness(0, 0, 0, 8),
             };
             var sp = new StackPanel();
-            if (isSim)
+            sp.Children.Add(new TextBlock
             {
-                // 深度学习相似度：特征模型 + 参考图
-                bool hasModel = sim != null && !string.IsNullOrWhiteSpace(sim.FeatureModelPath);
-                sp.Children.Add(new TextBlock
-                {
-                    Text = hasModel
-                        ? string.Format("特征模型：{0}\n参考图：{1}",
-                            Path.GetFileName(sim.FeatureModelPath),
-                            sim.HasReference ? "已设置（" + (GetRefLabel(sim) ?? "当前图") + "）" : "未设置")
-                        : "这个算子需要特征 .onnx 模型 + 一张参考图（还没配）",
-                    Style = (Style)FindResource("DimText"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-            }
-            else
-            {
-                bool loaded = dl != null && !string.IsNullOrWhiteSpace(dl.ModelPath);
-                sp.Children.Add(new TextBlock
-                {
-                    Text = loaded
-                        ? string.Format("模型：{0}\n标签：{1} 类（{2}）",
-                            Path.GetFileName(dl.ModelPath), dl.Labels.Count,
-                            string.Join("/", dl.Labels.Take(4)) + (dl.Labels.Count > 4 ? "…" : ""))
-                        : "这个算子需要 .onnx 模型 + 标签文件（还没加载）",
-                    Style = (Style)FindResource("DimText"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-            }
+                Text = ViewModels.PipelineViewModel.ModelStatusText(task),
+                Style = (Style)FindResource("DimText"),
+                TextWrapping = TextWrapping.Wrap,
+            });
 
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
             void AddBtn(string text, Action act)
@@ -862,91 +841,24 @@ namespace VisionToolDemo.Wpf.Views
             {
                 var dlg = new OpenFileDialog { Title = "选择 ONNX 模型", Filter = "ONNX 模型|*.onnx|所有文件|*.*" };
                 if (dlg.ShowDialog() != true) return;
-                try
-                {
-                    // 当场验证能加载（构造 InferenceSession 即加载图），失败立刻提示，不拖到运行；
-                    // 同时读出模型输入元数据（输入名/元素类型/形状），状态栏显示，便于核对模型与参数
-                    string inputInfo = "";
-                    using (var probe = new InferenceSession(dlg.FileName))
-                    {
-                        var m = probe.InputMetadata.FirstOrDefault();
-                        if (m.Key != null && m.Value != null)
-                        {
-                            inputInfo = string.Format("输入: {0} 类型:{1} 形状:[{2}]",
-                                m.Key, m.Value.ElementDataType, string.Join("x", m.Value.Dimensions));
-                        }
-                        else
-                        {
-                            inputInfo = "输入元数据为空（模型可能异常）";
-                        }
-                    }
-                    if (isSim)
-                    {
-                        sim.FeatureModelPath = dlg.FileName;
-                        sim.UnloadModel();
-                    }
-                    else
-                    {
-                        dl.ModelPath = dlg.FileName;
-                        dl.UnloadModel();
-                    }
-                    SetStatus("已加载模型：" + dlg.FileName + "（" + inputInfo + "）");
-                }
-                catch (Exception ex)
-                {
-                    Warn("这个 .onnx 模型打不开：\n" + ex.Message);
-                }
+                Vm.LoadDeepModel(step, dlg.FileName);
             });
             if (!isSim)
                 AddBtn("选择标签(.txt)…", () =>
                 {
                     var dlg = new OpenFileDialog { Title = "选择标签文件（每行一个类别）", Filter = "文本|*.txt|所有文件|*.*" };
                     if (dlg.ShowDialog() != true) return;
-                    try
-                    {
-                        // 标签清洗：兼容直接粘贴 coco.yaml / 带序号 / 带引号的常见格式
-                        // （"names:" 行、注释、"0: person"、"person"、"'person'"、"- person" 都能正确解析）
-                        var lines = File.ReadAllLines(dlg.FileName)
-                            .Select(l => l.Trim())
-                            .Where(l => l.Length > 0 && !l.StartsWith("names:") && !l.StartsWith("---") && !l.StartsWith("#"))
-                            .Select(l => l.StartsWith("- ") ? l.Substring(2).Trim() : l)
-                            .Select(l => (l.Length >= 2 && l[0] == '"' && l[l.Length - 1] == '"')
-                                      || (l.Length >= 2 && l[0] == '\'' && l[l.Length - 1] == '\'') ? l.Substring(1, l.Length - 2) : l)
-                            .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"^\d+\s*[:：]?\s*", ""))
-                            .Where(l => l.Length > 0)
-                            .ToList();
-                        if (lines.Count == 0) { Warn("标签文件里没有内容"); return; }
-                        dl.Labels.Clear();
-                        dl.Labels.AddRange(lines);
-                        SetStatus(string.Format("已加载标签 {0} 类：{1}", lines.Count, string.Join("/", lines.Take(6))));
-                    }
-                    catch (Exception ex)
-                    {
-                        Warn("标签文件读不了：\n" + ex.Message);
-                    }
+                    Vm.LoadDeepLabels(step, dlg.FileName);
                 });
             if (isSim)
             {
                 // 深度学习相似度专属：设当前主图为参考 / 清除参考
-                AddBtn("设当前主图为参考", () =>
-                {
-                    if (_srcMat == null || _srcMat.Empty()) { Warn("先打开一张图片作为参考图"); return; }
-                    if (!sim.SetReferenceFrom(_srcMat, System.IO.Path.GetFileName(_lastInputName)))
-                    {
-                        Warn("参考图特征提取失败：\n" + simLastErr(sim));
-                        return;
-                    }
-                    SetStatus("已设参考图：相似度算子将对后续输入与它比较");
-                });
-                AddBtn("清除参考", () =>
-                {
-                    sim.ClearReference();
-                    SetStatus("已清除参考图");
-                });
+                AddBtn("设当前主图为参考", () => Vm.SetDeepReference(step));
+                AddBtn("清除参考", () => Vm.ClearDeepReference(step));
             }
-            else if (dl != null && !string.IsNullOrWhiteSpace(dl.ModelPath))
+            else if (!string.IsNullOrWhiteSpace((task as Vision.Tasks.DeepLearnTask)?.ModelPath))
             {
-                AddBtn("清除模型", () => { dl.ModelPath = ""; dl.Labels.Clear(); dl.UnloadModel(); SetStatus("已清除深度学习模型"); });
+                AddBtn("清除模型", () => Vm.ClearDeepModel(step));
             }
 
             sp.Children.Add(row);
@@ -954,30 +866,14 @@ namespace VisionToolDemo.Wpf.Views
             ModelHost.Children.Add(box);
         }
 
-        /// <summary>深度学习相似度：参考图说明（内部字段 _refLabel 取不到就显示"当前图"）</summary>
-        private static string GetRefLabel(Vision.Tasks.DeepSimTask sim)
-        {
-            var f = typeof(Vision.Tasks.DeepSimTask).GetField("_refLabel",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            return f?.GetValue(sim) as string;
-        }
-
-        /// <summary>深度学习相似度：最近一次参考特征提取失败原因（内部字段 _loadError）</summary>
-        private static string simLastErr(Vision.Tasks.DeepSimTask sim)
-        {
-            var f = typeof(Vision.Tasks.DeepSimTask).GetField("_loadError",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            return (f?.GetValue(sim) as string) ?? "未知原因";
-        }
-
         /// <summary>
-        /// 目标跟踪算子的专用行：框选目标（用主图上的选框初始化追踪器）/ 重置 / 状态显示。
-        /// 与模板行同构：未加入链先提示；失败当场 Warn。
+        /// 目标跟踪行：框选目标 / 重置 / 状态显示。跟踪器初始化与状态文案在 VM，
+        /// 这里只提供"选框 → 点按钮"的交互接线（选区坐标换算本来就在 View）。
         /// </summary>
         private void BuildTrackRow(ChainStep step, IVisionTask task)
         {
             TrackHost.Children.Clear();
-            if (task == null || task is not Vision.Tasks.TrackTask tr) return;
+            if (!ViewModels.PipelineViewModel.NeedsTrackRow(task)) return;
 
             var box = new Border
             {
@@ -987,11 +883,7 @@ namespace VisionToolDemo.Wpf.Views
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock
             {
-                Text = tr.LastBox != null
-                    ? string.Format("目标跟踪：已框选（{0},{1} {2}x{3}），累计 {4} 帧",
-                        tr.LastBox.Value.X, tr.LastBox.Value.Y,
-                        tr.LastBox.Value.Width, tr.LastBox.Value.Height, tr.FrameCount)
-                    : "先在主图上用鼠标拖一个框框住目标，再点「框选目标」开始跟踪",
+                Text = ViewModels.PipelineViewModel.TrackStatusText(task),
                 Style = (Style)FindResource("DimText"),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1021,31 +913,13 @@ namespace VisionToolDemo.Wpf.Views
                     Warn("先在主图上用鼠标拖一个框框住目标（左键拖动），再点这里");
                     return;
                 }
-                var rect = SelectionRectOn(_srcMat);
-                var type = step.Values != null && step.Values.Length > 0 ? step.Values[0] : 0;
-                if (!tr.SetTarget(_srcMat, rect, type))
-                {
-                    Warn("框选失败：" + trLastHint(tr));
-                    return;
-                }
-                SetStatus("目标跟踪已初始化：后续帧将自动跟踪并画框");
+                Vm.TrackSetTarget(step, SelectionRectOn(_srcMat));
             });
-            AddBtn("重置", () =>
-            {
-                tr.ResetTracking();
-                SetStatus("目标跟踪已重置，请重新框选");
-            });
+            AddBtn("重置", () => Vm.TrackReset(step));
+
             sp.Children.Add(row);
             box.Child = sp;
             TrackHost.Children.Add(box);
-        }
-
-        /// <summary>目标跟踪：最近一次失败提示（内部字段 _hint）</summary>
-        private static string trLastHint(Vision.Tasks.TrackTask tr)
-        {
-            var f = typeof(Vision.Tasks.TrackTask).GetField("_hint",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            return (f?.GetValue(tr) as string) ?? "未知原因";
         }
 
         private void BuildTemplateRow(ChainStep step, IVisionTask task)
@@ -1114,11 +988,7 @@ namespace VisionToolDemo.Wpf.Views
             {
                 var dlg = new OpenFileDialog { Title = "选择模板图", Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff|所有文件|*.*" };
                 if (dlg.ShowDialog() != true) return;
-                var m = Cv2.ImRead(dlg.FileName, ImreadModes.Color);
-                if (m == null || m.Empty()) { Warn("这张图读不出来：" + dlg.FileName); return; }
-                step.Template?.Dispose();
-                step.Template = m;
-                SetStatus("已导入模板：" + dlg.FileName);
+                Vm.ImportTemplate(step, dlg.FileName);
             }, new Thickness(0, 0, 6, 0));
             AddBtn("用图上选区当模板", () =>
             {
@@ -1126,14 +996,10 @@ namespace VisionToolDemo.Wpf.Views
                 if (source == null || source.Empty()) { Warn("先打开一张图片"); return; }
                 if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
                 var rect = SelectionRectOn(source);    // 归一化选区 → 该图像素
-                if (rect.Width < 4 || rect.Height < 4) { Warn("选区太小或超出图片"); return; }
-                var patch = new Mat(source, rect).Clone();
-                step.Template?.Dispose();
-                step.Template = patch;
-                SetStatus(string.Format("已从图上裁出模板 {0}x{1}", patch.Cols, patch.Rows));
+                Vm.SetTemplateFromSelection(step, source, rect);
             }, new Thickness(0, 0, 6, 0));
             if (MatAlive(t))
-                AddBtn("清除模板", () => { step.Template?.Dispose(); step.Template = null; }, new Thickness(0));
+                AddBtn("清除模板", () => Vm.ClearTemplate(step), new Thickness(0));
 
             sp.Children.Add(row);
             box.Child = sp;
