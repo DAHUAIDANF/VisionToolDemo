@@ -33,6 +33,7 @@ namespace VisionToolDemo.Wpf
         private TrainPage _trainPage;
         private HelpPage _helpPage;
         private CapturePage _capturePage;
+        private MontagePage _montagePage;
 
         public MainWindow()
         {
@@ -204,11 +205,14 @@ namespace VisionToolDemo.Wpf
                 case "capture": page = _capturePage ??= new CapturePage(); break;
                 case "catalog": page = _catalogPage ??= new CatalogPage(); break;
                 case "history": page = _historyPage ??= new HistoryPage(); break;
+                case "montage": page = _montagePage ??= new MontagePage(); break;
                 case "help": page = _helpPage ??= new HelpPage(); break;
                 case "train": page = _trainPage ??= new TrainPage(); break;
                 case "settings": page = _settingsPage ??= new SettingsPage(); break;
                 default: page = _automationPage ??= new AutomationPage(this); break;   // automation（默认）
             }
+            // 先让旧页面收尾（监视墙的定时刷新要停掉），再装新页面
+            (PageHost.Content as IPageLeaving)?.OnHidden();
             PageHost.Content = page;
             // 页面自己的工具条：切页时先清空再装（"视觉"页要的是"打开图片"，"工作流"页要的是"运行/校验"）。
             // 不先清空的话，算子/记录/说明等不装工具条的页面会残留上一页（视觉页）的按钮。

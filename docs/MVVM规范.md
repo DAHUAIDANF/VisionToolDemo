@@ -174,3 +174,10 @@ python3 tools/check_cn_putext.py
 4. `TextBox` 默认 `LostFocus` 才提交 —— 命令里读属性会读到旧值，必须 `UpdateSourceTrigger=PropertyChanged`。
 5. VM 构造里若先调 `RefreshCommands()`，命令字段还没赋值 → 用 `?.` 防 NRE。
 6. `Cv2.ImEncode` 是 void + out；`ImageEncodingParam(ImwriteFlags.JpegQuality, q)`。
+
+## 2027-01 增量：监视墙页
+
+- `Wpf/Views/MontagePage.xaml`（32 处绑定）+ `Wpf/ViewModels/MontageViewModel.cs`（795 行）：阵列/取图/配置全在 VM，View 只留双击预览与主题色点。
+- 取图逻辑拆到纯逻辑 `Vision/Monitor/MontagePicker.cs`、配置读写拆到 `Vision/Monitor/MontageConfig.cs`，两者都不引用 WPF，可在 Linux 上单测。
+- 页面对主窗口有两个钩子：`IShellPage.OnShown`（首次取图 + 起定时器）、`IPageLeaving.OnHidden`（停定时器）。主窗口 `ShowPage` 在换页前先通知旧页面。
+- 后台取图统一 `Task.Run` + `OnUi` 回投；图像解码用 `FileStream + CacheOption.OnLoad`，**不用路径直开**（否则会锁住正在被产线覆盖的图）。

@@ -82,6 +82,7 @@
                     <RadioButton x:Name="NavCapture" Style="{StaticResource NavButton}" Tag="&#xE786;" Content="采集" Command="{Binding NavigateCommand}" CommandParameter="capture" />
                     <RadioButton x:Name="NavCatalog" Style="{StaticResource NavButton}" Tag="&#xE8F1;" Content="算子" Command="{Binding NavigateCommand}" CommandParameter="catalog" />
                     <RadioButton x:Name="NavHistory" Style="{StaticResource NavButton}" Tag="&#xE81C;" Content="记录" Command="{Binding NavigateCommand}" CommandParameter="history" />
+                    <RadioButton x:Name="NavMontage" Style="{StaticResource NavButton}" Tag="&#xE7F4;" Content="监视" Command="{Binding NavigateCommand}" CommandParameter="montage" />
                     <RadioButton x:Name="NavHelp" Style="{StaticResource NavButton}" Tag="&#xE897;" Content="说明" Command="{Binding NavigateCommand}" CommandParameter="help" />
                     <RadioButton x:Name="NavTrain" Style="{StaticResource NavButton}" Tag="&#xE8A5;" Content="训练" Command="{Binding NavigateCommand}" CommandParameter="train" />
                     <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" Tag="&#xE713;" Content="设置" Command="{Binding NavigateCommand}" CommandParameter="settings" />

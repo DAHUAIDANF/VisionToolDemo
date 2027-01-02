@@ -43,6 +43,7 @@ ONESHOT_PAGE_HINTS = (
     "TrainPage.xaml.cs",
     "SettingsPage.xaml.cs",
     "AutomationPage.xaml.cs",
+    "MontagePage.xaml.cs",
 )
 
 SKIP_DIRS = {"obj", "bin", ".git", ".vs", "packages"}
