@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -91,14 +92,17 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
-            MmPerPixel = paramValues[6] / 1000.0;
+            // 取值走强类型层（P2）：9 个槽位换成命名字段；像素当量 /1000 换算留在原位。
+            // 手动画点模式只跳过 0~5 的取样槽位，公差 7/8 与当量 6 照样生效。
+            StraightnessParams sp = ParamCodec.FromValues<StraightnessParams>(this, paramValues);
+            MmPerPixel = sp.MicronPerPixel / 1000.0;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
             // 手动模式：直接用用户在图上点的点评估直线度（自动取样对不上真实边时用）
             List<GeometryFit.P2> pts = HasManualPoints
                 ? new List<GeometryFit.P2>(ManualPoints)
-                : SamplePoints(gray, paramValues[0], paramValues[1],
-                    paramValues[2], paramValues[3], paramValues[4], paramValues[5]);
+                : SamplePoints(gray, sp.SampleMode, sp.Threshold,
+                    sp.Polarity, sp.ScanStep, sp.MaxContours, sp.MinAreaPercent);
             LastPointCount = pts.Count;
 
             if (pts.Count < 2)
@@ -143,7 +147,7 @@ namespace VisionToolDemo.Vision.Tasks
             }
 
             // 良品分数线：包容带宽度不超过公差即 OK
-            JudgeTolerance(StraightnessValue, Pv(paramValues, 7), Pv(paramValues, 8));
+            JudgeTolerance(StraightnessValue, sp.TolerancePx, sp.ToleranceMicron);
 
             DrawPoints(dst, pts, new Scalar(90, 90, 90));
             DrawFittedLine(dst, line, Scalar.Orange);

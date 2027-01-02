@@ -492,5 +492,75 @@ namespace VisionToolDemo.Tests
             areaOver[9] = -7;         // 上限项不能为负
             Assert.Equal(0, ParamCodec.FromValues<LensDefectParams>(task, areaOver).AreaLimitX1000);
         }
+
+        [Fact(DisplayName = "真实算子：椭圆拟合 10 槽位、手动分支短配方补齐、步长与点数下限")]
+        public void RealTask_EllipseFit_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.EllipseFitTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(EllipseFitParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(10, defaults.Length);
+            EllipseFitParams p = ParamCodec.FromValues<EllipseFitParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 手动画点分支历史上只保存过 6 项：后 4 项必须按槽位默认值补齐
+            EllipseFitParams legacy = ParamCodec.FromValues<EllipseFitParams>(task, defaults.Take(6).ToArray());
+            Assert.Equal(defaults[6], legacy.FitMethod);
+            Assert.Equal(defaults[9], legacy.MicronPerPixel);
+
+            int[] lo = (int[])defaults.Clone();
+            lo[3] = 0;                // 扫描步长下限 1
+            lo[5] = 0;                // 最大椭圆数下限 1
+            lo[8] = 999999;           // 边缘点上限 200000
+            EllipseFitParams q = ParamCodec.FromValues<EllipseFitParams>(task, lo);
+            Assert.Equal(1, q.ScanStep);
+            Assert.Equal(1, q.MaxEllipses);
+            Assert.Equal(200000, q.MaxPoints);
+        }
+
+        [Fact(DisplayName = "真实算子：直线度 9 槽位、两级公差上限夹取")]
+        public void RealTask_Straightness_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.StraightnessTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(StraightnessParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(9, defaults.Length);
+            StraightnessParams p = ParamCodec.FromValues<StraightnessParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            int[] tol = (int[])defaults.Clone();
+            tol[7] = 999999;          // 像素公差上限 100000
+            tol[8] = -5;              // 微米公差不能为负
+            StraightnessParams q = ParamCodec.FromValues<StraightnessParams>(task, tol);
+            Assert.Equal(100000, q.TolerancePx);
+            Assert.Equal(0, q.ToleranceMicron);
+
+            // 最大轮廓数下限 1：传 0 必须夹到 1，否则取样会拿到空轮廓
+            Assert.Equal(1, ParamCodec.FromValues<StraightnessParams>(task,
+                new[] { 0, 127, 0, 1, 0, 0 }).MaxContours);
+        }
+
+        [Fact(DisplayName = "真实算子：涂抹 9 槽位、老 6 项配方的涂抹方式与坐标补齐为 0")]
+        public void RealTask_PaintBrush_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.PaintBrushTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(PaintBrushParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(9, defaults.Length);
+            PaintBrushParams p = ParamCodec.FromValues<PaintBrushParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            PaintBrushParams legacy = ParamCodec.FromValues<PaintBrushParams>(task, defaults.Take(6).ToArray());
+            Assert.Equal(0, legacy.PaintMode);
+            Assert.Equal(0, legacy.CoordX);
+            Assert.Equal(0, legacy.CoordY);
+
+            int[] tiny = (int[])defaults.Clone();
+            tiny[5] = 0;              // 笔刷半径下限 2
+            Assert.Equal(2, ParamCodec.FromValues<PaintBrushParams>(task, tiny).Radius);
+        }
     }
 }

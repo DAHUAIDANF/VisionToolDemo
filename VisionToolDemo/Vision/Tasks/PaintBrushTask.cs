@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -107,13 +108,16 @@ namespace VisionToolDemo.Vision.Tasks
         {
             LastSummary = "";
             if (srcMat == null || srcMat.Empty()) return new Mat();
-            int colorType = paramValues[0];                    // 0灰度 1彩色
-            int grayV = paramValues[1];
-            int rr = paramValues[2], gg = paramValues[3], bb = paramValues[4];
-            int radius = System.Math.Max(1, paramValues[5]);   // 笔刷半径
-            int mode = paramValues.Length > 6 ? paramValues[6] : 0;   // 0鼠标 1坐标
-            int cx = paramValues.Length > 7 ? paramValues[7] : 0;
-            int cy = paramValues.Length > 8 ? paramValues[8] : 0;
+            // 取值走强类型层（P2）：9 个槽位换成命名字段。老配方只有 6 项（方式与坐标是后加的），
+            // 由编解码按槽位默认值补齐 0/0/0，与原先 "paramValues.Length > N ? … : 0" 逐项一致。
+            PaintBrushParams bp = ParamCodec.FromValues<PaintBrushParams>(this, paramValues);
+            int colorType = bp.ColorType;                      // 0灰度 1彩色
+            int grayV = bp.GrayValue;
+            int rr = bp.Red, gg = bp.Green, bb = bp.Blue;
+            int radius = System.Math.Max(1, bp.Radius);        // 笔刷半径（保留原下限 1，参数表下限 2 只是 UI 约束）
+            int mode = bp.PaintMode;                           // 0鼠标 1坐标
+            int cx = bp.CoordX;
+            int cy = bp.CoordY;
             BrushWidth = System.Math.Max(2, radius * 2);
 
             Scalar color = colorType == 1 ? new Scalar(bb, gg, rr) : new Scalar(grayV, grayV, grayV);

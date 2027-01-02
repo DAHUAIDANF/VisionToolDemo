@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -142,11 +143,16 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
+            // 取值走强类型层（P2）：手动画点分支与自动取样分支共用这一份参数。
+            // 夹取与下限由编解码按参数表 Min/Max 完成（与原先的 Math.Clamp/Math.Max 同源），
+            // 短数组（手动分支只保存过 6~9 项）按槽位默认值补齐。
+            EllipseFitParams ep = ParamCodec.FromValues<EllipseFitParams>(this, paramValues);
+
             // —— 手动模式：用户在图上点的点直接最小二乘拟合椭圆（自动取样对不上时用）——
             if (HasManualPoints)
             {
-                bool geom = paramValues.Length > 6 && paramValues[6] == 1;
-                int itMax = paramValues.Length > 7 ? Math.Max(1, paramValues[7]) : 30;
+                bool geom = ep.FitMethod == 1;
+                int itMax = ep.RefineIterations;
                 if (ManualPoints.Count < 5)
                 {
                     LastSummary = "椭圆拟合(手动): 点数不足 5";
@@ -162,7 +168,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Results.Add(new EllipseResult(me, mrms, ManualPoints.Count, 0));
                 Best = me; BestRms = mrms; BestPoints = ManualPoints.Count;
                 EllipseCount = 1; LastIterations = miters; LastPointCount = ManualPoints.Count;
-                MmPerPixel = paramValues.Length > 9 ? paramValues[9] / 1000.0 : 0;
+                MmPerPixel = ep.MicronPerPixel / 1000.0;
 
                 Cv2.Ellipse(dst, new Point((int)Math.Round(me.Cx), (int)Math.Round(me.Cy)),
                     new Size(Math.Max(1, (int)Math.Round(me.A)), Math.Max(1, (int)Math.Round(me.B))),
@@ -185,16 +191,16 @@ namespace VisionToolDemo.Vision.Tasks
                 return dst;
             }
 
-            int mode = Math.Clamp(paramValues[0], 0, 1);
-            int threshold = Math.Clamp(paramValues[1], 1, 255);
-            int polarity = Math.Clamp(paramValues[2], 0, 2);
-            int step = Math.Max(1, paramValues[3]);
-            double minAreaPct = paramValues[4];
-            int maxEllipses = Math.Max(1, paramValues[5]);
-            bool geometric = paramValues[6] == 1;
-            int maxIter = Math.Max(1, paramValues[7]);
-            int maxPoints = Math.Clamp(paramValues[8], 50, 200000);
-            MmPerPixel = paramValues[9] / 1000.0;
+            int mode = ep.SampleMode;
+            int threshold = ep.Threshold;
+            int polarity = ep.Polarity;
+            int step = ep.ScanStep;
+            double minAreaPct = ep.MinAreaPercent;
+            int maxEllipses = ep.MaxEllipses;
+            bool geometric = ep.FitMethod == 1;
+            int maxIter = ep.RefineIterations;
+            int maxPoints = ep.MaxPoints;
+            MmPerPixel = ep.MicronPerPixel / 1000.0;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
 
