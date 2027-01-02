@@ -58,8 +58,9 @@ namespace VisionToolDemo.Wpf.Views
                 var sp = new StackPanel { Margin = new Thickness(12) };
                 // 色板预览：背景/卡片/强调/正文/描边 5 个色块（ToolTip 说明各自含义）
                 var preview = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-                string[] keys = { "Bg", "CardBg", "Accent", "Fg", "Line" };
-                string[] keyTips = { "界面背景", "卡片底色", "强调色", "正文", "描边" };
+                // 集合表达式（C# 12）：与下面的 keys 顺序一一对应，改色的同时改提示文案
+                string[] keys = ["Bg", "CardBg", "Accent", "Fg", "Line"];
+                string[] keyTips = ["界面背景", "卡片底色", "强调色", "正文", "描边"];
                 for (int j = 0; j < keys.Length; j++)
                 {
                     if (!t.Colors.TryGetValue(keys[j], out var c)) continue;
