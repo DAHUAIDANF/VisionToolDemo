@@ -16,7 +16,7 @@ namespace VisionToolDemo.Vision.Tasks
     ///   · 连通域 —— 字符之间不相连时最稳，能自动处理字距不均
     ///   · 垂直投影 —— 字符粘连或笔画断裂时按列投影的"谷底"切，更鲁棒
     /// </summary>
-    public class OcrTask : IVisionTask, IResultReporter, Automation.IStringParamTask
+    public class OcrTask : IVisionTask, IResultReporter, IStructuredResult, Automation.IStringParamTask
     {
         public string TaskName => "字符识别OCR";
 
@@ -48,6 +48,67 @@ namespace VisionToolDemo.Vision.Tasks
 
         /// <summary>本次实际使用的识别引擎："tesseract" 或 "builtin"</summary>
         public string UsedEngine { get; private set; } = "";
+
+        /// <summary>
+        /// 本次判定是否合格：认到了字、且最低单字置信达到「最低置信」。
+        /// 生产上"认出来了"和"认得对"是两件事：喷码糊了也能切出一串字，置信 0.2 报 OK
+        /// 就是漏检。这个字段是"不假 OK"的落点。
+        /// </summary>
+        public bool Found { get; private set; }
+
+        /// <summary>本次使用的「最低置信」（%，0=不判）</summary>
+        public int MinConfPctUsed { get; private set; }
+
+        /// <summary>本次使用的二值化方式：0=固定阈值，1=局部自适应</summary>
+        public int BinModeUsed { get; private set; }
+
+        /// <summary>自适应二值化实际用的邻域边长（奇数，仅 BinModeUsed=1 时有意义）</summary>
+        public int AdaptiveBlockUsed { get; private set; }
+
+        /// <summary>
+        /// 结构化结果：识别文本 + 置信 + 判定。
+        /// 之前走反射兜底，界面上只有英文属性名、且**没有任何判定项**——面板永远是"—"，
+        /// 操作员只能靠读摘要判断对不对，良品统计也是空的。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(9);
+                list.Add(R.Text("识别引擎", UsedEngine switch
+                {
+                    "tesseract" => "Tesseract",
+                    "builtin" => "内置字模",
+                    _ => "未识别",
+                }));
+                list.Add(R.Text("二值化", BinModeUsed == 1 ? "自适应(" + AdaptiveBlockUsed + ")" : "固定阈值"));
+
+                if (CharCount <= 0 || string.IsNullOrEmpty(Text))
+                {
+                    // 没认到字：给"—"而不是 "0 字 / 置信 0%"，后者会被当成"识别不清晰"而不是"没识别"
+                    list.Add(R.Text("识别文本", "—"));
+                    list.Add(R.Int("字符数", 0, "个"));
+                    list.Add(R.Flag("判定", false));
+                    if (!string.IsNullOrEmpty(EngineStatus)) list.Add(R.Text("引擎状态", EngineStatus));
+                    list.Add(R.Text("说明", LastSummary));
+                    return list;
+                }
+
+                var st = Found ? ResultState.Ok : ResultState.Ng;
+                string shown = Text.Replace("\n", " | ");
+                list.Add(R.Text("识别文本", shown.Length > 48 ? shown.Substring(0, 48) + "…" : shown));
+                list.Add(R.Int("字符数", CharCount, "个", st));
+                list.Add(R.Num("平均置信", MeanConfidence * 100.0, "%", 1, st));
+                // 有下限时用 NumMin：面板能同时显示"公差 ≥x%"和"余量 还差多少"
+                list.Add(MinConfPctUsed > 0
+                    ? R.NumMin("最低置信", MinConfidence * 100.0, MinConfPctUsed, "%", 1, st)
+                    : R.Num("最低置信", MinConfidence * 100.0, "%", 1, st));
+                list.Add(R.Flag("判定", Found));
+                if (!string.IsNullOrEmpty(EngineStatus)) list.Add(R.Text("引擎状态", EngineStatus));
+                list.Add(R.Text("说明", LastSummary));
+                return list;
+            }
+        }
 
         /// <summary>
         /// 全局共享的 Tesseract 引擎。
@@ -131,6 +192,16 @@ namespace VisionToolDemo.Vision.Tasks
                 "  · 填目标文字（如 确定 / LOT-123 / OK）→ 只发布包含该文字的那块的中心。\n" +
                 "位置是图像坐标，鼠标点击节点会自动加上截图区域原点换算成屏幕坐标。\n" +
                 "Tesseract 引擎不输出字符坐标，此项对它无效（会回退内置引擎才有定位）。" },
+            new TaskParamDesc { ParamName = "最低置信", Min = 0, Max = 100, DefaultValue = 0,
+                DisplayFormat = "置信>={0}%", Group = "判定",
+                Tip = "0=不判断（认到字就算过，调试用）。\n" +
+                      ">0=最低单字置信下限（%）：只要有一个字低于它就判 NG —— 宁可报 NG 让人复核，也不要放行读错的字。\n" +
+                      "建议按良品实测的最低置信减 10~15 个点做起点（内置字模良品通常在 40~90，喷码模糊时 <30）。" },
+            new TaskParamDesc { ParamName = "二值化 0固定1自适应", Min = 0, Max = 1, DefaultValue = 0,
+                DisplayFormat = "二值化:{0}", Group = "二值化",
+                Tip = "0固定阈值（默认）：整幅图用一个「阈值」，光照均匀、标签平整时最快最稳。\n" +
+                      "1局部自适应：按邻域均值逐块取阈值（邻域按图短边 1/16 自适应），打光有渐变/边缘发暗/反光时用，\n" +
+                      "固定阈值会在暗端把字糊死、在亮端丢笔画。代价是噪声区容易起碎点，配合「形态学核」3~5 使用。" },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)
@@ -141,7 +212,12 @@ namespace VisionToolDemo.Vision.Tasks
             CharCount = 0;
             Confidences = [];
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
-            if (srcMat == null || srcMat.Empty()) return dst;
+            if (srcMat == null || srcMat.Empty())
+            {
+                if (paramValues.Length > 13 && paramValues[13] == 1)
+                    Automation.DetectionStore.Invalidate("OCR：没有输入图像");
+                return dst;
+            }
 
             int engine = paramValues[0], tessLang = paramValues[1];
             int threshold = paramValues[2], polarity = paramValues[3], splitMode = paramValues[4];
@@ -152,6 +228,13 @@ namespace VisionToolDemo.Vision.Tasks
             int multiLine = paramValues.Length > 12 ? paramValues[12] : 1;
             // 老图（12 参数）没有发布位 → 默认不发布，行为与之前完全一致
             int publishOn = paramValues.Length > 13 ? Math.Clamp(paramValues[13], 0, 1) : 0;
+            // 老图（14 参数以内）没有这两项 → 默认不判置信、固定阈值，行为与之前一致
+            int minConfPct = paramValues.Length > 14 ? Math.Clamp(paramValues[14], 0, 100) : 0;
+            int binMode = paramValues.Length > 15 ? Math.Clamp(paramValues[15], 0, 1) : 0;
+            MinConfPctUsed = minConfPct;
+            BinModeUsed = binMode;
+            AdaptiveBlockUsed = 0;
+            Found = false;
             string targetText = Automation.AutomationContext.ExpandVariables(NodeText ?? "").Trim();
 
             string charset = charsetSel switch
@@ -163,8 +246,28 @@ namespace VisionToolDemo.Vision.Tasks
 
             using Mat gray = VisionHelper.ToGray(srcMat);
             using Mat bin = new();
-            Cv2.Threshold(gray, bin, threshold, 255,
-                polarity == 1 ? ThresholdTypes.BinaryInv : ThresholdTypes.Binary);
+            if (binMode == 1)
+            {
+                // 邻域边长按短边 1/16 自适应（≥15、取奇数、上限 51）：
+                // 固定 31 在小字体喷码上会把单字也"局部化"掉，失去全局一致性。
+                int side = Math.Min(gray.Cols, gray.Rows);
+                int block = Math.Max(15, Math.Min(51, side / 16));
+                if (block % 2 == 0) block++;
+                AdaptiveBlockUsed = block;
+                // C 必须足够大：C 是"低于局部均值多少才算前景"的余量。
+                // 实测（480x640 标签、字高 ~90px、块 31、σ=4 噪声）：
+                //   渐变光照 60→240 场景下，固定阈值 127 的前景 F1 只有 0.20（暗端糊死、亮端丢笔画）；
+                //   MeanC 的 C=2 → F1 0.22（白底噪声被大批判成字，噪声 9 万 px，完全不可用）；
+                //   C=10 → F1 0.90；C=15 → F1 0.965~0.970（噪声仅 ~30px，最佳）；C=25 → 0.96 但召回略降。
+                // 所以这里取 C=15，不是教科书默认的 2。极性口径与固定阈值一致（0亮字→Binary，1暗字→BinaryInv）
+                Cv2.AdaptiveThreshold(gray, bin, 255, AdaptiveThresholdTypes.MeanC,
+                    polarity == 1 ? ThresholdTypes.BinaryInv : ThresholdTypes.Binary, block, 15);
+            }
+            else
+            {
+                Cv2.Threshold(gray, bin, threshold, 255,
+                    polarity == 1 ? ThresholdTypes.BinaryInv : ThresholdTypes.Binary);
+            }
 
             if (morphK >= 3)
             {
@@ -191,7 +294,9 @@ namespace VisionToolDemo.Vision.Tasks
 
                     // 多行开关同时作用于 Tesseract：multiLine=1 → SingleBlock 版面模式并保留换行
                     string tessText = te.Recognize(tessInput, out double tessConf, multiLine == 1);
-                    if (tessText != null)
+                    // 空文本不是"成功识别到空串"：之前只判 null，Tesseract 返回 "" 时
+                    // 会输出 "字符识别OCR: \"\" (0 字)" 并继续往下走，现场以为"图里没字"而不是"参数不对"。
+                    if (!string.IsNullOrWhiteSpace(tessText))
                     {
                         UsedEngine = "tesseract";
                         Text = tessText.Trim('\n', '\r', ' ');
@@ -206,12 +311,19 @@ namespace VisionToolDemo.Vision.Tasks
                             lang, tessConf * 100), 6, 20, Scalar.LimeGreen, 12);
                         MatDraw.DrawText(dst, Text, 6, 42, Scalar.Cyan, 14);
 
+                        // 判定口径与内置引擎一致：认到字 + 最低置信达线
+                        Found = CharCount > 0 && (minConfPct <= 0 || MeanConfidence * 100.0 >= minConfPct);
                         string shown = Text.Replace("\n", " | ");
                         LastSummary = string.Format(
-                            "字符识别OCR[Tesseract/{0}{1}]: \"{2}\"  ({3} 字, 置信 {4:F2})",
-                            lang, multiLine == 1 ? "多行" : "单行", shown, CharCount, MeanConfidence);
+                            "字符识别OCR[Tesseract/{0}{1}]: \"{2}\"  ({3} 字, 置信 {4:F2}){5}",
+                            lang, multiLine == 1 ? "多行" : "单行", shown, CharCount, MeanConfidence,
+                            minConfPct > 0 ? (Found ? "  [判定 OK]" : "  [判定 NG: 置信未达 " + minConfPct + "%]") : "");
                         if (publishOn == 1)
+                        {
+                            // 不产生坐标却也不作废 → 下游"上次检测"会拿着更早节点的旧坐标点下去
+                            Automation.DetectionStore.Invalidate("OCR(Tesseract) 不输出字符坐标，无法发布检测目标");
                             LastSummary += "  [发布开启，但 Tesseract 不输出字符坐标，未发布检测目标]";
+                        }
                         return dst;
                     }
                     // 识别返回 null = 引擎内部异常，回退内置引擎继续跑
@@ -282,7 +394,10 @@ namespace VisionToolDemo.Vision.Tasks
 
             if (chars.Count == 0)
             {
-                LastSummary = "字符识别OCR: 未切分出字符（检查阈值/极性/最小字高）";
+                Found = false;
+                LastSummary = "字符识别OCR: 未切分出字符（检查阈值/极性/最小字高；打光不均时把「二值化」改 1 自适应）";
+                if (publishOn == 1)
+                    Automation.DetectionStore.Invalidate("OCR 未切分出字符");
                 return dst;
             }
 
@@ -331,13 +446,19 @@ namespace VisionToolDemo.Vision.Tasks
             if (engine == 1 && !string.IsNullOrEmpty(EngineStatus))
                 engineNote = " [" + EngineStatus + "]";
 
+            // 判定：有一个字低于「最低置信」就 NG —— 少认一个字和认错一个字在产线上都是漏检
+            Found = CharCount > 0 && (minConfPct <= 0 || MinConfidence * 100.0 >= minConfPct);
+            string verdict = minConfPct > 0
+                ? (Found ? "  [判定 OK]" : string.Format("  [判定 NG: 最低置信 {0:F0}% < {1}%]", MinConfidence * 100.0, minConfPct))
+                : "";
+
             string shownText = Text.Replace("\n", " | ");
             string publishNote = "";
             if (publishOn == 1)
                 publishNote = "  " + PublishTarget(lines, targetText);
             LastSummary = string.Format(
-                "字符识别OCR{0}: \"{1}\"  ({2} 字, {3} 行, 平均置信 {4:F2}, 最低 {5:F2}){6}",
-                engineNote, shownText, CharCount, lines.Count, MeanConfidence, MinConfidence, publishNote);
+                "字符识别OCR{0}: \"{1}\"  ({2} 字, {3} 行, 平均置信 {4:F2}, 最低 {5:F2}){6}{7}",
+                engineNote, shownText, CharCount, lines.Count, MeanConfidence, MinConfidence, verdict, publishNote);
             return dst;
         }
 
@@ -359,7 +480,10 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 hit = FindTarget(lines, target);
                 if (hit == null)
+                {
+                    Automation.DetectionStore.Invalidate(string.Format("OCR 未识别到目标文字“{0}”", target));
                     return string.Format("目标文字“{0}”未识别到，未发布检测目标", target);
+                }
                 box = UnionBoxes(hit);
                 what = target;
             }

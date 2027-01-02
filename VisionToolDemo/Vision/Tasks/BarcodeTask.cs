@@ -54,7 +54,7 @@ namespace VisionToolDemo.Vision.Tasks
     /// 注意：ZXing.Net 0.16.10 net8.0 构建的解码方法为小写命名（decode/decodeMultiple/reset），
     /// 与 ZXing Java 上游一致；属性/编码 API（BarcodeWriterGeneric.Encode 等）仍为大写。
     /// </summary>
-    public class BarcodeTask : IVisionTask, IResultReporter
+    public class BarcodeTask : IVisionTask, IResultReporter, IStructuredResult, Automation.IStringParamTask
     {
         public string TaskName => "条码/二维码识别";
 
@@ -86,6 +86,67 @@ namespace VisionToolDemo.Vision.Tasks
         /// <summary>最近一次 Execute 中 ZXing 层未预期异常的信息（常规"未命中"不计入），供排障</summary>
         public string LastZxingError { get; private set; } = "";
 
+        /// <summary>期望内容（节点属性框注入）：非空时识别结果必须包含它（忽略大小写），否则判 NG</summary>
+        public string NodeText { get; set; } = "";
+        public string NodeKey { get; set; } = "";
+
+        /// <summary>
+        /// 本次判定是否合格：识别数量达标且（设了期望内容时）内容命中。
+        /// 之前这个算子完全没有判定 —— 结果面板只显示"识别到 N 个"，读错内容也照样绿灯，
+        /// 而"读对了几个"恰恰是产线上真正要判的东西。
+        /// </summary>
+        public bool Found { get; private set; }
+
+        /// <summary>本次使用的最小识别数量</summary>
+        public int MinCountUsed { get; private set; } = 1;
+
+        /// <summary>本次使用的期望内容（空=不比对）</summary>
+        public string ExpectUsed { get; private set; } = "";
+
+        /// <summary>期望内容是否命中（未设期望时恒 true）</summary>
+        public bool ExpectMatched { get; private set; } = true;
+
+        /// <summary>本次是否发布检测目标</summary>
+        public bool PublishOnUsed { get; private set; } = true;
+
+        /// <summary>
+        /// 结构化结果：数量/内容/判定。
+        /// 条码是"解码校验通过即确定"的语义（QR 有 RS 纠错、1D 有校验位），
+        /// 所以不报"置信分数"，报数量和内容比对结果 —— 拿相关系数去套在这里是伪精度。
+        /// </summary>
+        public IReadOnlyList<ResultItem> LastResultItems
+        {
+            get
+            {
+                var list = new List<ResultItem>(7);
+                var st = Found ? ResultState.Ok : ResultState.Ng;
+                int n = LastResults.Count;
+                list.Add(MinCountUsed > 0
+                    ? R.IntMax("识别数量", n, MinCountUsed, "个", st)
+                    : R.Int("识别数量", n, "个", st));
+
+                if (n == 0)
+                {
+                    list.Add(R.Text("首个内容", "—"));
+                    list.Add(R.Flag("判定", false));
+                    if (!string.IsNullOrEmpty(LastZxingError)) list.Add(R.Text("兜底引擎异常", LastZxingError));
+                    list.Add(R.Text("说明", LastSummary));
+                    return list;
+                }
+
+                var first = LastResults[0];
+                string text = string.IsNullOrEmpty(first.Text) ? "(未解出)" : first.Text;
+                list.Add(R.Text("首个内容", text.Length > 48 ? text.Substring(0, 48) + "…" : text));
+                list.Add(R.Text("首个类型", first.TypeName));
+                if (ExpectUsed.Length > 0)
+                    list.Add(R.Text("期望内容", ExpectUsed + (ExpectMatched ? "（命中）" : "（未命中）"), st));
+                list.Add(R.Flag("判定", Found));
+                if (!string.IsNullOrEmpty(LastZxingError)) list.Add(R.Text("兜底引擎异常", LastZxingError));
+                list.Add(R.Text("说明", LastSummary));
+                return list;
+            }
+        }
+
         public TaskParamDesc[] ParamDescriptions =>
         [
             new TaskParamDesc
@@ -108,7 +169,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 80,
                 DefaultValue = 30,
                 DisplayFormat = "判暗:{0}%",
-                Tip = "判定用的分界线，越过它算检出；先按良品图取中值，再按 NG 样本收紧。",
+                Tip = "DPM 点阵码的暗点判定线（%）：模块方窗里暗像素占比超过它就算“点”。金属打点对比弱就调高（40~50），印刷黑码或深底色就调低（15~20）。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -130,7 +191,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Max = 50,
                 DefaultValue = 5,
                 DisplayFormat = "节距≥{0}px",
-                Tip = "低于这个值的结果按无效或噪声处理。",
+                Tip = "点阵码相邻模块中心的最小间距（px）。高分辨率微距拍小码调到 3~4，远距离拍大码调到 8~12；设太小会把划痕/拉丝纹理当成点阵。",
                 ForceOdd = false
             },
             new TaskParamDesc
@@ -161,6 +222,34 @@ namespace VisionToolDemo.Vision.Tasks
                       "2 仅1D：EAN/UPC/Code128/Code39/ITF/Codabar 等一维码（跳过二维码）；\n" +
                       "3 仅QR：只识别二维码（最不易误检）。"
             },
+            // 新增参数一律追加末尾（参数在流水线 JSON 里按索引保存，插中间会让老图错位）
+            new TaskParamDesc
+            {
+                // 文本槽（不产生滑条）：期望内容，节点属性面板渲染成输入框
+                ParamName = "期望内容",
+                TextDefault = "",
+                Tip = "留空=不比对。填了就必须有一个识别结果包含该文字（忽略大小写），否则判 NG ——\n" +
+                      "产线上“读到了码”和“读到对的码”是两件事，用它能挡住混料/串码。支持 {变量} 引用。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "最小识别数量",
+                Min = 1,
+                Max = 10,
+                DefaultValue = 1,
+                DisplayFormat = "数量≥{0}",
+                Tip = "少于这个数量判 NG。单码工位填 1；同一画面多码（如托盘 4 件）按实际件数填。"
+            },
+            new TaskParamDesc
+            {
+                ParamName = "发布检测目标",
+                Min = 0,
+                Max = 1,
+                DefaultValue = 1,
+                DisplayFormat = "发布:{0}",
+                Tip = "1=把首个码的中心发布为“检测目标”，供后面“鼠标点击（目标来源=上次检测）”直接点码（扫码枪补扫）；\n" +
+                      "0=不发布。未识别到码时会把旧目标作废，避免下游按上一轮坐标乱点。"
+            },
         ];
 
         public Mat Execute(Mat srcMat, int[] paramValues)
@@ -168,8 +257,17 @@ namespace VisionToolDemo.Vision.Tasks
             LastResults.Clear();
             LastSummary = "";
             LastZxingError = "";
+            Found = false;
+            ExpectMatched = true;
+            MinCountUsed = 1;
+            ExpectUsed = "";
+            PublishOnUsed = true;
             if (srcMat?.Empty() != false)
+            {
+                if (!(paramValues?.Length > 8) || paramValues[8] != 0)
+                    Automation.DetectionStore.Invalidate("条码识别：没有输入图像");
                 return new Mat();
+            }
 
             // 参数（UI 滑条/流水线均传入；越界或空数组回退默认，兼容旧调用）
             float detMaxSide = paramValues?.Length > 0 ? paramValues[0] : DetMaxSide;
@@ -224,10 +322,56 @@ namespace VisionToolDemo.Vision.Tasks
 
             DrawResults(dst);
 
+            // —— 判定：数量达标 + （设了期望内容时）内容命中 ——
+            // 参数索引：6=期望内容(文本槽) 7=最小识别数量 8=发布检测目标；老图缺这三项按默认走
+            MinCountUsed = paramValues?.Length > 7 ? Math.Max(1, paramValues[7]) : 1;
+            ExpectUsed = Automation.AutomationContext.ExpandVariables(NodeText ?? "").Trim();
+            PublishOnUsed = !(paramValues?.Length > 8) || paramValues[8] != 0;
+
+            bool countOk = LastResults.Count >= MinCountUsed;
+            if (ExpectUsed.Length > 0)
+                ExpectMatched = LastResults.Any(r =>
+                    !string.IsNullOrEmpty(r.Text) &&
+                    r.Text.IndexOf(ExpectUsed, StringComparison.OrdinalIgnoreCase) >= 0);
+            Found = countOk && ExpectMatched;
+
+            // 目标发布：命中发布首个码中心（扫码枪补扫/复核要用），未命中作废旧目标
+            if (PublishOnUsed)
+            {
+                if (Found)
+                {
+                    var c0 = LastResults[0].Corners;
+                    float minX = c0[0].X, maxX = c0[0].X, minY = c0[0].Y, maxY = c0[0].Y;
+                    for (int i = 1; i < c0.Length; i++)
+                    {
+                        minX = Math.Min(minX, c0[i].X); maxX = Math.Max(maxX, c0[i].X);
+                        minY = Math.Min(minY, c0[i].Y); maxY = Math.Max(maxY, c0[i].Y);
+                    }
+                    var box = new OpenCvSharp.Rect((int)Math.Round(minX), (int)Math.Round(minY),
+                        Math.Max(1, (int)Math.Round(maxX - minX)), Math.Max(1, (int)Math.Round(maxY - minY)));
+                    // 分数给 1.0：解码通过纠错/校验位等价于"确定"，与相关系数是两种口径
+                    Automation.DetectionStore.Publish(
+                        new Point2f((minX + maxX) / 2f, (minY + maxY) / 2f), 1.0, "条码识别", box, 100);
+                }
+                else
+                {
+                    string why = LastResults.Count == 0
+                        ? "未识别到条码/二维码"
+                        : string.Format("识别 {0} 个 < 最少 {1} 个", LastResults.Count, MinCountUsed);
+                    if (LastResults.Count > 0 && !ExpectMatched)
+                        why = string.Format("内容不含期望“{0}”", ExpectUsed);
+                    Automation.DetectionStore.Invalidate("条码识别 NG：" + why);
+                }
+            }
+
             // 结果摘要（与提示标签同格式）：解码内容超 40 字符截断
+            string verdictText = Found ? "  [判定 OK]" : "  [判定 NG]";
+            if (ExpectUsed.Length > 0)
+                verdictText += ExpectMatched ? " 内容命中" : string.Format(" 内容不含“{0}”", ExpectUsed);
+
             if (LastResults.Count == 0)
             {
-                LastSummary = "条码识别: 未识别到条码/二维码";
+                LastSummary = "条码识别: 未识别到条码/二维码" + verdictText;
             }
             else
             {
@@ -237,7 +381,7 @@ namespace VisionToolDemo.Vision.Tasks
                     if (text.Length > 40) text = $"{text.AsSpan(0, 40)}…";
                     return $"{i + 1}[{r.TypeName}]{text}";
                 }));
-                LastSummary = "条码识别: " + parts;
+                LastSummary = "条码识别: " + parts + verdictText;
             }
             return dst;
         }
