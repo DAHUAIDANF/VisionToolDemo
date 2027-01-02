@@ -562,5 +562,42 @@ namespace VisionToolDemo.Tests
             tiny[5] = 0;              // 笔刷半径下限 2
             Assert.Equal(2, ParamCodec.FromValues<PaintBrushParams>(task, tiny).Radius);
         }
+
+        [Fact(DisplayName = "真实算子：深度学习推理 14 槽位（含 ROI 五项）、老 4 参配方兜底常量一致")]
+        public void RealTask_DeepLearn_ShapeAndDefaults()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.DeepLearnTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(DeepLearnParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(14, defaults.Length);
+            DeepLearnParams p = ParamCodec.FromValues<DeepLearnParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));
+
+            // 槽位位置必须对：4 是 ROI 启用、9 置信度、10 重叠抑制、11 显示类别数、13 掩膜
+            Assert.Equal(defaults[4], p.RoiEnabled);
+            Assert.Equal(defaults[9], p.Confidence);
+            Assert.Equal(defaults[10], p.Iou);
+            Assert.Equal(defaults[11], p.TopN);
+            Assert.Equal(defaults[13], p.MaskAlpha);
+
+            // 老调用只传前 4 项：兜底值必须与原先手写的 50/45/5/0/60 一致
+            DeepLearnParams legacy = ParamCodec.FromValues<DeepLearnParams>(task, defaults.Take(4).ToArray());
+            Assert.Equal(50, legacy.Confidence);
+            Assert.Equal(45, legacy.Iou);
+            Assert.Equal(5, legacy.TopN);
+            Assert.Equal(0, legacy.FaceEnhance);
+            Assert.Equal(60, legacy.MaskAlpha);
+            Assert.Equal(0, legacy.RoiEnabled);
+
+            int[] evil = (int[])defaults.Clone();
+            evil[9] = 999; evil[10] = 0; evil[11] = 0; evil[13] = 5; evil[5] = 999999;
+            DeepLearnParams q = ParamCodec.FromValues<DeepLearnParams>(task, evil);
+            Assert.Equal(99, q.Confidence);
+            Assert.Equal(10, q.Iou);
+            Assert.Equal(1, q.TopN);
+            Assert.Equal(20, q.MaskAlpha);
+            Assert.Equal(100000, q.RoiLeft);
+        }
     }
 }

@@ -9,6 +9,7 @@ using System.Drawing.Imaging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 using VisionToolDemo.Vision.Train;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -221,29 +222,30 @@ namespace VisionToolDemo.Vision.Tasks
                 return new Mat();
 
             // 参数（越界/空数组回退默认，兼容旧调用）
-            // 注意：索引必须与 ParamDescriptions 的声明顺序一致：
-            //   [0]任务类型 [1]输入边长 [2]窗口边长 [3]窗口步长
-            //   [4..8]ROI(启用/X/Y/宽/高) [9]置信度阈值 [10]NMS IoU [11]显示前N类 [12]人脸增强 [13]掩膜不透明度
-            int taskType = paramValues?.Length > 0 ? Math.Clamp(paramValues[0], 0, 3) : 0;
-            int inputSide = paramValues?.Length > 1 ? Math.Clamp(paramValues[1], 0, 1280) : 0;
-            int winSide = paramValues?.Length > 2 ? Math.Max(0, paramValues[2]) : 0;   // 任务类型2 窗口边长
-            int winStep = paramValues?.Length > 3 ? Math.Max(0, paramValues[3]) : 0;   // 任务类型2 窗口步长
-            // 算子级 ROI（固定索引 4..8）：0=整图；1=只在框选区域识别（与图求交防越界）
-            bool roiEnabled = paramValues?.Length > 4 && paramValues[4] == 1;
+            // 取值走强类型层（P2）：14 个运行期槽位（含 RoiRegion 注入的 5 个）换成命名字段。
+            // 空数组/短数组由编解码按槽位默认值补齐，与原先手写的兜底常量 0/0/50/45/5/0/60 同源；
+            // 各槽位的上下限由参数表 Min/Max 承担，不再重复 Math.Clamp。
+            DeepLearnParams dp = ParamCodec.FromValues<DeepLearnParams>(this, paramValues);
+            int taskType = dp.TaskType;
+            int inputSide = dp.InputSide;
+            int winSide = dp.WinSide;                     // 任务类型2 窗口边长
+            int winStep = dp.WinStep;                     // 任务类型2 窗口步长
+            // 算子级 ROI（槽位 4..8）：0=整图；1=只在框选区域识别（与图求交防越界）
+            bool roiEnabled = dp.RoiEnabled == 1;
             var roiRect = default(Rect);
             if (roiEnabled)
             {
-                var raw = new Rect(Math.Max(0, paramValues[5]), Math.Max(0, paramValues[6]),
-                                   Math.Max(0, paramValues[7]), Math.Max(0, paramValues[8]));
+                var raw = new Rect(Math.Max(0, dp.RoiLeft), Math.Max(0, dp.RoiTop),
+                                   Math.Max(0, dp.RoiWidth), Math.Max(0, dp.RoiHeight));
                 if (raw.Width > 0 && raw.Height > 0)
                     roiRect = raw & new Rect(0, 0, srcMat.Cols, srcMat.Rows);
                 if (roiRect.Width < 1 || roiRect.Height < 1) roiEnabled = false;   // 框不在图内 → 退回整图
             }
-            float conf = (paramValues?.Length > 9 ? Math.Clamp(paramValues[9], 1, 99) : 50) / 100f;
-            float iou = (paramValues?.Length > 10 ? Math.Clamp(paramValues[10], 10, 95) : 45) / 100f;
-            int topN = paramValues?.Length > 11 ? Math.Clamp(paramValues[11], 1, 10) : 5;
-            int faceOn = paramValues?.Length > 12 ? Math.Clamp(paramValues[12], 0, 1) : 0;   // 人脸增强（滑窗前置）
-            int maskAlpha = paramValues?.Length > 13 ? Math.Clamp(paramValues[13], 20, 90) : 60; // 实例分割掩膜不透明度
+            float conf = dp.Confidence / 100f;
+            float iou = dp.Iou / 100f;
+            int topN = dp.TopN;
+            int faceOn = dp.FaceEnhance;                  // 人脸增强（滑窗前置）
+            int maskAlpha = dp.MaskAlpha;                 // 实例分割掩膜不透明度
 
             // 输出图：默认原图 BGR 拷贝；任何失败路径都返回它（防御）
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
