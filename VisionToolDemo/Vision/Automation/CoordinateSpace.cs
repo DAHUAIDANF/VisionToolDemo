@@ -246,6 +246,12 @@ namespace VisionToolDemo.Vision.Automation
         /// <summary>WPF 版 DoEvents：把 Dispatcher 队列里待处理的消息跑一遍（替代 WinForms 的 Application.DoEvents）</summary>
         private static void DoEvents()
         {
+            // 只有 UI 线程能泵消息。自动化执行器在后台线程跑（自检函数也可能被它调到）：
+            // 后台线程的 CurrentDispatcher 是它自己的新 Dispatcher、没有消息循环，
+            // PushFrame 一旦压进去就再也不会返回 —— 这里直接跳过，别把自己挂死。
+            var app = System.Windows.Application.Current;
+            if (app == null || !app.Dispatcher.CheckAccess()) return;
+
             var frame = new System.Windows.Threading.DispatcherFrame();
             System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
                 System.Windows.Threading.DispatcherPriority.Background,

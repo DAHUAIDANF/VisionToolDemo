@@ -830,6 +830,13 @@ namespace VisionToolDemo.Vision.Automation
                 log?.Invoke(s);
             }
 
+            // 把 Vision 层"内部诊断"日志也接进本轮运行日志：算子/弹窗里打的 AutomationContext.Log(...)
+            // 以前没人订阅（OnLog 全项目无订阅者），用户在运行日志里根本看不到这些信息。
+            // 用同一个委托实例挂/摘，避免多次运行累积订阅（那会一条日志打 N 遍）。
+            // 注意：挂订阅放在下面的 try 里第一行（见"AutomationContext.OnLog += ctxLog"），
+            // 这样"挂上了就一定有 finally 去摘"，中途抛异常不会留下订阅。
+            Action<string> ctxLog = Emit;
+
             // ---- 循环栈的小工具（push/pop 必须成对，见下面的注释）----
 
             /// <summary>取变量原值；没有这个变量时返回 null（用于快到还原"本来就没有"）</summary>
@@ -888,6 +895,7 @@ namespace VisionToolDemo.Vision.Automation
 
             try
             {
+                AutomationContext.OnLog += ctxLog;   // 挂上诊断日志转发（finally 里必摘）
                 while (cur >= 0)
                 {
                     // 用户按了「停止」：在下一个节点开始前退出。放在步数检查之前，
@@ -1340,6 +1348,7 @@ namespace VisionToolDemo.Vision.Automation
             }
             finally
             {
+                AutomationContext.OnLog -= ctxLog;   // 摘掉：一轮结束不能留订阅（下一轮会重新挂）
                 // 图像全部挂在 NodeImages 上由调用方统一释放，这里只补上"最终结果"的指向：
                 // 只有截图节点时，最后那张截图就是结果
                 result.FinalImage ??= image;

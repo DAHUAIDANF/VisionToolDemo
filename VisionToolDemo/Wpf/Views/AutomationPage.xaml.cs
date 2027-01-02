@@ -77,6 +77,9 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>日志滚动合并节流：高频日志只排一次滚动，避免每行触发布局卡顿</summary>
         /// <summary>日志刷新定时器：把 ViewModel 里的日志缓冲按帧批量刷进日志框（原来每行刷一次）</summary>
         private System.Windows.Threading.DispatcherTimer _logTimer;
+
+        /// <summary>运行期要禁用的工具条按钮（"停止"不在其中）</summary>
+        private readonly List<Button> _editButtons = new();
         private bool _syncingParams;
         private AutomationRunResult _result;
         private int _stepLimit;                     // 0 = 跑到底
@@ -124,6 +127,7 @@ namespace VisionToolDemo.Wpf.Views
             if (_shell == null) return;
             var items = new List<UIElement>();
 
+            _editButtons.Clear();        // OnShown 会重建工具条：旧按钮引用作废
             Button Btn(string text, Action click, bool primary = false)
             {
                 var b = new Button
@@ -139,7 +143,7 @@ namespace VisionToolDemo.Wpf.Views
 
             Btn("运行", () => RunGraph(false), true);
             Btn("干跑", () => RunGraph(true));
-            Btn("停止", StopRun);
+            var stopBtn = Btn("停止", StopRun);   // 运行期唯一保持可点的工具条按钮
             var sep = new Border { Width = 1, Margin = new Thickness(0, 4, 8, 4) };
             sep.SetResourceReference(Border.BackgroundProperty, "Line");
             items.Add(sep);
@@ -151,6 +155,9 @@ namespace VisionToolDemo.Wpf.Views
             Btn("示例", SampleMenu);
             Btn("JSON", ShowJson);
             Btn("配方…", RecipeMenu);
+            // 除「停止」外，工具条上的按钮都会改图/换图/重跑：运行期一律禁用（见 SetEditingLocked）。
+            // items 里除了按钮还有分隔条和"干跑"复选框，这里只收 Button。
+            _editButtons.AddRange(items.OfType<Button>().Where(b => b != stopBtn));
 
             var dry = new CheckBox
             {
@@ -767,6 +774,13 @@ namespace VisionToolDemo.Wpf.Views
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            // 运行期的改图守卫：Delete 删节点是脚本级操作，窗口级快捷键不受 IsEnabled 影响
+            if (_running && (e.Key == Key.Delete || e.Key == Key.Back))
+            {
+                SetStatus("运行中：改图入口已锁定，先点「停止」再改");
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape && _linkFrom >= 0)
             {
                 _linkFrom = -1;
@@ -1413,15 +1427,15 @@ namespace VisionToolDemo.Wpf.Views
                 return;
             }
             _stopRequested = true;
-            SetStatus("已请求停止：当前节点执行完就退出（长等待的节点会等它这一轮结束）");
+            SetStatus("已请求停止：当前节点跑完就退出（等待中的节点会立即被打断）");
             VisionToolDemo.Vision.AppLog.Info("自动化：用户点了「停止」");
         }
 
         private async void RunGraph(bool dry, int stepLimit = 0)
         {
-            // 运行在 UI 线程同步执行；等待条件/交互等待改成"泵消息"后，运行期间界面是活的，
-            // “运行”按钮点得动。重入会让一次运行套进另一次运行 —— 清日志、BeginRound、
-            // 结果对象全被搅在一起，日志还会串行。这里直接挡掉。
+            // 执行器在**后台线程**跑（Task.Run）：视觉算子/截图/OCR 再慢也不占 UI 线程，
+            // 界面是真的活的，不是靠泵消息"勉强能动"。重入会让一次运行套进另一次运行 ——
+            // 清日志、BeginRound、结果对象全被搅在一起，日志还会串行。这里直接挡掉。
             if (_running)
             {
                 SetStatus("正在运行，已忽略这次点击（等这一轮跑完再点）");
@@ -1443,12 +1457,14 @@ namespace VisionToolDemo.Wpf.Views
                 // 等待期间（等待条件/重试间隔/鼠标稳定）也能被「停止」打断：钩子指向本轮的停止标志
                 VisionToolDemo.Vision.Automation.UiWait.ShouldAbort = () => _stopRequested;
 
-                SetStatus(dry ? "干跑中…（不会真的动鼠标键盘）" : "★真实执行中★ 点「停止」可中止");
-                // 让状态栏先画出来，再开始同步执行（运行器在 UI 线程跑）
+                SetEditingLocked(true);      // 运行期锁掉所有会改图的入口（停止按钮除外）
+                SetStatus(dry ? "干跑中…（界面可正常操作，改图入口已锁定）" : "★真实执行中★ 点「停止」可中止（改图入口已锁定）");
+                // 让状态栏先画出来，再开始跑
                 Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
-                var result = AutomationRunner.Run(_graph, stepLimit > 0 ? stepLimit : 2000, AppendLog,
-                    () => _stopRequested);
+                // 节点图在后台线程执行：失败/中止都通过 result 带回，日志走线程安全的缓冲。
+                var result = await Task.Run(() => AutomationRunner.Run(_graph,
+                    stepLimit > 0 ? stepLimit : 2000, AppendLog, () => _stopRequested));
                 _result?.DisposeImages();
                 MatImage.ResetCache();          // 上一轮的图已释放，位图缓存不能继续引用它
                 _result = result;
@@ -1458,7 +1474,7 @@ namespace VisionToolDemo.Wpf.Views
                 RefreshSummaries();          // 运行不改变节点结构：轻量刷新摘要（替代全量重建画布）
 
                 // 留档要写 graph/trace/event/final.png + 每节点 PNG（PNG 编码是重活，几千像素一张就几十毫秒）。
-                // 放后台线程做，并等它写完再收尾：运行器本身跑在 UI 线程，留档卡在 UI 上就是"每轮结束冻一下"。
+                // 放后台线程做，并等它写完再收尾。
                 // 图形对象仍归 result 所有，本轮结束后才在下一轮开头 Dispose，所以后台读图是安全的。
                 double mmPerPixel = AutomationContext.MmPerPixel;
                 var lines = result.Lines.ToArray();
@@ -1473,8 +1489,17 @@ namespace VisionToolDemo.Wpf.Views
                     stoppedByUser || string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error,
                     dir));
             }
+            catch (Exception ex)
+            {
+                // 执行器内部已把算子异常转成 result.Error；能漏到这里的都是运行级故障（OOM/线程状态错乱等）。
+                // async void 里漏出去会直接冒到 Dispatcher 未处理异常，这里必须自己收口并留痕。
+                SetStatus("运行失败：" + ex.Message);
+                Vm.AppendLog("!! 运行失败：" + ex.Message);
+                VisionToolDemo.Vision.AppLog.Error("自动化：本轮运行抛出未处理异常", ex);
+            }
             finally
             {
+                SetEditingLocked(false);     // 无论正常结束还是异常，编辑入口都要放开
                 VisionToolDemo.Vision.Automation.UiWait.ShouldAbort = null;   // 摘掉：下一轮/其它流程别看到上一轮的标志
                 _logTimer?.Stop();
                 FlushLogOnce();          // 收尾再刷一次：定时器最后 120ms 内的行不能丢
@@ -1487,6 +1512,30 @@ namespace VisionToolDemo.Wpf.Views
         /// 界面刷新由 _logTimer（120ms）批量做：一次 Flush 一次绑定通知一次 ScrollToEnd。
         /// </summary>
         private void AppendLog(string line) => Vm.AppendLog(line);
+
+        /// <summary>
+        /// 运行期把"会改图"的界面入口整体锁掉。
+        ///
+        /// 执行器已经搬到后台线程，界面不再是"执行时被冻住所以改不了"。此时用户若添加/删除节点、
+        /// 改参数、导入模板、换图或加载另一份配方，后台线程正在读的 Nodes/Params/模板 Mat 就会被改掉或释放 ——
+        /// 轻则结果错乱，重则 Mat 已释放导致的崩溃。宁可拦入口，也不改数据（不加锁、不死等）。
+        /// 「停止」和结果抽屉（日志/校验/记录）保持可用，界面上不会看起来像死了。
+        /// </summary>
+        private void SetEditingLocked(bool locked)
+        {
+            try
+            {
+                LibList.IsEnabled = !locked;         // 节点库（双击/拖拽添加）
+                CanvasHost.IsEnabled = !locked;      // 画布（拖动节点、连线、框选）
+                InspHost.IsEnabled = !locked;        // 实例属性（参数、文本、模板）
+                foreach (var b in _editButtons) b.IsEnabled = !locked;
+            }
+            catch (Exception ex)
+            {
+                // 联锁失败不该让运行本身失败，但要留痕
+                VisionToolDemo.Vision.AppLog.Warn("自动化：设置运行期编辑锁失败", ex);
+            }
+        }
 
         /// <summary>把缓冲刷进日志框并滚到末尾（有新内容才动界面）</summary>
         private void FlushLogOnce()

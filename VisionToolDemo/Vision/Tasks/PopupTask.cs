@@ -117,6 +117,17 @@ namespace VisionToolDemo.Vision.Tasks
     {
         public static bool Show(string content, string typeName, int type, int autoCloseSec)
         {
+            // WPF 窗口只能在 UI 线程创建（且要 STA）。自动化执行器现在跑在后台线程，
+            // 弹窗节点在后台调到这里 —— 必须回投 UI 线程建窗，后台线程在这儿同步等用户点掉。
+            // 没有 WPF 应用上下文（命令行/测试）时按原样走，让上层 catch 成"弹窗失败"。
+            var app = Application.Current;
+            if (app != null && !app.Dispatcher.CheckAccess())
+                return (bool)app.Dispatcher.Invoke(() => ShowCore(content, typeName, type, autoCloseSec));
+            return ShowCore(content, typeName, type, autoCloseSec);
+        }
+
+        private static bool ShowCore(string content, string typeName, int type, int autoCloseSec)
+        {
             bool result = true;
             var win = new Window
             {

@@ -35,11 +35,16 @@ namespace VisionToolDemo.Wpf
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var disp = Application.Current?.Dispatcher;
+            // 自动化执行器已搬到后台线程：那里的 PushFrame 没有消息循环可泵（CurrentDispatcher 是
+            // 该线程自己的新 Dispatcher，Push 进去就再也出不来）。所以只在本线程就是 UI 线程时才泵消息，
+            // 后台线程改成"分片睡 + 检查停止"，界面本来就不被它阻塞。
+            bool onUiThread = disp != null && disp.CheckAccess();
             while (sw.ElapsedMilliseconds < ms)
             {
                 // 用户按了「停止」：这段等待立刻结束，不再空耗到毫秒数走完
                 if (VisionToolDemo.Vision.Automation.UiWait.ShouldAbort?.Invoke() == true) return;
                 System.Threading.Thread.Sleep(10);
+                if (!onUiThread) continue;
                 if (disp == null) continue;
                 try
                 {
