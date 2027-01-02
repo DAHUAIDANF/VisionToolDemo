@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using OpenCvSharp;
 using VisionToolDemo.Vision;
@@ -103,6 +104,89 @@ namespace VisionToolDemo.Tests
                     Assert.Null(texts[i]);                 // 非文本槽位必须是 null，否则导入导出会串位
                 else
                     Assert.NotNull(texts[i]);              // 文本槽位必须有值（默认值兜底）
+            }
+        }
+
+        // ---------- 第 5/6 批：算子实例业务收口后的契约 ----------
+
+        /// <summary>
+        /// 参数改值的唯一写入口：step=null（算子库里预览、还没入链）时写浏览器值数组。
+        /// 这条钉住的是"滑块改了参数，预览用的却是旧值"这种分叉 —— 之前 View 直接改局部数组。
+        /// </summary>
+        [Fact]
+        public void SetStepValue_NullStep_WritesBrowserValues()
+        {
+            var vm = new PipelineViewModel();
+            var item = NodeCatalog.All.FirstOrDefault(i => !string.IsNullOrEmpty(i.OpName));
+            Assert.True(item != null, "算子目录为空");
+            vm.SelectOperator(item);
+            if (vm.BrowserValues == null || vm.BrowserValues.Length == 0) return;   // 无参数算子跳过
+
+            int before = vm.BrowserValues[0];
+            vm.SetStepValue(null, 0, before == 7 ? 8 : 7);
+            Assert.Equal(before == 7 ? 8 : 7, vm.BrowserValues[0]);
+
+            vm.SetStepValue(null, 9999, 1);      // 越界必须静默忽略，不能抛（控件回填会打到这里）
+            vm.SetStepValue(null, -1, 1);
+        }
+
+        /// <summary>链步模式：写入落到 step.Values，且 null step 不会碰链数据</summary>
+        [Fact]
+        public void SetStepValue_ChainStep_WritesStepValues()
+        {
+            var vm = new PipelineViewModel();
+            var item = NodeCatalog.All.FirstOrDefault(i => !string.IsNullOrEmpty(i.OpName));
+            Assert.True(item != null, "算子目录为空");
+            var task = VisionTaskRegistry.GetTask(item.OpName);
+            Assert.True(task != null);
+
+            var step = new PipelineViewModel.ChainStep
+            {
+                OpName = item.OpName,
+                Task = task,
+                Values = PipelineViewModel.PadValues(task, null),
+            };
+            int before = step.Values[0];
+            vm.SetStepValue(step, 0, before == 3 ? 4 : 3);
+            Assert.Equal(before == 3 ? 4 : 3, step.Values[0]);
+        }
+
+        /// <summary>保存当前图像：没图时返回原因（不能假成功），空路径同样给原因</summary>
+        [Fact]
+        public void SaveDisplayImage_NoImage_ReturnsReason()
+        {
+            var vm = new PipelineViewModel();
+            Assert.True(vm.SaveDisplayImage("") != null, "空路径应返回原因");
+            Assert.True(vm.SaveDisplayImage(Path.Combine(Path.GetTempPath(), "x.png")) != null, "没图时应返回原因");
+        }
+
+        /// <summary>保存当前图像：png/jpg 真落盘，且扩展名按用户选的走（不跟全局设置混）</summary>
+        [Fact]
+        public void SaveDisplayImage_WritesPngAndJpeg()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "vtd_save_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            Mat mat = null;
+            try
+            {
+                mat = new Mat(16, 24, MatType.CV_8UC3, new Scalar(30, 60, 90));
+                var vm = new PipelineViewModel();
+                vm.SetInputImage(mat, "test.png");
+
+                string png = Path.Combine(dir, "a.png");
+                string jpg = Path.Combine(dir, "b.jpg");
+                Assert.Null(vm.SaveDisplayImage(png));
+                Assert.Null(vm.SaveDisplayImage(jpg));
+                Assert.True(new FileInfo(png).Length > 0, "png 应该写出来了");
+                Assert.True(new FileInfo(jpg).Length > 0, "jpg 应该写出来了");
+                // 读回尺寸一致，确认存的是"显示图"而不是空图
+                using (var back = Cv2.ImRead(png, ImreadModes.Color))
+                    Assert.Equal(new Size(24, 16), back.Size());
+            }
+            finally
+            {
+                mat?.Dispose();
+                try { Directory.Delete(dir, true); } catch { }
             }
         }
 

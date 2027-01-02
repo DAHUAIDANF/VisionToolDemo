@@ -574,7 +574,7 @@ namespace VisionToolDemo.Wpf.Views
             if (values == null || full.Length != values.Length)
             {
                 values = full;
-                if (step != null) step.Values = full;
+                if (step != null) Vm.SetStepValues(step, full);   // 补位后的数组交回 VM 统一写
             }
 
             // 掩膜算子：参数区顶部先给"怎么设掩膜"的说明和清除按钮，
@@ -674,7 +674,8 @@ namespace VisionToolDemo.Wpf.Views
                     box.TextChanged += (_, _) =>
                     {
                         if (!int.TryParse(box.Text, out int v)) return;
-                        values[index] = Math.Max(def.Min, Math.Min(def.Max, v));
+                        v = Math.Max(def.Min, Math.Min(def.Max, v));
+                        Vm.SetStepValue(step, index, v);          // 唯一写入口：链步 / 浏览器预览同一路径
                         valueLine.Text = ParamValueLine(def, values[index]);
                     };
                     wrap.Children.Add(box);
@@ -693,14 +694,15 @@ namespace VisionToolDemo.Wpf.Views
                     slider.ValueChanged += (_, _) =>
                     {
                         if (_syncing) return;
-                        values[index] = (int)Math.Round(slider.Value);
+                        Vm.SetStepValue(step, index, (int)Math.Round(slider.Value));
                         _syncing = true; num.Text = values[index].ToString(CultureInfo.InvariantCulture); _syncing = false;
                         valueLine.Text = ParamValueLine(def, values[index]);
                     };
                     num.TextChanged += (_, _) =>
                     {
                         if (_syncing || !int.TryParse(num.Text, out int v)) return;
-                        values[index] = Math.Max(def.Min, Math.Min(def.Max, v));
+                        v = Math.Max(def.Min, Math.Min(def.Max, v));
+                        Vm.SetStepValue(step, index, v);
                         _syncing = true; slider.Value = values[index]; _syncing = false;
                         valueLine.Text = ParamValueLine(def, values[index]);
                     };
@@ -1936,7 +1938,10 @@ namespace VisionToolDemo.Wpf.Views
             View.ReleaseMouseCapture();
         }
 
-        /// <summary>右键单击图像：弹窗选择是否保存当前图像（原图或当前步骤结果图）</summary>
+        /// <summary>
+        /// 右键单击图像：确认 → 选路径 → 交给 VM 编码落盘。
+        /// 视图只做"问一句、选个文件名"，编码/失败原因/审计日志/状态栏回执都在 VM.SaveDisplayImage。
+        /// </summary>
         private void PromptSaveResultImage()
         {
             var mat = CurrentDisplayMat();
@@ -1963,15 +1968,9 @@ namespace VisionToolDemo.Wpf.Views
             };
             if (dlg.ShowDialog() != true) return;
 
-            try
-            {
-                Cv2.ImWrite(dlg.FileName, mat);
-                Ui.Notice("已保存：" + dlg.FileName, "保存成功");
-            }
-            catch (Exception ex)
-            {
-                Ui.Error("保存失败：" + ex.Message);
-            }
+            string err = Vm.SaveDisplayImage(dlg.FileName);
+            if (err != null) Ui.Error("保存失败：" + err);
+            else Ui.Notice("已保存：" + dlg.FileName, "保存成功");
         }
 
         /// <summary>当前显示的是不是"原图"（不是则说明在放某一步的结果/小图）</summary>

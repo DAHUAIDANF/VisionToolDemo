@@ -425,11 +425,17 @@ namespace VisionToolDemo.Wpf.ViewModels
             step.Values = values ?? Array.Empty<int>();
         }
 
-        /// <summary>单个参数改值（View 的参数控件回调）</summary>
+        /// <summary>
+        /// 单个参数改值 —— View 里滑块/输入框的**唯一写入口**。
+        /// step 非空写该步的参数数组；step 为空（算子库里预览、还没入链的算子）写浏览器值数组，
+        /// 让"改参数"在两种模式下走同一条路，不会出现"链里改了、预览没改"或反过来的分叉。
+        /// 数组缺失或下标越界直接忽略（控件初始化回填时会打到这里）。
+        /// </summary>
         public void SetStepValue(ChainStep step, int index, int value)
         {
-            if (step?.Values == null || index < 0 || index >= step.Values.Length) return;
-            step.Values[index] = value;
+            int[] arr = step != null ? step.Values : _browserValues;
+            if (arr == null || index < 0 || index >= arr.Length) return;
+            arr[index] = value;
         }
 
         /// <summary>文本参数写入（链步的 Texts[index]；浏览器模式写算子自己的 NodeText 以实时预览）</summary>
@@ -1251,6 +1257,54 @@ namespace VisionToolDemo.Wpf.ViewModels
                 return path;
             }
             catch (Exception ex) { Warn("导出班次报表失败：" + ex.Message); return null; }
+        }
+
+        // ==================== 图像保存（右键「是否保存当前图像」） ====================
+
+        /// <summary>
+        /// 把当前显示的图存到用户选的路径。返回 null=成功，否则是给用户看的原因。
+        ///
+        /// 为什么不直接用全局「结果图存盘格式」：这里是用户在另存对话框里**亲手选了扩展名**，
+        /// 必须尊重选择；全局设置只用于批量/自动化那种"程序自己起名"的场景。
+        /// 但编码仍复用 ImageSaveFormat.TryEncode（JPEG 走 libjpeg-turbo、PNG 无损），
+        /// 避免各页面各写一套 ImWrite 参数（质量不统一、日志口径不统一）。
+        /// </summary>
+        public string SaveDisplayImage(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "没有指定保存路径";
+            var mat = DisplayMat;
+            if (!MatAlive(mat)) return "当前没有可保存的图像";
+            bool isSource = ReferenceEquals(mat, _srcMat);
+            string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+                if (ext == ".jpg" || ext == ".jpeg" || ext == ".png")
+                {
+                    var kind = ext == ".png" ? ImageSaveFormat.Kind.Png : ImageSaveFormat.Kind.Jpeg;
+                    int q = ext == ".png" ? 90 : 95;      // 另存给人看：JPEG 给 q95，PNG 质量参数不生效
+                    if (!ImageSaveFormat.TryEncode(mat, kind, q, out byte[] buf) || buf == null || buf.Length == 0)
+                        return "编码失败（" + ext + "）";
+                    File.WriteAllBytes(path, buf);
+                }
+                else
+                {
+                    // bmp/tif 等：交给 ImWrite 按扩展名选编码器
+                    if (!OpenCvSharp.Cv2.ImWrite(path, mat)) return "编码失败（" + ext + "）";
+                }
+
+                AuditLog.Write("保存图像", path + (isSource ? " / 原图" : " / 结果图"));
+                SetStatus("图像已保存：" + path);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("保存图像失败：" + path, ex);
+                return ex.Message;
+            }
         }
 
         // ==================== 算子链导出 / 导入 ====================

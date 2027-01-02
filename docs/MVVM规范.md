@@ -36,7 +36,7 @@
 | **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
 | **TrainPage（训练）** | **54** | **703**（原 1960） | **TrainViewModel 1536** | **第 2 批完成** |
 | **AutomationPage（自动化）** | **13** | **1394**（原 1974） | **AutomationViewModel 1037** | **第 3 批完成** |
-| **PipelinePage（视觉流水线）** | **30** | **2611**（原 3318） | **PipelineViewModel 1355** | **第 4/5 批完成** |
+| **PipelinePage（视觉流水线）** | **30** | **2610**（原 3318） | **PipelineViewModel 1409** | **第 4/5/6 批完成** |
 
 采集页这一批把 1042 行 code-behind 压到 78 行：业务全在 `CaptureViewModel`，
 View 只剩「装配 DataContext + 主题色点 + PasswordBox 中转 + Loaded/Unloaded 启停刷新」。
@@ -75,6 +75,18 @@ View 只剩画布控件与鼠标交互（框选/卡尺/笔刷/几何/缩放平�
 模板导入/裁模板/清除统一走 `Vm.ImportTemplate` / `SetTemplateFromSelection` / `ClearTemplate`
 （原来 View 里自己 `Cv2.ImRead` 并直接改 `step.Template`，绕过了 VM 的释放与审计路径）。
 code-behind 2747 → 2611 行，VM 1161 → 1355 行。
+
+第 6 批（"写入口唯一化"）：
+- 参数值写入只有一个入口 `Vm.SetStepValue(step, index, value)`：`step` 非空写该步 `Values`，
+  为空写浏览器预览算子的值数组。原来 View 的滑块与输入框各自 `values[i] = v`，
+  这个 `values` 有时是链步数组、有时是浏览器数组，靠闭包捕获——链步与预览两条路的写法不一致。
+  补位后的数组也不再直接赋给 `step.Values`，改走 `Vm.SetStepValues`。
+- 右键"是否保存当前图像"搬进 `Vm.SaveDisplayImage(path)`：编码复用 `ImageSaveFormat.TryEncode`
+  （jpg 走 libjpeg-turbo q95、png 无损），扩展名按用户另存时选的走（不跟批量场景的全局设置混），
+  失败返回原因、成功写审计日志与状态栏；View 只剩"确认一句 + 选文件名"。
+- 新增 4 个 xUnit 用例：`SetStepValue_NullStep_WritesBrowserValues`（含越界静默）、
+  `SetStepValue_ChainStep_WritesStepValues`、`SaveDisplayImage_NoImage_ReturnsReason`、
+  `SaveDisplayImage_WritesPngAndJpeg`（真落盘并读回尺寸）。
 
 ## 3. 分批计划（每批独立可编译、可验收）
 
