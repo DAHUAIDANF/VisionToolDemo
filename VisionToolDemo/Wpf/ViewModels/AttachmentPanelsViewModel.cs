@@ -27,6 +27,7 @@ namespace VisionToolDemo.Wpf.ViewModels
         清除参考 = 7,
         框选目标 = 8,
         重置目标 = 9,
+        清除几何 = 10,
     }
 
     /// <summary>附件面板上的一个扁平按钮（文案 + 动作种类）。</summary>
@@ -129,12 +130,16 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>模板跟踪目标框面板</summary>
         public AttachmentPanel Track { get; } = new AttachmentPanel();
 
+        /// <summary>图上几何提示条（卡尺/圆/两线/种子/拟合…）</summary>
+        public GeomHintViewModel Geom { get; } = new GeomHintViewModel();
+
         /// <summary>按当前算子与链上步骤，刷新三块面板。</summary>
         public void Load(IVisionTask task, PipelineViewModel.ChainStep step)
         {
             LoadTemplate(task, step);
             LoadModel(task);
             LoadTrack(task);
+            Geom.Load(task);
         }
 
         private void LoadTemplate(IVisionTask task, PipelineViewModel.ChainStep step)

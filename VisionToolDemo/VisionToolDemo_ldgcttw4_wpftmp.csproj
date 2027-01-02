@@ -1,0 +1,349 @@
+<Project>
+  <PropertyGroup>
+    <AssemblyName>VisionToolDemo</AssemblyName>
+    <IntermediateOutputPath>obj/Release/net8.0-windows/</IntermediateOutputPath>
+    <BaseIntermediateOutputPath>obj/</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/</MSBuildProjectExtensionsPath>
+    <_TargetAssemblyProjectName>VisionToolDemo</_TargetAssemblyProjectName>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- 允许在 Linux 等非 Windows 环境交叉编译验证（Windows 上无副作用） -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- 仅保留 WPF 界面（矢量渲染 + Grid 自动布局，按分辨率与 DPI 自适应）；
+         经典 WinForms 界面已随项目清理移除 -->
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <RootNamespace>VisionToolDemo</RootNamespace>
+    <AssemblyName>VisionToolDemo</AssemblyName>
+    <ApplicationIcon>APP.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260427" />
+    <!-- OpenCvSharp 原生库与托管库统一走 NuGet（nuget.org 的 runtime.win 4.13.0.20260627
+         含 features2d_Ptr_Feature2D_get 导出，SimpleBlobDetector 可用）；
+         已不再使用内网源旧包与 packages\ 手工拷贝目录 -->
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+    <!-- 截屏路径使用 System.Drawing.Bitmap（GDI+ CopyFromScreen → ToMat）；
+         Windows 上由 WPF 框架隐含提供，此处显式引用以支持 Linux 交叉编译（EnableWindowsTargeting） -->
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    <!-- Ecc200Decoder 复用 ZXing 的公开 API（DefaultPlacement 位排布 + RS 纠错），其 DM 检测器不用于点阵码 -->
+    <PackageReference Include="ZXing.Net" Version="0.16.10" />
+    <!-- 相机 RAW 照片（CR2/CR3/NEF/ARW/DNG/RAF/ORF/RW2 等）解码：ImageMagick 内置 libraw 支持 -->
+    <PackageReference Include="Magick.NET-Q8-x64" Version="14.17.1" />
+    <!-- Tesseract 5.2.0 托管封装 + x64 原生 tesseract50.dll/leptonica。
+         仅用于"字符识别OCR"算子的可选增强引擎（chinese/english 训练数据需另放 tessdata 目录） -->
+    <PackageReference Include="Tesseract" Version="5.2.0" />
+    <!-- ONNX Runtime（MIT 许可，开源免费可商用）：深度学习推理算子的推理引擎。
+         CPU 版内置 win-x64 与 linux-x64 原生库，跨平台；不绑定模型家族，
+         模型文件由用户自备（请选用 Apache-2.0 等可商用许可的开源模型） -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.22.1" />
+    <!-- MQTT 客户端/服务端（MIT 许可，开源免费可商用）：采集页 MQTT 连接与
+         「MQTT发布 / MQTT读取」算子用；v4 主包里同时含 Client 与 Server（测试用内存 broker） -->
+    <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
+    <!-- OPC UA 官方 .NET Standard 栈（RCL 许可，开源可商用）：采集页 OPC UA 连接与
+         「OPC读取 / OPC写入」算子用。锁定 1.4.372 LTS：1.5.x 的新传输绑定层需要额外
+         的 ITransportBindings 装配，实测 Session.Create 直接报 BadUnexpectedError；
+         1.4.372.107 已实测可连通、可读写（进程内真服务端端到端验证过）。
+         Client 依赖 Core/Types；Configuration 提供 ApplicationConfiguration 与证书存储 -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.4.372.107" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.4.372.107" />
+    <!-- OPC UA 服务端：让上位机/MES 用标准 OPC UA 客户端读走本机结果（1.4.372 = LTS，与客户端同版本） -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.4.372.107" />
+  </ItemGroup>
+  <!-- net48 时代的 ClickOnce/Settings/Resources 已不再使用（Settings.Designer.cs 依赖 System.Configuration），
+       相关文件已随经典界面一起删除，无需再排除 -->
+  <!-- OpenCvSharp 原生库来自 NuGet 包 runtime.win 4.13.0.20260627（版本与托管库统一）。
+       普通构建（不带 RuntimeIdentifier）不会自动复制 runtimes/ 下的 native，
+       这里显式拷贝到输出根，行为与旧 packages\ 手工目录一致 -->
+  <ItemGroup>
+    <None Include="$(NuGetPackageRoot)opencvsharp4.runtime.win\4.13.0.20260627\runtimes\win-x64\native\OpenCvSharpExtern.dll" Link="OpenCvSharpExtern.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)opencvsharp4.runtime.win\4.13.0.20260627\runtimes\win-x64\native\opencv_videoio_ffmpeg4130_64.dll" Link="opencv_videoio_ffmpeg4130_64.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="APP.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- 人脸检测 Haar 级联模型（OpenCV 开源，BSD 可商用）：随程序输出，FaceDetector 自动查找。
+         供深度学习推理人脸增强 / 目标跟踪人脸追踪 / 训练页标注自动检测人脸共用。
+         Link 展平到输出根（此前未展平被复制到 Vision\ 子目录，FaceDetector 按根目录查找导致模型不可用）。 -->
+    <Content Include="Vision\haarcascade_frontalface_default.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>haarcascade_frontalface_default.xml</Link>
+    </Content>
+    <!-- YuNet 人脸检测 ONNX 模型（OpenCV Zoo 官方，Apache-2.0 可商用，约 232KB）：
+         人脸检测首选引擎，自然场景/多人/侧脸/低光检出率远高于 Haar（WIDER FACE 基准）。
+         FaceDetector 双引擎：YuNet 优先，Haar 回退。 -->
+    <Content Include="Vision\face_detection_yunet_2023mar.onnx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>face_detection_yunet_2023mar.onnx</Link>
+    </Content>
+    <!-- Tesseract 语言包：放在程序目录 tessdata 下，运行时由 TesseractEngine.ResolveDataPath 自动找到。
+         语言包约 16MB，首次拷贝后 PreserveNewest 不会重复复制。
+         保留通配符而非逐文件列举：以后补装其他语言（如 jpn、deu）不需要改工程文件。 -->
+    <Content Include="tessdata\*.traineddata">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>tessdata\%(Filename)%(Extension)</Link>
+    </Content>
+    <!-- 软件使用图文手册的界面截图（16 张）：随程序输出到 docs\img\，
+         说明页「⑪ 软件使用图文手册」按相对路径 docs/img/xx.png 读取。
+         Link 展平到输出目录 docs\img\，仓库源位于项目根 docs\img\。 -->
+    <Content Include="..\docs\img\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>docs\img\%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/Accessibility.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/magick.net-q8-x64/14.17.1/lib/net8.0/Magick.NET-Q8-x64.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/magick.net.core/14.17.1/lib/net8.0/Magick.NET.Core.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/Microsoft.CSharp.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.extensions.dependencyinjection.abstractions/8.0.0/lib/net8.0/Microsoft.Extensions.DependencyInjection.Abstractions.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.extensions.logging.abstractions/8.0.0/lib/net8.0/Microsoft.Extensions.Logging.Abstractions.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.ml.onnxruntime.managed/1.22.1/lib/net8.0/Microsoft.ML.OnnxRuntime.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/Microsoft.VisualBasic.Core.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/Microsoft.VisualBasic.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/Microsoft.Win32.Primitives.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/Microsoft.Win32.Registry.AccessControl.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/Microsoft.Win32.Registry.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/Microsoft.Win32.SystemEvents.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/mqttnet/4.3.7.1207/lib/net7.0/MQTTnet.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/mscorlib.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/netstandard.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/newtonsoft.json/13.0.4/lib/net6.0/Newtonsoft.Json.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/opcfoundation.netstandard.opc.ua.client/1.4.372.107/lib/net8.0/Opc.Ua.Client.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/opcfoundation.netstandard.opc.ua.configuration/1.4.372.107/lib/net8.0/Opc.Ua.Configuration.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/opcfoundation.netstandard.opc.ua.core/1.4.372.107/lib/net8.0/Opc.Ua.Core.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/opcfoundation.netstandard.opc.ua.security.certificates/1.4.372.107/lib/net8.0/Opc.Ua.Security.Certificates.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/opcfoundation.netstandard.opc.ua.server/1.4.372.107/lib/net8.0/Opc.Ua.Server.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/opencvsharp4/4.13.0.20260427/lib/net8.0/OpenCvSharp.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationCore.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.Aero.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.Aero2.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.AeroLite.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.Classic.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.Luna.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationFramework.Royale.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/PresentationUI.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/ReachFramework.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.AppContext.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Buffers.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.CodeDom.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Collections.Concurrent.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Collections.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Collections.Immutable.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Collections.NonGeneric.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Collections.Specialized.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ComponentModel.Annotations.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ComponentModel.DataAnnotations.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ComponentModel.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ComponentModel.EventBasedAsync.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ComponentModel.Primitives.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ComponentModel.TypeConverter.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Configuration.ConfigurationManager.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Configuration.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Console.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Core.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Data.Common.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Data.DataSetExtensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Data.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.Contracts.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.Debug.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.DiagnosticSource.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Diagnostics.EventLog.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.FileVersionInfo.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Diagnostics.PerformanceCounter.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.Process.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.StackTrace.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.TextWriterTraceListener.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.Tools.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.TraceSource.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Diagnostics.Tracing.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.DirectoryServices.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/system.drawing.common/8.0.0/lib/net8.0/System.Drawing.Common.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Drawing.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Drawing.Primitives.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Dynamic.Runtime.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Formats.Asn1.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Formats.Tar.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Globalization.Calendars.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Globalization.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Globalization.Extensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.Compression.Brotli.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.Compression.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.Compression.FileSystem.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.Compression.ZipFile.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.FileSystem.AccessControl.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.FileSystem.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.FileSystem.DriveInfo.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.FileSystem.Primitives.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.FileSystem.Watcher.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.IsolatedStorage.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.MemoryMappedFiles.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.IO.Packaging.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.Pipes.AccessControl.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.Pipes.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.IO.UnmanagedMemoryStream.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Linq.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Linq.Expressions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Linq.Parallel.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Linq.Queryable.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Memory.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Http.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Http.Json.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.HttpListener.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Mail.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.NameResolution.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.NetworkInformation.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Ping.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Primitives.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Quic.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Requests.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Security.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.ServicePoint.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.Sockets.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.WebClient.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.WebHeaderCollection.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.WebProxy.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.WebSockets.Client.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Net.WebSockets.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Numerics.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/system.numerics.tensors/9.0.0/lib/net8.0/System.Numerics.Tensors.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Numerics.Vectors.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ObjectModel.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Printing.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.DispatchProxy.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.Emit.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.Emit.ILGeneration.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.Emit.Lightweight.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.Extensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.Metadata.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.Primitives.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Reflection.TypeExtensions.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Resources.Extensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Resources.Reader.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Resources.ResourceManager.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Resources.Writer.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.CompilerServices.Unsafe.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.CompilerServices.VisualC.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Extensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Handles.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.InteropServices.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.InteropServices.JavaScript.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.InteropServices.RuntimeInformation.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Intrinsics.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Loader.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Numerics.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Serialization.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Serialization.Formatters.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Serialization.Json.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Serialization.Primitives.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Runtime.Serialization.Xml.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.AccessControl.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Claims.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.Algorithms.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.Cng.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.Csp.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.Encoding.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.OpenSsl.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Security.Cryptography.Pkcs.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.Primitives.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Security.Cryptography.ProtectedData.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Cryptography.X509Certificates.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Security.Cryptography.Xml.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Security.Permissions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Principal.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.Principal.Windows.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Security.SecureString.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ServiceModel.Web.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ServiceProcess.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Text.Encoding.CodePages.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Text.Encoding.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Text.Encoding.Extensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Text.Encodings.Web.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Text.Json.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Text.RegularExpressions.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Threading.AccessControl.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Channels.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Overlapped.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Tasks.Dataflow.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Tasks.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Tasks.Extensions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Tasks.Parallel.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Thread.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.ThreadPool.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Threading.Timer.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Transactions.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Transactions.Local.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.ValueTuple.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Web.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Web.HttpUtility.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Windows.Controls.Ribbon.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Windows.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Windows.Extensions.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Windows.Input.Manipulations.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Windows.Presentation.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/System.Xaml.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.Linq.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.ReaderWriter.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.Serialization.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.XDocument.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.XmlDocument.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.XmlSerializer.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.XPath.dll" />
+    <ReferencePath Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/ref/net8.0/System.Xml.XPath.XDocument.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/tesseract/5.2.0/lib/netstandard2.0/Tesseract.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/UIAutomationClient.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/UIAutomationClientSideProviders.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/UIAutomationProvider.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/UIAutomationTypes.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/microsoft.windowsdesktop.app.ref/8.0.31/ref/net8.0/WindowsBase.dll" />
+    <ReferencePath Include="/home/user/.nuget/packages/zxing.net/0.16.10/lib/net8.0/zxing.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/MainWindow.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/PasswordDialog.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/TrackPreviewWindow.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/AutomationPage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/CapturePage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/CatalogPage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/HelpPage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/HistoryPage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/MontagePage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/PipelinePage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/SettingsPage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/Wpf/Views/TrainPage.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/VisionToolDemo_Content.g.cs" />
+    <Compile Include="/home/user/Doubao/chats/38443677218803202/VisionToolDemo/VisionToolDemo/obj/Release/net8.0-windows/GeneratedInternalTypeHelper.g.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Analyzer Include="/home/user/.dotnet/sdk/8.0.425/Sdks/Microsoft.NET.Sdk/targets/../analyzers/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll" />
+    <Analyzer Include="/home/user/.dotnet/sdk/8.0.425/Sdks/Microsoft.NET.Sdk/targets/../analyzers/Microsoft.CodeAnalysis.NetAnalyzers.dll" />
+    <Analyzer Include="/home/user/.nuget/packages/microsoft.extensions.logging.abstractions/8.0.0/analyzers/dotnet/roslyn4.4/cs/Microsoft.Extensions.Logging.Generators.dll" />
+    <Analyzer Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/analyzers/dotnet/cs/Microsoft.Interop.ComInterfaceGenerator.dll" />
+    <Analyzer Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/analyzers/dotnet/cs/Microsoft.Interop.JavaScript.JSImportGenerator.dll" />
+    <Analyzer Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll" />
+    <Analyzer Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll" />
+    <Analyzer Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/analyzers/dotnet/cs/System.Text.Json.SourceGeneration.dll" />
+    <Analyzer Include="/home/user/.dotnet/packs/Microsoft.NETCore.App.Ref/8.0.31/analyzers/dotnet/cs/System.Text.RegularExpressions.Generator.dll" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

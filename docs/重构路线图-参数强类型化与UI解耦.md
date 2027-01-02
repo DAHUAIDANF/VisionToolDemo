@@ -243,12 +243,26 @@ public sealed class BlurTask : TypedVisionTask<BlurParams>
 
 **行数变化（实测）**：`PipelinePage.xaml.cs` 2470 → **2355 行**（−115）。累计：2610 → 2355（−255）。
 
-### 6.4 目标口径修正（诚实结论）
+### 6.4 U3：图上几何提示条搬进 VM（已完）
+
+- 原来 `BuildGeomHint`（168 行）里塞了**两个大 switch**：一个按 `EditingGeoTool()` 拼 `tipTxt/doneTxt/hasGeom`（11 类几何 × 多算子分支），一个按同样种类调各自的 `ClearXxx()`。同一份"哪类算子算哪类几何"的判定在 `EditingGeoTool()` 里又写了一遍。
+- 新增 `Wpf/ViewModels/GeomHintViewModel.cs`：
+  - `GeomToolKind`（None/Line/Circle/TwoLines/LinePlusPoint/Seeds/GrabCut/ThreePoints/TwoPoints/FitPoints/TwoCircles，**成员名保持英文**，因为画布交互里有 60 处 `case GeomToolKind.X` 要读）；
+  - `GeomTool.Of(task)`（唯一判定点）、`FitMinPoints(task)`、`PointCount(task)`、`Hint(task, kind)`（文案原样搬，一行没改，现场已验收过措辞）、`ClearGeometry(task, kind)`（只碰算子实例，不碰界面状态）；
+  - `GeomHintViewModel { Visible, Text, Actions, Kind, Load(task) }`。
+- XAML 新增 `GeomCard`（参数区顶部，`Panels.Geom.Visible/Text/Actions` 绑定），`清除几何（重新画）` 走同一个 `PanelAction_Click` → `PanelActionKind.清除几何`。
+- code-behind 的 `BuildGeomHint` 整体删除；`EditingGeoTool()`/`FitMinPoints()` 变成两行转调 `GeomTool`，画布交互契约零变化。
+- 清除后仍由 View 做三件"跟着界面走"的事：`ResetGeomToolState()`（复位拖拽中间态与预览图形）、`RefreshSeedDots()`、`RunChainSilently()` + `SetStatus(...)`。
+- 新增 `GeomHintViewModelTests` 7 个用例（种类判定 17 个算子、无需几何的算子、最少点数、未设置/已设置文案、清除后状态回退、空算子不抛）。
+
+**行数变化（实测）**：`PipelinePage.xaml.cs` 2355 → **2167 行**（−188）。累计：2610 → 2167（−443）。
+
+### 6.5 目标口径修正（诚实结论）
 
 - 原定"code-behind < 1200 行"在不动画布交互的前提下**不可达**：画布交互（`View_MouseLeftButtonUp` 384 行 + `MouseLeftButtonDown` 170 + `MouseMove` 111 + `PreviewKeyDown` 44 = 709 行）与 `BuildGeomHint`(168 行) 属于必要视图逻辑，按原判断也应留 View。
-- 修正后的验收口径：**所有"能脱离窗口独立成立的逻辑"都不在 code-behind**（参数取值、面板按钮集合、判定与状态文案、链操作均已迁出），View 只剩"控件创建 + 事件分发 + 直接操作 Mat/画布"。按此口径，剩余可迁的只有链列表（U3）与对话框（U4），预计最终落在 1900~2100 行。
+- 修正后的验收口径：**所有"能脱离窗口独立成立的逻辑"都不在 code-behind**（参数取值、面板按钮集合、判定与状态文案、链操作均已迁出），View 只剩"控件创建 + 事件分发 + 直接操作 Mat/画布"。按此口径，剩余可迁的只有链列表（U3）与对话框（U4），预计最终落在 1800~2000 行。
 
-### 6.5 风险与已知限制
+### 6.6 风险与已知限制
 
 - `ParameterEditorViewModelTests`（7 个）只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端验证的是三工程编译（0 错误 0 警告）+ 四项静态检查通过，**用例执行结果待 CI 或本机确认**。
 - `ParamsVm` 是页面级单例：一次只服务一个算子的面板。多标签同时编辑不在当前 UI 模型内（原本也不支持），不引入新约束。

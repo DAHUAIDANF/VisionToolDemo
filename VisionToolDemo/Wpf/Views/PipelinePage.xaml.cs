@@ -22,6 +22,7 @@ using VisionToolDemo.Vision.Tasks;        // MaskTask 等算子在 Tasks 命名�
 using System.Threading.Tasks;             // Task（RunChainNow 异步等待 VM）
 // 链步类型已搬到 VM（第 4 批 MVVM），这里用别名让画布交互的旧代码不用逐处改名
 using ChainStep = VisionToolDemo.Wpf.ViewModels.PipelineViewModel.ChainStep;
+using GeomToolKind = VisionToolDemo.Wpf.ViewModels.GeomToolKind;   // 几何交互种类（判定与文案在 GeomTool）
 
 namespace VisionToolDemo.Wpf.Views
 {
@@ -101,7 +102,6 @@ namespace VisionToolDemo.Wpf.Views
         /// </summary>
         private Rect _selNorm;
         /// <summary>选中算子需要的"图上几何交互"类别（None = 普通 ROI 框选语义）</summary>
-        private enum GeoTool { None, Line, Circle, TwoLines, LinePlusPoint, Seeds, GrabCut, ThreePoints, TwoPoints, FitPoints, TwoCircles }
 
         private bool _hasSel;
 
@@ -577,8 +577,6 @@ namespace VisionToolDemo.Wpf.Views
                 BuildMaskHint(mm, ParamHintHost);
             if (task is PaintBrushTask pb)
                 BuildPaintHint(pb, ParamHintHost);
-            if (EditingGeoTool() != GeoTool.None)
-                BuildGeomHint(ParamHintHost);
 
             // 行模型/分组/ROI 补位/取值夹取都在 ParameterEditorViewModel（U1）；
             // 这里只把行集合接到 ItemsControl，按 Group 分组，模板在 XAML 里。
@@ -593,6 +591,7 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>操作员角色下附件面板只读（与参数区同权限口径）。</summary>
         private void SetPanelsEnabled(bool enabled)
         {
+            GeomCard.IsEnabled = enabled;
             TemplateCard.IsEnabled = enabled;
             ModelCard.IsEnabled = enabled;
             TrackCard.IsEnabled = enabled;
@@ -685,6 +684,13 @@ namespace VisionToolDemo.Wpf.Views
                     break;
                 case ViewModels.PanelActionKind.重置目标:
                     Vm.TrackReset(step);
+                    break;
+                case ViewModels.PanelActionKind.清除几何:
+                    ViewModels.GeomTool.ClearGeometry(_paramTask, ViewModels.GeomTool.Of(_paramTask));
+                    ResetGeomToolState();                                   // 拖拽中间态与预览图形一起复位
+                    RefreshSeedDots();
+                    RunChainSilently();                                     // 清除后重跑一次，结果图回到原图
+                    SetStatus("几何已清除，结果图恢复原图");
                     break;
             }
 
@@ -1096,19 +1102,19 @@ namespace VisionToolDemo.Wpf.Views
                 var cur = e.GetPosition(Overlay);
                 switch (EditingGeoTool())
                 {
-                    case GeoTool.Line:
+                    case GeomToolKind.Line:
                         CaliperLine.X2 = cur.X; CaliperLine.Y2 = cur.Y;
                         break;
-                    case GeoTool.Circle:
+                    case GeomToolKind.Circle:
                         ShowGeomCircle(_geomStart, cur);
                         break;
-                    case GeoTool.TwoLines:
+                    case GeomToolKind.TwoLines:
                         CaliperLine.X2 = cur.X; CaliperLine.Y2 = cur.Y;
                         break;
-                    case GeoTool.LinePlusPoint:
+                    case GeomToolKind.LinePlusPoint:
                         if (!_plWaitPoint) { CaliperLine.X2 = cur.X; CaliperLine.Y2 = cur.Y; }
                         break;
-                    case GeoTool.GrabCut:
+                    case GeomToolKind.GrabCut:
                         var gcRect = _gcStage ? GcExclude : Selection;
                         double gx = Math.Min(_geomStart.X, cur.X), gy = Math.Min(_geomStart.Y, cur.Y);
                         Canvas.SetLeft(gcRect, gx); Canvas.SetTop(gcRect, gy);
@@ -1202,34 +1208,11 @@ namespace VisionToolDemo.Wpf.Views
             return _browserTask as ILineCaliper;
         }
 
-        /// <summary>当前选中算子需要的图上几何交互类别（链里选中一步用该步，否则用浏览器预览）：
-        /// 直线/边缘卡尺=画线；圆卡尺=画圆；线线距离=两条线；点线距离=线+点；分水岭/泛洪=点种子；GrabCut=两次框选。</summary>
-        private GeoTool EditingGeoTool()
-        {
-            object t = (_editing?.Task as object) ?? _browserTask;
-            if (t is ILineCaliper) return GeoTool.Line;
-            if (t is CircleCaliperTask) return GeoTool.Circle;
-            if (t is LineLineDistanceTask || t is Angle2LinesTask) return GeoTool.TwoLines;   // 线线距离/两线夹角都画两条线
-            if (t is PointLineDistanceTask) return GeoTool.LinePlusPoint;
-            if (t is WatershedTask || t is FloodFillSegmentTask) return GeoTool.Seeds;
-            if (t is GrabCutTask) return GeoTool.GrabCut;
-            if (t is Angle3PointTask) return GeoTool.ThreePoints;   // 三点角度：单击顶点+两臂端点
-            if (t is PointToPointTask) return GeoTool.TwoPoints;    // 点到点距离：单击两个点
-            if (t is ParallelPerpTask) return GeoTool.TwoLines;     // 平行垂直度：画两条线判定平行/垂直
-            if (t is CircleFitTask || t is EllipseFitTask || t is LineFitTask
-                || t is RoundnessTask || t is StraightnessTask) return GeoTool.FitPoints;  // 点集拟合：单击加点（圆≥3/椭圆≥5/线≥2）
-            if (t is ConcentricityTask) return GeoTool.TwoCircles;  // 同心度：外圆(圆心+圆周)→内圆(圆心+圆周)
-            return GeoTool.None;
-        }
+        /// <summary>当前该按哪一类几何交互处理（编辑中的步骤优先，否则算子库预览的算子）。</summary>
+        private GeomToolKind EditingGeoTool() => ViewModels.GeomTool.Of(_editing?.Task ?? _browserTask);
 
-        /// <summary>点集拟合类算子凑齐多少点才算可拟合（圆≥3、椭圆≥5、直线≥2）</summary>
-        private int FitMinPoints()
-        {
-            var t = (_editing?.Task as object) ?? _browserTask;
-            if (t is EllipseFitTask) return 5;
-            if (t is CircleFitTask || t is RoundnessTask) return 3;
-            return 2;   // LineFitTask / StraightnessTask
-        }
+        /// <summary>点集拟合类算子至少需要几个点（画布交互用它判"能不能拟合"）。</summary>
+        private int FitMinPoints() => ViewModels.GeomTool.FitMinPoints(_editing?.Task ?? _browserTask);
 
         /// <summary>点集拟合类算子：手动点注入</summary>
         private void SetFitManualPoints()
@@ -1373,177 +1356,6 @@ namespace VisionToolDemo.Wpf.Views
         {
             foreach (var d in _manualDots) Overlay.Children.Remove(d);
             _manualDots.Clear();
-        }
-
-        /// <summary>几何类算子参数面板顶部：说明"怎么在图上操作" + 「清除几何」按钮。
-        /// 卡尺/圆卡尺/线线距离/点线距离/种子/GrabCut 的几何都只能靠图上画出来，光有数字用户没法设。</summary>
-        private void BuildGeomHint(StackPanel host)
-        {
-            var t = (_editing?.Task as object) ?? _browserTask;
-            string tipTxt, doneTxt; bool hasGeom;
-            switch (EditingGeoTool())
-            {
-                case GeoTool.Circle:
-                    var cc = (CircleCaliperTask)t;
-                    tipTxt = "未设置：在「原图」上按住左键拖动，起点=圆心、松手处=圆周（半径=拖动距离）。";
-                    doneTxt = string.Format("圆心 ({0},{1})  半径 {2}px", cc.Center.X, cc.Center.Y, cc.Radius);
-                    hasGeom = cc.HasCircle;
-                    break;
-                case GeoTool.TwoLines:
-                    // 线线距离 / 两线夹角 / 平行垂直度 都画两条线，但状态与清除方式不同，按类型分派
-                    if (t is LineLineDistanceTask ld2)
-                    {
-                        tipTxt = ld2.HasLine1
-                            ? "第 1 条线已画好：再按住左键拖动画第 2 条线，完成后自动计算两条线距离。"
-                            : "未设置：按住左键拖动画第 1 条线 → 再拖动画第 2 条线。";
-                        doneTxt = ld2.HasLine1 && ld2.HasLine2 ? "两条线已就位" : ld2.HasLine1 ? "已画第 1 条线" : "（还没有线）";
-                        hasGeom = ld2.HasLine1 || ld2.HasLine2;
-                    }
-                    else if (t is Angle2LinesTask a2)
-                    {
-                        tipTxt = a2.HasManualLines
-                            ? "两条线已画好：显示两线夹角。重新拖动 = 改线位置/角度。"
-                            : "未设置：按住左键拖动画第 1 条线 → 再拖动画第 2 条线，完成后自动计算夹角。";
-                        doneTxt = a2.HasManualLines ? "两条线已就位（夹角已算）" : "（还没有线）";
-                        hasGeom = a2.HasManualLines;
-                    }
-                    else if (t is ParallelPerpTask pp2)
-                    {
-                        tipTxt = pp2.HasManualLines
-                            ? "两条线已画好：判定平行/垂直。重新拖动 = 改线位置/角度。"
-                            : "未设置：按住左键拖动画第 1 条线 → 再拖动画第 2 条线，完成后判定平行/垂直。";
-                        doneTxt = pp2.HasManualLines ? "两条线已就位（判定已出）" : "（还没有线）";
-                        hasGeom = pp2.HasManualLines;
-                    }
-                    else   // 兜底：保持旧行为，不会崩
-                    {
-                        var ld = (LineLineDistanceTask)t;
-                        tipTxt = ld.HasLine1
-                            ? "第 1 条线已画好：再按住左键拖动画第 2 条线，完成后自动计算两条线距离。"
-                            : "未设置：按住左键拖动画第 1 条线 → 再拖动画第 2 条线。";
-                        doneTxt = ld.HasLine1 && ld.HasLine2 ? "两条线已就位" : ld.HasLine1 ? "已画第 1 条线" : "（还没有线）";
-                        hasGeom = ld.HasLine1 || ld.HasLine2;
-                    }
-                    break;
-                case GeoTool.LinePlusPoint:
-                    var pd = (PointLineDistanceTask)t;
-                    tipTxt = pd.HasLine
-                        ? "测量线已画好：单击图上一点作为测量点（距离=点到直线垂距）。"
-                        : "未设置：按住左键拖动画测量线 → 再单击一点作为测量点。";
-                    doneTxt = pd.HasLine && pd.HasPoint ? "线 + 测量点已就位" : pd.HasLine ? "已画线，等测量点" : "（还没有几何）";
-                    hasGeom = pd.HasLine || pd.HasPoint;
-                    break;
-                case GeoTool.Seeds:
-                    var seeds = EditingSeeds();
-                    int n = seeds?.Count ?? 0;
-                    tipTxt = "未设置：单击「原图」上每个目标内部加一个种子点（可连续加多个）。";
-                    doneTxt = n > 0 ? "已加 " + n + " 个种子点（单击可继续加）" : "（还没有种子）";
-                    hasGeom = n > 0;
-                    break;
-                case GeoTool.GrabCut:
-                    var gc = (GrabCutTask)t;
-                    tipTxt = gc.InitRect.Width > 0
-                        ? "前景框已设：可再拖一次画排除框（可选），或直接看抠图结果。"
-                        : "未设置：按住左键拖一个框框住前景目标（第一次拖动）→ 再拖一次画排除框（可选）。";
-                    doneTxt = gc.InitRect.Width > 0
-                        ? string.Format("前景框 {0}x{1} @ ({2},{3})", gc.InitRect.Width, gc.InitRect.Height, gc.InitRect.X, gc.InitRect.Y)
-                        : "（还没有框）";
-                    hasGeom = gc.InitRect.Width > 0;
-                    break;
-                case GeoTool.ThreePoints:
-                    var a3 = (Angle3PointTask)t;
-                    tipTxt = "未设置：依次单击「顶点 → 第1个臂端点 → 第2个臂端点」（自动取点对不上时用手动）。";
-                    doneTxt = a3.HasManualPoints
-                        ? string.Format("三点已指定：顶点({0:F0},{1:F0})", a3.ManualPoints[0].X, a3.ManualPoints[0].Y)
-                        : "（还没有手动点；重点 3 次即可）";
-                    hasGeom = a3.HasManualPoints;
-                    break;
-                case GeoTool.TwoPoints:
-                    var pp = (PointToPointTask)t;
-                    tipTxt = "未设置：依次单击两个测量点（自动取点对不上时用手动）。";
-                    doneTxt = pp.HasManualPoints
-                        ? string.Format("两点已指定：({0:F0},{1:F0})→({2:F0},{3:F0})", pp.ManualPoints[0].X, pp.ManualPoints[0].Y, pp.ManualPoints[1].X, pp.ManualPoints[1].Y)
-                        : "（还没有手动点；重点 2 次即可）";
-                    hasGeom = pp.HasManualPoints;
-                    break;
-                case GeoTool.FitPoints:
-                    int needPts = FitMinPoints();
-                    if (t is CircleFitTask cf) { tipTxt = "未设置：单击加测量点（≥3），拟合圆（自动选最大轮廓对不上时用手动）。"; doneTxt = cf.HasManualPoints ? $"已手动拟合圆（{cf.ManualPoints.Count} 点）" : "（还没有手动点）"; hasGeom = cf.HasManualPoints; }
-                    else if (t is EllipseFitTask ef) { tipTxt = "未设置：单击加测量点（≥5），拟合椭圆。"; doneTxt = ef.HasManualPoints ? $"已手动拟合椭圆（{ef.ManualPoints.Count} 点）" : "（还没有手动点）"; hasGeom = ef.HasManualPoints; }
-                    else if (t is LineFitTask lf) { tipTxt = "未设置：单击加测量点（≥2），拟合直线。"; doneTxt = lf.HasManualPoints ? $"已手动拟合直线（{lf.ManualPoints.Count} 点）" : "（还没有手动点）"; hasGeom = lf.HasManualPoints; }
-                    else if (t is RoundnessTask rt) { tipTxt = "未设置：单击加测量点（≥3），评估圆度。"; doneTxt = rt.HasManualPoints ? $"已手动取点评估圆度（{rt.ManualPoints.Count} 点）" : "（还没有手动点）"; hasGeom = rt.HasManualPoints; }
-                    else { var st = (StraightnessTask)t; tipTxt = "未设置：单击加测量点（≥2），评估直线度。"; doneTxt = st.HasManualPoints ? $"已手动取点评估直线度（{st.ManualPoints.Count} 点）" : "（还没有手动点）"; hasGeom = st.HasManualPoints; }
-                    tipTxt = "单击加测量点（至少 " + needPts + " 点，可继续加更准；自动取样对不上时用手动）。";
-                    break;
-                case GeoTool.TwoCircles:
-                    var ccx = (ConcentricityTask)t;
-                    tipTxt = "未设置：依次单击「外圆圆心 → 外圆圆周 → 内圆圆心 → 内圆圆周」（自动找内外圆对不上时用手动）。";
-                    doneTxt = ccx.HasManualCircles
-                        ? string.Format("两圆已指定：外R {0:F0}px 内R {1:F0}px", ccx.ManualOuter.R, ccx.ManualInner.R)
-                        : "（还没有手动圆；点 4 次即可）";
-                    hasGeom = ccx.HasManualCircles;
-                    break;
-                default:
-                    var cl = (ILineCaliper)t;
-                    tipTxt = "未设置卡尺：在「原图」上按住左键拖一条扫描线（起点→终点），软件沿该线提取灰度剖面找边缘。";
-                    doneTxt = cl.HasCaliper ? "扫描线已设置（重新拖 = 改位置/角度/长度）" : "（还没有卡尺）";
-                    hasGeom = cl.HasCaliper;
-                    break;
-            }
-            host.Children.Add(new TextBlock
-            {
-                Text = (hasGeom ? doneTxt + "\n" : "") + (hasGeom ? "重新在图上操作即可改；下方按钮可清除。" : tipTxt),
-                Style = (Style)FindResource("DimText"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 6),
-            });
-
-            var clear = new Button
-            {
-                Content = hasGeom ? "清除几何（重新画）" : "（还没有几何）",
-                IsEnabled = hasGeom,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 0, 0, 8),
-                Padding = new Thickness(10, 3, 10, 3),
-            };
-            clear.Click += (_, _) =>
-            {
-                switch (EditingGeoTool())
-                {
-                    case GeoTool.Circle: ((CircleCaliperTask)t).ClearCircle(); break;
-                    case GeoTool.TwoLines:
-                        if (t is LineLineDistanceTask lld) lld.ClearGeometry();
-                        else if (t is Angle2LinesTask a2c) a2c.ClearManualLines();
-                        else if (t is ParallelPerpTask ppc) ppc.ClearManualLines();
-                        break;
-                    case GeoTool.LinePlusPoint: ((PointLineDistanceTask)t).ClearGeometry(); break;
-                    case GeoTool.Seeds:
-                        if (t is WatershedTask w) w.ClearSeeds();
-                        if (t is FloodFillSegmentTask f) f.ClearSeeds();
-                        RefreshSeedDots();
-                        break;
-                    case GeoTool.GrabCut:
-                        var g = (GrabCutTask)t;
-                        g.InitRect = new OpenCvSharp.Rect(); g.ExcludeRect = new OpenCvSharp.Rect();
-                        break;
-                    case GeoTool.ThreePoints: ((Angle3PointTask)t).ClearManualPoints(); break;
-                    case GeoTool.TwoPoints: ((PointToPointTask)t).ClearManualPoints(); break;
-                    case GeoTool.FitPoints:
-                        if (t is CircleFitTask c1) c1.ClearManualPoints();
-                        else if (t is EllipseFitTask e1) e1.ClearManualPoints();
-                        else if (t is LineFitTask l1) l1.ClearManualPoints();
-                        else if (t is RoundnessTask r1) r1.ClearManualPoints();
-                        else if (t is StraightnessTask s1) s1.ClearManualPoints();
-                        break;
-                    case GeoTool.TwoCircles: ((ConcentricityTask)t).ClearManualCircles(); break;
-                    default: ((ILineCaliper)t).ClearCaliper(); break;
-                }
-                ResetGeomToolState();
-                BuildParams(_editing?.Task ?? _browserTask, _editing != null ? _editing.Values : _browserValues, _editing);
-                RunChainSilently();
-                SetStatus("几何已清除，结果图恢复原图");
-            };
-            host.Children.Add(clear);
         }
 
         /// <summary>静默重跑整条链（不弹警告）：掩膜框选/笔刷/清除后用来刷新结果图。
@@ -1763,7 +1575,7 @@ namespace VisionToolDemo.Wpf.Views
             //    点线距离=线+测量点，分水岭/泛洪=点种子，GrabCut=两次框选。
             //    位置/角度/长度/半径/种子都只能靠图上操作注入，光有数字用户没法设。
             var geoTool = EditingGeoTool();
-            if (geoTool != GeoTool.None)
+            if (geoTool != GeomToolKind.None)
             {
                 // 未入链拦截：几何点/线/圆只能作用在"已在算子链里的步骤"上。
                 // _editing != null = 正在编辑链步（必在链里）；否则要确认浏览器算子实例
@@ -1786,7 +1598,7 @@ namespace VisionToolDemo.Wpf.Views
                 View.CaptureMouse();
                 switch (geoTool)
                 {
-                    case GeoTool.Line:
+                    case GeomToolKind.Line:
                         _draggingCaliper = true;
                         _caliperStart = _geomStart;
                         _caliperStartImage = _geomStartImage;
@@ -1795,11 +1607,11 @@ namespace VisionToolDemo.Wpf.Views
                         CaliperLine.Visibility = Visibility.Visible;
                         SetStatus("卡尺画线：按住拖动到目标终点，松手即完成扫描线（起点已锁定）");
                         break;
-                    case GeoTool.Circle:
+                    case GeomToolKind.Circle:
                         ShowGeomCircle(_geomStart, _geomStart);
                         SetStatus("圆卡尺：按住拖动，起点=圆心、松手处=圆周（半径=拖动距离）");
                         break;
-                    case GeoTool.TwoLines:
+                    case GeomToolKind.TwoLines:
                         CaliperLine.X1 = _geomStart.X; CaliperLine.Y1 = _geomStart.Y;
                         CaliperLine.X2 = _geomStart.X; CaliperLine.Y2 = _geomStart.Y;
                         CaliperLine.Visibility = Visibility.Visible;
@@ -1807,7 +1619,7 @@ namespace VisionToolDemo.Wpf.Views
                             ? "线线距离：正在画第 1 条线（拖动到终点松开）"
                             : "线线距离：正在画第 2 条线（拖动到终点松开）");
                         break;
-                    case GeoTool.LinePlusPoint:
+                    case GeomToolKind.LinePlusPoint:
                         if (_plWaitPoint)
                         {
                             // 线已画好：这一次按下是单击选测量点（MouseUp 判位移）
@@ -1821,31 +1633,31 @@ namespace VisionToolDemo.Wpf.Views
                             SetStatus("点线距离：正在画测量线（拖动到终点松开）");
                         }
                         break;
-                    case GeoTool.Seeds:
+                    case GeomToolKind.Seeds:
                         // 单击加种子：MouseUp 判位移决定是"单击"还是"误拖"；这里只锁定起点
                         SetStatus("分水岭/泛洪：单击图上一点加一个种子点（可连续加多个，参数面板可清空）");
                         break;
-                    case GeoTool.ThreePoints:
+                    case GeomToolKind.ThreePoints:
                         SetStatus(_tpStage == 0
                             ? "三点角度：单击角的顶点"
                             : _tpStage == 1 ? "三点角度：已点顶点，单击第 1 个臂的端点" : "三点角度：已点 2 点，单击第 2 个臂的端点（完成）");
                         break;
-                    case GeoTool.TwoPoints:
+                    case GeomToolKind.TwoPoints:
                         SetStatus(_ppStage == 0
                             ? "点到点距离：单击第 1 个测量点"
                             : "点到点距离：已点第 1 点，单击第 2 个测量点（完成）");
                         break;
-                    case GeoTool.FitPoints:
+                    case GeomToolKind.FitPoints:
                         SetStatus(string.Format("点集拟合：单击加测量点（至少 {0} 点，已点 {1}；每加一点自动重拟合）",
                             FitMinPoints(), _fitPts.Count));
                         break;
-                    case GeoTool.TwoCircles:
+                    case GeomToolKind.TwoCircles:
                         SetStatus(_ccStage == 0 ? "同心度：单击外圆的圆心"
                             : _ccStage == 1 ? "同心度：已点外圆圆心，单击外圆圆周上一点（半径=距离）"
                             : _ccStage == 2 ? "同心度：外圆已定，单击内圆的圆心"
                             : "同心度：已点内圆圆心，单击内圆圆周上一点（完成）");
                         break;
-                    case GeoTool.GrabCut:
+                    case GeomToolKind.GrabCut:
                         var gcRect = _gcStage ? GcExclude : Selection;
                         gcRect.Visibility = Visibility.Visible;
                         Canvas.SetLeft(gcRect, _geomStart.X);
@@ -1921,7 +1733,7 @@ namespace VisionToolDemo.Wpf.Views
                 bool gotEnd = TryMapToImage(cur, matG, out int gex, out int gey);
                 switch (EditingGeoTool())
                 {
-                    case GeoTool.Line:
+                    case GeomToolKind.Line:
                         CaliperLine.Visibility = Visibility.Collapsed;
                         var cal = EditingCaliper();
                         if (cal != null && gotStart && gotEnd && (gsx != gex || gsy != gey))
@@ -1937,7 +1749,7 @@ namespace VisionToolDemo.Wpf.Views
                         else if (cal != null) SetStatus("卡尺画线太短，未生效（再拖长一点）");
                         break;
 
-                    case GeoTool.Circle:
+                    case GeomToolKind.Circle:
                         GeomCircle.Visibility = Visibility.Collapsed;
                         var cc = _editing?.Task as CircleCaliperTask ?? _browserTask as CircleCaliperTask;
                         if (cc != null && gotStart && gotEnd)
@@ -1954,7 +1766,7 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.TwoLines:
+                    case GeomToolKind.TwoLines:
                         CaliperLine.Visibility = Visibility.Collapsed;
                         var ld = _editing?.Task as LineLineDistanceTask ?? _browserTask as LineLineDistanceTask;
                         var al = _editing?.Task as Angle2LinesTask ?? _browserTask as Angle2LinesTask;
@@ -2007,7 +1819,7 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.ThreePoints:
+                    case GeomToolKind.ThreePoints:
                         var a3 = _editing?.Task as Angle3PointTask ?? _browserTask as Angle3PointTask;
                         if (a3 != null && gotStart && !moved)
                         {
@@ -2034,7 +1846,7 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.TwoPoints:
+                    case GeomToolKind.TwoPoints:
                         var pp = _editing?.Task as PointToPointTask ?? _browserTask as PointToPointTask;
                         if (pp != null && gotStart && !moved)
                         {
@@ -2057,7 +1869,7 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.FitPoints:
+                    case GeomToolKind.FitPoints:
                         if (gotStart && !moved)
                         {
                             _fitPts.Add(new GeometryFit.P2(gsx, gsy));
@@ -2078,7 +1890,7 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.TwoCircles:
+                    case GeomToolKind.TwoCircles:
                         var cc2 = _editing?.Task as ConcentricityTask ?? _browserTask as ConcentricityTask;
                         if (cc2 != null && gotStart && !moved)
                         {
@@ -2110,7 +1922,7 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.LinePlusPoint:
+                    case GeomToolKind.LinePlusPoint:
                         CaliperLine.Visibility = Visibility.Collapsed;
                         var pd = _editing?.Task as PointLineDistanceTask ?? _browserTask as PointLineDistanceTask;
                         if (pd != null && gotStart && gotEnd)
@@ -2137,12 +1949,12 @@ namespace VisionToolDemo.Wpf.Views
                         }
                         break;
 
-                    case GeoTool.Seeds:
+                    case GeomToolKind.Seeds:
                         var seeds = EditingSeeds();
                         if (seeds != null && gotStart && !moved)
                         {
                             // 单击加种子：落到"还没种"的位置
-                            if (EditingGeoTool() == GeoTool.Seeds)
+                            if (EditingGeoTool() == GeomToolKind.Seeds)
                             {
                                 if (_editing?.Task is WatershedTask w) w.AddSeed(new OpenCvSharp.Point(gsx, gsy));
                                 else if (_editing?.Task is FloodFillSegmentTask f) f.AddSeed(new OpenCvSharp.Point(gsx, gsy));
@@ -2156,7 +1968,7 @@ namespace VisionToolDemo.Wpf.Views
                         else if (seeds != null) SetStatus("种子：单击图上一点加种子（拖动不会加点）");
                         break;
 
-                    case GeoTool.GrabCut:
+                    case GeomToolKind.GrabCut:
                         Selection.Visibility = Visibility.Collapsed;
                         GcExclude.Visibility = Visibility.Collapsed;
                         var gc = _editing?.Task as GrabCutTask ?? _browserTask as GrabCutTask;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Tasks;
 using VisionToolDemo.Wpf.ViewModels;
@@ -69,7 +70,7 @@ namespace VisionToolDemo.Tests
                 Assert.Equal(task.ParamDescriptions[i].ParamName, rows[i].Name);
                 Assert.False(rows[i].IsVirtualRoi);
             }
-            Assert.Equal("检测范围", rows[0].Group);   // ParamGroups 按前缀归组
+            Assert.Equal("检测", rows[0].Group);   // 参数表里显式写了 Group="检测"，优先于 ParamGroups 的前缀规则（前缀规则给的是"检测范围"）
         }
 
         [Fact(DisplayName = "参数面板：越界输入与偶数核在面板侧就被夹取/取奇，与执行路径同源")]
@@ -81,16 +82,22 @@ namespace VisionToolDemo.Tests
             var step = new PipelineViewModel.ChainStep { Task = task };
             var rows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
 
-            var kernelRow = rows[1];                 // 形态学核：3~51 ForceOdd
-            Assert.Equal(11, vm.SetNumber(kernelRow, 10));
-            Assert.Equal(51, vm.SetNumber(kernelRow, 999));
-            Assert.Equal(3, vm.SetNumber(kernelRow, -8));
-            Assert.Equal(3, host.SetValueCalls);      // 10→11、999→51、-8→3 各写一次
+            // 槽位按参数表定位：硬编码下标一换算子就假失败（这里踩过一次）
+            int kernelIndex = Array.FindIndex(task.ParamDescriptions, x => x.ForceOdd);
+            Assert.True(kernelIndex >= 0, "脏污坏点检测应有 ForceOdd 的形态学核参数");
+            var kernelRow = rows.First(x => x.Index == kernelIndex);
+            Assert.Equal(11, vm.SetNumber(kernelRow, 10));     // 偶数 → 取奇
+            Assert.Equal(51, vm.SetNumber(kernelRow, 999));    // 超上限 → 夹到上限（上限 51 是奇数）
+            Assert.Equal(3, vm.SetNumber(kernelRow, -8));      // 低于下限 → 夹到下限（3 是奇数）
+            Assert.Equal(3, host.SetValueCalls);               // 10→11、999→51、-8→3 各写一次
 
-            var areaRow = rows[9];                   // 面积占比上限：0~100000
-            Assert.Equal(100000, vm.SetNumber(areaRow, 999999));
-            Assert.Equal(100000, vm.Values[9]);
-            Assert.Equal(100000, step.Values[9]);     // 写回链步
+            int areaIndex = Array.FindIndex(task.ParamDescriptions, x => x.ParamName.StartsWith("面积占比"));
+            Assert.True(areaIndex >= 0, "脏污坏点检测应有面积占比上限参数");
+            var areaRow = rows.First(x => x.Index == areaIndex);
+            Assert.Equal(100000, vm.SetNumber(areaRow, 999999));   // 超上限夹住
+            Assert.True(vm.Values.Length > areaIndex, "面板值数组必须覆盖全部参数槽位");   // 先保证不越界
+            Assert.Equal(100000, vm.Values[areaIndex]);            // 面板自己的数组
+            Assert.Equal(100000, host.LastValue);                  // 真正写回链步的也是夹取后的值
         }
 
         [Fact(DisplayName = "参数面板：短数组载入时补齐并写回，面板编到的位就是执行读的位")]

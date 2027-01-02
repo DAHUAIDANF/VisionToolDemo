@@ -330,7 +330,31 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
-                            <!-- 特殊算子的面板顶部说明与按钮（掩膜/涂抹/几何），由 code-behind 构建 -->
+                            <!-- 图上几何提示条：说明"现在该怎么在图上画"+"清除几何"按钮。
+                                 种类判定与文案在 GeomTool/GeomHintViewModel，这里只摆结构。 -->
+                            <Border x:Name="GeomCard" Style="{StaticResource Card}" Margin="0,0,0,8"
+                                    Visibility="{Binding Panels.Geom.Visible, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Panels.Geom.Text}" Style="{StaticResource DimText}"
+                                               TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding Panels.Geom.Actions}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding Text}" Style="{StaticResource FlatButton}"
+                                                        Margin="0,0,6,0" Padding="10,3,10,3" Tag="{Binding Kind}"
+                                                        Click="PanelAction_Click" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 特殊算子的面板顶部说明与按钮（掩膜/涂抹），由 code-behind 构建 -->
                             <StackPanel x:Name="ParamHintHost" />
 
                             <!-- 参数行：按 Group 分组渲染；行模板由 ParamRowTemplateSelector 选数字/文本 -->
