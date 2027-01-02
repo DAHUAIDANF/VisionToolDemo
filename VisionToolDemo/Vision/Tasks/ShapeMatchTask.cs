@@ -190,6 +190,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (srcMat == null || srcMat.Empty())
             {
                 LastSummary = "形状匹配: 输入为空";
+                Automation.DetectionStore.Invalidate("形状匹配：输入为空");
                 return srcMat?.Clone();
             }
 
@@ -201,6 +202,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (TemplateMat == null || TemplateMat.Empty())
             {
                 LastSummary = "形状匹配: 请先导入模板图片";
+                Automation.DetectionStore.Invalidate("形状匹配：没有模板图");
                 return dst;
             }
 
@@ -310,6 +312,10 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 LastSummary = string.Format("形状匹配: 未命中 (最佳分数 {0:F0}%, 阈值 {1:F0}%)",
                     bestScore * 100, thresh * 100);
+                // 未命中要作废"当前目标"：否则下游「鼠标点击·目标来源=上次检测」
+                // 会照这一轮更早某个匹配节点留下的陈旧坐标点下去
+                Automation.DetectionStore.Invalidate(string.Format(
+                    "形状匹配未命中（最佳分数 {0:F0}% < 阈值 {1:F0}%）", bestScore * 100, thresh * 100));
                 return dst;
             }
 

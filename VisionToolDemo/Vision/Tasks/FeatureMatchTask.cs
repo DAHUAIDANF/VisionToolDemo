@@ -216,6 +216,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (TemplateMat == null || TemplateMat.Empty())
             {
                 LastSummary = "特征点匹配定位: 未设置模板";
+                Automation.DetectionStore.Invalidate("特征点匹配定位：没有模板图");
                 return srcMat.Clone();
             }
 
@@ -461,6 +462,26 @@ namespace VisionToolDemo.Vision.Tasks
                             }
                         }
                         Found = true;
+
+                        // 发布目标：下游「鼠标点击·目标来源=上次检测」和「变量赋值」取的就是这里。
+                        // 框用投影四角的轴对齐包围盒（目标可以旋转/透视，只要中心对得上就够动作算子用）；
+                        // 分数用内点覆盖率（特征点法没有"相关系数"，用内点占比才是真实可信度）。
+                        float bxMin = projected[0].X, bxMax = projected[0].X;
+                        float bxMinY = projected[0].Y, bxMaxY = projected[0].Y;
+                        for (int i = 1; i < 4; i++)
+                        {
+                            bxMin = Math.Min(bxMin, projected[i].X);
+                            bxMax = Math.Max(bxMax, projected[i].X);
+                            bxMinY = Math.Min(bxMinY, projected[i].Y);
+                            bxMaxY = Math.Max(bxMaxY, projected[i].Y);
+                        }
+                        Automation.DetectionStore.Publish(
+                            center, Math.Clamp(InlierCoverage, 0.0, 1.0), "特征点匹配定位",
+                            new Rect((int)Math.Round(bxMin), (int)Math.Round(bxMinY),
+                                     Math.Max(1, (int)Math.Round(bxMax - bxMin)),
+                                     Math.Max(1, (int)Math.Round(bxMaxY - bxMinY))),
+                            100);
+
                         LastSummary = ContrastBoosted
                             ? $"特征点匹配定位: 命中（内点 {Inliers}/初匹配 {good.Count} 对，中心 {center.X:F0},{center.Y:F0}；" +
                               "低对比度图已做 CLAHE 增强后提取）"
@@ -549,6 +570,7 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 LastSummary = $"特征点匹配定位: 无法匹配（{reason}），且模板 {TemplateMat.Width}x{TemplateMat.Height} " +
                               $"大于图像 {srcMat.Cols}x{srcMat.Rows}";
+                Automation.DetectionStore.Invalidate("特征点匹配定位：模板大于图像");
                 return result;
             }
 
@@ -562,6 +584,7 @@ namespace VisionToolDemo.Vision.Tasks
                     FallbackScore = double.NaN;
                     LastSummary = $"特征点匹配定位: 未命中（{reason}）；模板几乎无纹理（灰度标准差 {std.Val0:F1}），" +
                                   "模板匹配也无法定位，请换更大的模板或用【模板匹配】算子";
+                    Automation.DetectionStore.Invalidate("特征点匹配定位：模板几乎无纹理，兜底也无法定位");
                     return result;
                 }
 
@@ -591,6 +614,18 @@ namespace VisionToolDemo.Vision.Tasks
                                   $"中心 {center.X:F0},{center.Y:F0}";
                 else
                     LastSummary = $"特征点匹配定位: 未命中（{reason}）；模板匹配最高分 {scoreText}% < {ScoreLimit:F0}%";
+
+                // 兜底路径同样要维护"当前目标"：命中才发布，否则作废。
+                // 少了这一步，兜底 NG 之后下游还会照上一轮的坐标点下去。
+                if (Found)
+                    Automation.DetectionStore.Publish(
+                        center, Math.Clamp(FallbackScore / 100.0, 0.0, 1.0), "特征点匹配定位(模板兜底)",
+                        new Rect(maxLoc.X, maxLoc.Y, TemplateMat.Width, TemplateMat.Height), 100);
+                else
+                    Automation.DetectionStore.Invalidate(
+                        !judged
+                            ? $"特征点匹配定位走模板兜底但未设分数下限，不产生目标（{reason}）"
+                            : $"特征点匹配定位未命中（{reason}），模板兜底最高分 {scoreText}%");
 
                 return result;
             }

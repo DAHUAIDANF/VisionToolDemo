@@ -90,12 +90,16 @@ namespace VisionToolDemo.Vision.Tasks
             Score = 0;
             LastSummary = "";
             if (srcMat == null || srcMat.Empty())
+            {
+                Automation.DetectionStore.Invalidate("几何定位：没有输入图像");
                 return new Mat();
+            }
 
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (TemplateMat == null || TemplateMat.Empty())
             {
                 LastSummary = "几何定位: 请先导入模板图片";
+                Automation.DetectionStore.Invalidate("几何定位：没有模板图");
                 return dst;
             }
 
@@ -169,6 +173,9 @@ namespace VisionToolDemo.Vision.Tasks
                 if (bestScore < 0)
                 {
                     LastSummary = "几何定位: 搜索失败（模板旋转后边缘过少，可换更清晰的目标图）";
+                    // 搜索失败也必须作废目标：否则下游「鼠标点击·目标来源=上次检测」
+                    // 会照这一轮更早某个匹配节点留下的陈旧坐标点下去。
+                    Automation.DetectionStore.Invalidate("几何定位搜索失败（模板旋转后边缘过少）");
                     return dst;
                 }
 
@@ -182,6 +189,9 @@ namespace VisionToolDemo.Vision.Tasks
                 {
                     LastSummary = string.Format("几何定位: 未定位到目标 (最高得分 {0:F2}, 阈值 {1}%)",
                         bestScore, threshPercent);
+                    Automation.DetectionStore.Invalidate(string.Format(
+                        "几何定位未命中（最高得分 {0:F2} < 阈值 {1}%）；目标若有旋转而分数上不去，先确认「角度范围」够不够",
+                        bestScore, threshPercent));
                     return dst;
                 }
 
@@ -192,6 +202,14 @@ namespace VisionToolDemo.Vision.Tasks
                 Center = new Point2f((float)cx, (float)cy);
                 Angle = bestAngle;
                 Score = bestScore;
+
+                // 发布目标（中心）：与「模板匹配」「形状匹配」同一口径，下游动作算子才能取到
+                Automation.DetectionStore.Publish(
+                    Center, Math.Clamp(bestScore, 0, 1), "几何定位",
+                    new Rect((int)Math.Round(cx - (bestSize.Width / down / 2.0)),
+                             (int)Math.Round(cy - (bestSize.Height / down / 2.0)),
+                             (int)Math.Round(bestSize.Width / down), (int)Math.Round(bestSize.Height / down)),
+                    100);
 
                 // —— 绘制：旋转定位框（绿）+ 中心十字（黄）+ 角度/得分文本（白字黑边） ——
                 DrawLocator(dst, cx, cy, bestSize.Width / down, bestSize.Height / down, bestAngle, bestScore);

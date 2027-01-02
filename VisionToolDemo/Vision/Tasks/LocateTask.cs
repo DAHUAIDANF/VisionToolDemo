@@ -34,6 +34,10 @@ namespace VisionToolDemo.Vision.Tasks
         public Rect BestBox { get; private set; }
         public long ElapsedMs { get; private set; }
         public int AnglesTried { get; private set; }
+
+        /// <summary>粗搜索实际试的最后一个角度（用于确认"角度上限有没有被覆盖到"）</summary>
+        public int LastAngleTried { get; private set; }
+
         public double MmPerPixelUsed { get; private set; }
 
         public string SaveState() => VisionHelper.SaveTemplateState(TemplateMat);
@@ -87,6 +91,10 @@ namespace VisionToolDemo.Vision.Tasks
                 list.Add(R.At("中心X", CenterPx.X * k, CenterPx.X * k, CenterPx.Y * k, unit, mm ? 3 : 2));
                 list.Add(R.At("中心Y", CenterPx.Y * k, CenterPx.X * k, CenterPx.Y * k, unit, mm ? 3 : 2));
                 list.Add(R.Num("角度", AngleDeg, "°", 2, st));
+                // 角度搜索覆盖情况：范围不整除步长时，上一版会漏掉上限那一档，
+                // 现场看到"目标就在 +20°却始终定位不到"。把实际试到的最后一个角度报出来可直接核对。
+                if (AnglesTried > 0) list.Add(R.Int("角度上限试到", LastAngleTried, "°"));
+                list.Add(R.Int("试过的角度数", AnglesTried, "个"));
                 list.Add(R.Num("耗时", ElapsedMs, "ms", 0));
                 list.Add(R.Text("判定", Found ? "OK" : "NG"));
                 return list;
@@ -107,6 +115,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (srcMat == null || srcMat.Empty())
             {
                 LastSummary = "没有输入图像";
+                Automation.DetectionStore.Invalidate("定位算子：没有输入图像");
                 ElapsedMs = sw.ElapsedMilliseconds;
                 return new Mat();
             }
@@ -115,6 +124,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (TemplateMat == null || TemplateMat.Empty())
             {
                 LastSummary = "定位算子还没有模板图（先在参数面板设模板）";
+                Automation.DetectionStore.Invalidate("定位算子：没有模板图");
                 ElapsedMs = sw.ElapsedMilliseconds;
                 return output;
             }
@@ -133,6 +143,18 @@ namespace VisionToolDemo.Vision.Tasks
 
             Mat gray = ToGray(srcMat);
             Mat tplGray = ToGray(TemplateMat);
+
+            // 纯色模板：CCoeffNormed 分母趋零会给"恒等于 1"的假高分，定位类算子尤其危险
+            // （坐标看着像真的，其实是任意位置）。宁可报错让现场重框，也不给假坐标。
+            if (MatchCore.IsBlankTemplate(tplGray, out double tplStd))
+            {
+                LastSummary = MatchCore.BlankTemplateText("定位算子", tplStd);
+                Automation.DetectionStore.Invalidate("模板无纹理（纯色模板会给出假高分）");
+                ElapsedMs = sw.ElapsedMilliseconds;
+                gray.Dispose(); tplGray.Dispose();
+                return output;
+            }
+
             if (tplGray.Width >= gray.Width || tplGray.Height >= gray.Height)
             {
                 LastSummary = string.Format("模板（{0}×{1}）不小于图像（{2}×{3}），无法定位",
@@ -166,7 +188,14 @@ namespace VisionToolDemo.Vision.Tasks
             Point bestLoc = default;
             bool timedOut = false;
 
-            for (int ang = a0; ang <= a1; ang += step)
+            // 角度端点必须覆盖到：步长 3、范围 -20~20 时，若直接 ang += step 会停在 19，
+            // 恰好"目标就在 +20°"的图会永远差 1° 定位不到（下限用 <= 判断时上限被漏掉）。
+            var angles = new List<int>();
+            for (int a = a0; a <= a1; a += step) angles.Add(a);
+            if (angles.Count == 0 || angles[angles.Count - 1] != a1) angles.Add(a1);
+            LastAngleTried = angles[angles.Count - 1];
+
+            foreach (int ang in angles)
             {
                 using Mat rot = RotateAboutCenter(coarseTpl, ang);
                 using Mat res = new Mat();
@@ -263,6 +292,20 @@ namespace VisionToolDemo.Vision.Tasks
             }
 
             Found = Score * 100.0 >= minScorePct && (passPct <= 0 || Score * 100.0 >= passPct);
+
+            // 命中发布目标 / 未命中作废目标：定位算子是"给出基准坐标系"的那一环，
+            // 下游「鼠标点击·目标来源=上次检测」取的就是这里。不发布等于这条链断了；
+            // 不作废则下游会照这一轮更早某个节点留下的陈旧坐标点下去。
+            if (Found)
+            {
+                Automation.DetectionStore.Publish(
+                    new Point2f((float)CenterPx.X, (float)CenterPx.Y), Score, "定位算子", BestBox, 100);
+            }
+            else
+            {
+                Automation.DetectionStore.Invalidate(string.Format(
+                    "定位算子 NG（分数 {0:F1}% < 最小分数 {1}%）", Score * 100.0, minScorePct));
+            }
 
             // ---------- 标注 ----------
             Annotate(output, mmOut);
