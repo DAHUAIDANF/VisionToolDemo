@@ -204,3 +204,29 @@ public sealed class BlurTask : TypedVisionTask<BlurParams>
 
 - U1：`ParameterEditorViewModel`（参数面板从 `PipelinePage.xaml.cs` 拆出，约 40% 体量）。
 - P4（可选）：参数面板改为从 record 元数据生成控件，届时 U1 与 P4 合并做，避免写两遍。
+
+---
+
+## 6. U1 第一阶段已落地（参数面板逻辑层）
+
+### 6.1 做完的部分
+
+- 新增 `Wpf/ViewModels/ParameterEditorViewModel.cs` + `ParamRowViewModel` + `IParamEditHost`：
+  载入（短数组补齐 + 算子级 ROI 五行的虚拟追加）、分组名、取值夹取/取奇、写回、文本槽位初值与写入、值的人话行。
+- `PipelineViewModel` 实现 `IParamEditHost`（复用已有 `SetStepValue/SetStepText/SetStepValues`，新增 `SyncBrowserValues`）。
+- `PipelinePage.BuildParams` 不再自己算夹取：三处 `Math.Max(def.Min, Math.Min(def.Max, v))` 与两处文本框互同步的取值回显，全部改为 `ParamsVm.SetNumber(row, raw)` 的返回值。
+- 关键一致性：面板的夹取/取奇调的是 `ParamCodec.Normalize`，与执行路径**同一套规则**。原来面板与执行各写一份，典型症状是"面板能填偶数核，运行后实际用的是奇数"，现在不可能发生。
+- 浏览模式（算子库预览、还没入链）下，补齐后的数组经 `SyncBrowserValues` 交回 `_browserValues`，保证面板编的与预览执行读的是**同一份引用**。
+
+### 6.2 没做完的部分（诚实记录）
+
+- `PipelinePage.xaml.cs` 行数 2610 → 2614，**没下降**。原因：控件创建（Slider/TextBox/按钮/Grid 布局）仍在 View，这次只搬了逻辑。要真正减行数得做 U1b：`ItemsControl` + `DataTemplate`，把参数行渲染交给 XAML。
+- 因此 U1 的验收口径改成两条而不是一条：
+  1. 逻辑层可单测（`ParameterEditorViewModelTests` 7 个用例）；
+  2. code-behind 里不再出现参数夹取算术（已达成，`grep "Math.Max(def.Min" PipelinePage.xaml.cs` 为空）。
+- 目标 `<1200 行` 留到 U1b/U2/U3 一起算。
+
+### 6.3 风险与已知限制
+
+- `ParameterEditorViewModelTests` 只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端只验证了编译与静态检查，**用例执行结果待 CI 或本机确认**。
+- `ParamsVm` 是页面级单例：一次只服务一个算子的面板。多标签同时编辑不在当前 UI 模型内（原本也不支持），不引入新约束。

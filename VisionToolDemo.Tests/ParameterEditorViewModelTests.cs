@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using VisionToolDemo.Vision;
+using VisionToolDemo.Vision.Tasks;
+using VisionToolDemo.Wpf.ViewModels;
+using Xunit;
+
+namespace VisionToolDemo.Tests
+{
+    /// <summary>假写回通道：只记录调用，不起真链。</summary>
+    internal sealed class FakeEditHost : IParamEditHost
+    {
+        public int SetValueCalls;
+        public int SetTextCalls;
+        public int SetValuesCalls;
+        public int SyncCalls;
+        public int LastIndex = -1;
+        public int LastValue;
+        public string LastText;
+        public int[] LastArray;
+
+        public void SetStepValue(PipelineViewModel.ChainStep step, int index, int value)
+        {
+            SetValueCalls++; LastIndex = index; LastValue = value;
+            if (step?.Values != null && index >= 0 && index < step.Values.Length) step.Values[index] = value;
+        }
+
+        public void SetStepText(PipelineViewModel.ChainStep step, IVisionTask task, int index, string text)
+        {
+            SetTextCalls++; LastIndex = index; LastText = text;
+            if (step != null)
+            {
+                int n = task?.ParamDescriptions?.Length ?? 0;
+                if (step.Texts == null || step.Texts.Length != n) step.Texts = new string[n];
+                if (index >= 0 && index < step.Texts.Length) step.Texts[index] = text;
+            }
+            else if (task is VisionToolDemo.Vision.Automation.IStringParamTask sp) sp.NodeText = text;
+        }
+
+        public void SetStepValues(PipelineViewModel.ChainStep step, int[] values)
+        {
+            SetValuesCalls++; LastArray = values;
+            if (step != null) step.Values = values;
+        }
+
+        public void SyncBrowserValues(int[] values)
+        {
+            SyncCalls++; LastArray = values;
+        }
+    }
+
+    public class ParameterEditorViewModelTests
+    {
+        [Fact(DisplayName = "参数面板：载入真实算子的参数行，行数与参数表一致、槽位顺序不变")]
+        public void Load_RealTask_RowsMatchDescriptions()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task, OpName = "脏污坏点检测" };
+
+            var rows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
+
+            Assert.Equal(task.ParamDescriptions.Length, rows.Count);
+            Assert.Equal(task.ParamDescriptions.Length, vm.Values.Length);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Assert.Equal(i, rows[i].Index);
+                Assert.Equal(task.ParamDescriptions[i].ParamName, rows[i].Name);
+                Assert.False(rows[i].IsVirtualRoi);
+            }
+            Assert.Equal("检测范围", rows[0].Group);   // ParamGroups 按前缀归组
+        }
+
+        [Fact(DisplayName = "参数面板：越界输入与偶数核在面板侧就被夹取/取奇，与执行路径同源")]
+        public void SetNumber_ClampsAndForcesOdd()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task };
+            var rows = vm.Load(task, new[] { 0, 9, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
+
+            var kernelRow = rows[1];                 // 形态学核：3~51 ForceOdd
+            Assert.Equal(11, vm.SetNumber(kernelRow, 10));
+            Assert.Equal(51, vm.SetNumber(kernelRow, 999));
+            Assert.Equal(3, vm.SetNumber(kernelRow, -8));
+            Assert.Equal(3, host.SetValueCalls);      // 10→11、999→51、-8→3 各写一次
+
+            var areaRow = rows[9];                   // 面积占比上限：0~100000
+            Assert.Equal(100000, vm.SetNumber(areaRow, 999999));
+            Assert.Equal(100000, vm.Values[9]);
+            Assert.Equal(100000, step.Values[9]);     // 写回链步
+        }
+
+        [Fact(DisplayName = "参数面板：短数组载入时补齐并写回，面板编到的位就是执行读的位")]
+        public void Load_ShortValues_PaddedAndWrittenBack()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task };
+
+            var rows = vm.Load(task, new[] { 0, 9 }, step);      // 老配方只有 2 项
+
+            Assert.Equal(task.ParamDescriptions.Length, vm.Values.Length);
+            Assert.Equal(1, host.SetValuesCalls);
+            Assert.Same(vm.Values, step.Values);
+            Assert.Equal(25, vm.Values[2]);                       // 对比度门限默认值
+            Assert.Equal(9, vm.Values[1]);
+        }
+
+        [Fact(DisplayName = "参数面板：包装型 ROI 算子虚拟追加 5 行，归入 ROI 区域组且槽位在末尾")]
+        public void Load_WrappedRoi_AppendsFiveRows()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new BilateralFilterTask();                 // SupportRoi，参数表里没有 ROI
+            var step = new PipelineViewModel.ChainStep { Task = task };
+
+            var rows = vm.Load(task, null, step);
+            int defsCount = task.ParamDescriptions.Length;
+
+            Assert.Equal(defsCount + 5, rows.Count);
+            Assert.Equal(defsCount + 5, vm.Values.Length);
+            Assert.Equal(1, host.SetValuesCalls);                 // 空数组补齐后写回
+
+            for (int k = 0; k < 5; k++)
+            {
+                Assert.True(rows[defsCount + k].IsVirtualRoi);
+                Assert.Equal(defsCount + k, rows[defsCount + k].Index);
+                Assert.Equal("ROI 区域", rows[defsCount + k].Group);
+            }
+            Assert.StartsWith("启用区域", rows[defsCount].Name);
+        }
+
+        [Fact(DisplayName = "参数面板：浏览器模式（无链步）时补位数组交回 VM，面板与预览共享同一份")]
+        public void Load_BrowserMode_SyncsValues()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new BilateralFilterTask();
+
+            vm.Load(task, Array.Empty<int>(), null);
+
+            Assert.Equal(1, host.SyncCalls);
+            Assert.Equal(0, host.SetValuesCalls);
+            Assert.Same(vm.Values, host.LastArray);
+        }
+
+        [Fact(DisplayName = "参数面板：文本槽位从链步/算子/默认文本三处按优先级取初值，写入走 Texts")]
+        public void TextSlot_ReadAndWrite()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new QrCodeGenTask();
+            var step = new PipelineViewModel.ChainStep { Task = task };
+
+            var rows = vm.Load(task, null, step);
+            var textRow = rows.FindTextRow();
+            Assert.NotNull(textRow);
+
+            Assert.Equal("https://example.com", vm.TextOf(textRow));   // 参数表默认文本
+
+            vm.SetText(textRow, "生产批号 20270102");
+            Assert.Equal(1, host.SetTextCalls);
+            Assert.Equal("生产批号 20270102", step.Texts[textRow.Index]);
+            Assert.Equal("生产批号 20270102", vm.TextOf(textRow));
+        }
+
+        [Fact(DisplayName = "参数面板：值的人话行与参数名标签由 VM 统一生成，不再由 View 各写一份")]
+        public void ValueLine_And_Label()
+        {
+            var host = new FakeEditHost();
+            var vm = new ParameterEditorViewModel(host);
+            var task = new DirtDeadPixelTask();
+            var step = new PipelineViewModel.ChainStep { Task = task };
+            var rows = vm.Load(task, new[] { 0, 11, 25, 2, 5000, 0, 0, 0, 0, 0 }, step);
+
+            Assert.Equal("形态学核 = 11", vm.ValueLine(rows[1]));
+            Assert.Contains("形态学核", vm.LabelOf(rows[1]));
+            Assert.False(string.IsNullOrWhiteSpace(vm.HelpOf(rows[1])));
+        }
+    }
+
+    internal static class ParamRowTestExtensions
+    {
+        /// <summary>找第一个文本槽位行（找不到返回 null，测试里断言非空）。</summary>
+        public static ParamRowViewModel FindTextRow(this IReadOnlyList<ParamRowViewModel> rows)
+        {
+            foreach (var r in rows) if (r.IsText) return r;
+            return null;
+        }
+    }
+}

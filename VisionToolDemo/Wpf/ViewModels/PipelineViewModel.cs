@@ -30,7 +30,7 @@ namespace VisionToolDemo.Wpf.ViewModels
     /// 仍留在 View（PipelinePage）的是"长得像界面"的那部分：参数/模板/模型/跟踪/几何提示控件的生成、
     /// 画布鼠标交互（框选/卡尺/笔刷/缩放/平移）、图像位图渲染与缩放、文件对话框与弹窗。
     /// </summary>
-    public sealed class PipelineViewModel : ViewModelBase
+    public sealed class PipelineViewModel : ViewModelBase, IParamEditHost
     {
         // ==================== 链步数据模型 ====================
 
@@ -108,6 +108,12 @@ namespace VisionToolDemo.Wpf.ViewModels
 
         /// <summary>浏览器预览的参数值（View 就地改这个数组，与旧行为一致）</summary>
         public int[] BrowserValues => _browserValues;
+
+        /// <summary>
+        /// 参数面板补齐短数组后，把同一份数组交给浏览器预览（IParamEditHost）。
+        /// 必须共享引用：面板改了值、执行时读的是另一个数组的话，预览就是旧参数。
+        /// </summary>
+        public void SyncBrowserValues(int[] values) => _browserValues = values ?? Array.Empty<int>();
 
         // ==================== 给 View 的信号 ====================
 

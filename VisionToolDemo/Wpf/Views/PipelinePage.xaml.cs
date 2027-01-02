@@ -108,8 +108,11 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>链列表 ItemsSource 重建期间为 true：期间产生的 SelectionChanged 不回写 VM.SelectedStep</summary>
         private bool _syncingChainSel;
 
-        /// <summary>ViewModel：业务与状态（Canvas/鼠标/参数面板等视图交互留在本类）</summary>
+        /// <summary>ViewModel：业务与状态（Canvas/鼠标等视图交互留在本类）</summary>
         internal readonly ViewModels.PipelineViewModel Vm = new();
+
+        /// <summary>参数面板 VM（U1）：行模型/分组/ROI 补位/取值夹取与写回；控件仍由本类创建</summary>
+        private readonly ViewModels.ParameterEditorViewModel ParamsVm;
 
         /// <summary>工具条上的「中止」按钮（OnShown 时创建，运行中才可用）</summary>
         private Button _btnAbort;
@@ -133,6 +136,7 @@ namespace VisionToolDemo.Wpf.Views
         public PipelinePage()
         {
             InitializeComponent();
+            ParamsVm = new ViewModels.ParameterEditorViewModel(Vm);
             DataContext = Vm;
 
             // VM 的业务事件 → View 的界面动作（弹窗/重建控件/重绘图像）。
@@ -567,15 +571,10 @@ namespace VisionToolDemo.Wpf.Views
                 return;
             }
 
-            // 支持算子级 ROI 的算子：先把参数数组补足到"原参数 + 5 个 ROI"，
-            // 旧链/模板导入的 Values 可能缺这 5 位，面板才能显示/编辑 ROI 行（未启用=整图处理）。
-            int roiTotal = RoiRegion.RoiTotal(defs, task.GetType().Name);
-            int[] full = ViewModels.PipelineViewModel.PadValues(task, values, defs.Length + roiTotal);
-            if (values == null || full.Length != values.Length)
-            {
-                values = full;
-                if (step != null) Vm.SetStepValues(step, full);   // 补位后的数组交回 VM 统一写
-            }
+            // 行模型/分组/ROI 补位/取值夹取都在 ParameterEditorViewModel（U1）：
+            // 补齐后的数组由它写回链步或浏览器预览，View 只按行建控件。
+            var rows = ParamsVm.Load(task, values, step);
+            values = ParamsVm.Values;
 
             // 掩膜算子：参数区顶部先给"怎么设掩膜"的说明和清除按钮，
             // 让框选/笔刷交互可见，而不是只有三个参数数字。
@@ -589,16 +588,18 @@ namespace VisionToolDemo.Wpf.Views
 
             // 局部函数：构建一行参数（参数名 + 当前值 + 手柄 + 可能的填充按钮）。
             // 既给算子自己的参数用，也给下面虚拟追加的 ROI 参数行用。
-            void AddParamRow(TaskParamDesc def, int index, StackPanel target)
+            void AddParamRow(ViewModels.ParamRowViewModel row, StackPanel target)
             {
+                TaskParamDesc def = row.Def;
+                int index = row.Index;
                 var wrap = new StackPanel
                 {
                     Margin = new Thickness(0, 0, 0, 8),
-                    ToolTip = Ui.Tip(ParamDisplay.HelpText(def)),   // 永远有内容（图例 + 范围/默认 + 算子说明）
+                    ToolTip = Ui.Tip(ParamsVm.HelpOf(row)),   // 永远有内容（图例 + 范围/默认 + 算子说明）
                 };
 
                 // 文本参数（TextDefault 非 null）：渲染文本框，内容存 ChainStep.Texts / 浏览器算子的 NodeText
-                if (def.TextDefault != null)
+                if (row.IsText)
                 {
                     wrap.Children.Add(new TextBlock
                     {
@@ -606,44 +607,32 @@ namespace VisionToolDemo.Wpf.Views
                         Style = (Style)FindResource("DimText"),
                         TextWrapping = TextWrapping.Wrap,
                     });
-                    string init = "";
-                    if (step != null && step.Texts != null && index < step.Texts.Length && step.Texts[index] != null)
-                        init = step.Texts[index];
-                    else if (task is IStringParamTask bsp)
-                        init = bsp.NodeText ?? "";
-                    else
-                        init = def.TextDefault;
                     var tbox = new TextBox
                     {
-                        Text = init,
+                        Text = ParamsVm.TextOf(row),
                         Margin = new Thickness(0, 4, 0, 0),
                         Padding = new Thickness(6, 3, 6, 3),
                         TextWrapping = TextWrapping.Wrap,
                         AcceptsReturn = true,
                         MinHeight = 30,
                     };
-                    tbox.TextChanged += (_, _) =>
-                    {
-                        // 文本参数的存放（链步的 Texts 槽位 / 浏览器算子的 NodeText）在 VM，View 只把输入交上去
-                        Vm.SetStepText(step, task, index, tbox.Text);
-                    };
+                    tbox.TextChanged += (_, _) => ParamsVm.SetText(row, tbox.Text);
                     wrap.Children.Add(tbox);
                     target.Children.Add(wrap);
                     return;
                 }
 
-                // 第一行：参数名 + 取值图例（例如「区域   0=全屏 1=主屏 2=自定」）——
-                // 之前只显示 "区域:0"，用户根本不知道 0/1/2 是什么
+                // 第一行：参数名 + 取值图例（例如「区域   0=全屏 1=主屏 2=自定」）
                 wrap.Children.Add(new TextBlock
                 {
-                    Text = ParamDisplay.LabelText(def),
+                    Text = ParamsVm.LabelOf(row),
                     Style = (Style)FindResource("DimText"),
                     TextWrapping = TextWrapping.Wrap,
                 });
                 // 第二行：当前值的人话（会随手柄/输入框实时更新）
                 var valueLine = new TextBlock
                 {
-                    Text = ParamValueLine(def, values[index]),
+                    Text = ParamsVm.ValueLine(row),
                     Style = (Style)FindResource("MonoText"),
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 2, 0, 0),
@@ -668,88 +657,103 @@ namespace VisionToolDemo.Wpf.Views
                     wrap.Children.Add(fill);
                 }
 
+                // 写值统一走参数面板 VM：夹取/取奇与执行路径同源，返回真正生效的值用于回显
+                int Apply(int raw)
+                {
+                    int applied = ParamsVm.SetNumber(row, raw);
+                    valueLine.Text = ParamsVm.ValueLine(row);
+                    return applied;
+                }
+
                 if (def.Max - def.Min > 400)
                 {
-                    var box = new TextBox { Text = values[index].ToString(CultureInfo.InvariantCulture) };
+                    var box = new TextBox { Text = ParamsVm.Values[index].ToString(CultureInfo.InvariantCulture) };
                     box.TextChanged += (_, _) =>
                     {
-                        if (!int.TryParse(box.Text, out int v)) return;
-                        v = Math.Max(def.Min, Math.Min(def.Max, v));
-                        Vm.SetStepValue(step, index, v);          // 唯一写入口：链步 / 浏览器预览同一路径
-                        valueLine.Text = ParamValueLine(def, values[index]);
+                        if (_syncing || !int.TryParse(box.Text, out int v)) return;
+                        int applied = Apply(v);
+                        if (applied != v)
+                        {
+                            _syncing = true;
+                            box.Text = applied.ToString(CultureInfo.InvariantCulture);
+                            _syncing = false;
+                        }
                     };
                     wrap.Children.Add(box);
                 }
                 else
                 {
-                    var row = new Grid();
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+                    var rowGrid = new Grid();
+                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
                     var slider = new Slider
                     {
                         Minimum = def.Min, Maximum = def.Max, TickFrequency = 1, IsSnapToTickEnabled = true,
-                        Value = Math.Max(def.Min, Math.Min(def.Max, values[index])),
+                        Value = Math.Max(def.Min, Math.Min(def.Max, ParamsVm.Values[index])),
                     };
-                    var num = new TextBox { Text = values[index].ToString(CultureInfo.InvariantCulture), Margin = new Thickness(6, 0, 0, 0) };
+                    var num = new TextBox { Text = ParamsVm.Values[index].ToString(CultureInfo.InvariantCulture), Margin = new Thickness(6, 0, 0, 0) };
                     slider.ValueChanged += (_, _) =>
                     {
                         if (_syncing) return;
-                        Vm.SetStepValue(step, index, (int)Math.Round(slider.Value));
-                        _syncing = true; num.Text = values[index].ToString(CultureInfo.InvariantCulture); _syncing = false;
-                        valueLine.Text = ParamValueLine(def, values[index]);
+                        int applied = Apply((int)Math.Round(slider.Value));
+                        _syncing = true;
+                        slider.Value = applied;
+                        num.Text = applied.ToString(CultureInfo.InvariantCulture);
+                        _syncing = false;
                     };
                     num.TextChanged += (_, _) =>
                     {
                         if (_syncing || !int.TryParse(num.Text, out int v)) return;
-                        v = Math.Max(def.Min, Math.Min(def.Max, v));
-                        Vm.SetStepValue(step, index, v);
-                        _syncing = true; slider.Value = values[index]; _syncing = false;
-                        valueLine.Text = ParamValueLine(def, values[index]);
+                        int applied = Apply(v);
+                        _syncing = true;
+                        slider.Value = applied;
+                        if (applied != v) num.Text = applied.ToString(CultureInfo.InvariantCulture);
+                        _syncing = false;
                     };
                     Grid.SetColumn(slider, 0); Grid.SetColumn(num, 1);
-                    row.Children.Add(slider); row.Children.Add(num);
-                    wrap.Children.Add(row);
+                    rowGrid.Children.Add(slider); rowGrid.Children.Add(num);
+                    wrap.Children.Add(rowGrid);
                 }
                 target.Children.Add(wrap);
             }
 
-            // 主参数按分组渲染（ParamGroups.GroupOf：显式 Group 优先，否则按参数名前缀自动归组）：
-            // 组标题 + 组内参数块。深度学习算子 12 个参数不再平铺，分成 常规/滑窗识别/ROI 区域 等组，
-            // 一眼找到要调的参数。未命中的参数归「常规」。
+            // 主参数按分组渲染（VM 已按 ParamGroups.GroupOf 算好组名）：
+            // 组标题 + 组内参数块；虚拟追加的 ROI 五行统一归入末尾「ROI 区域」组。
             StackPanel groupPanel = null;
             string groupName = null;
-            for (int i = 0; i < defs.Length; i++)
+            StackPanel roiGroup = null;
+            foreach (var row in ParamsVm.Rows)
             {
-                string g = ParamGroups.GroupOf(defs[i]);
-                if (g != groupName)
+                if (row.IsVirtualRoi)
                 {
-                    groupName = g;
+                    if (roiGroup == null)
+                    {
+                        roiGroup = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
+                        ParamHost.Children.Add(new TextBlock
+                        {
+                            Text = "ROI 区域",
+                            Style = (Style)FindResource("SectionHeader"),
+                            Margin = new Thickness(0, 6, 0, 0),
+                        });
+                        ParamHost.Children.Add(roiGroup);
+                    }
+                    AddParamRow(row, roiGroup);
+                    continue;
+                }
+
+                if (row.Group != groupName)
+                {
+                    groupName = row.Group;
                     groupPanel = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
                     ParamHost.Children.Add(new TextBlock
                     {
-                        Text = g,
+                        Text = groupName,
                         Style = (Style)FindResource("SectionHeader"),
                         Margin = new Thickness(0, 6, 0, 0),
                     });
                     ParamHost.Children.Add(groupPanel);
                 }
-                AddParamRow(defs[i], i, groupPanel);
-            }
-
-            // 包装型算子级 ROI（滤波/边缘/颜色等"逐像素变换"类）：ParamDescriptions 里没有 ROI 参数，
-            // 这里虚拟追加 5 个参数行（启用/X/Y/宽/高），点"用图上框选填充"把框写入；归入「ROI 区域」组。
-            if (roiTotal > 0 && !RoiRegion.HasBuiltInRoi(defs))
-            {
-                var roiGroup = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
-                ParamHost.Children.Add(new TextBlock
-                {
-                    Text = "ROI 区域",
-                    Style = (Style)FindResource("SectionHeader"),
-                    Margin = new Thickness(0, 6, 0, 0),
-                });
-                ParamHost.Children.Add(roiGroup);
-                var roiDefs = RoiRegion.ParamDescs();
-                for (int k = 0; k < roiDefs.Length; k++) AddParamRow(roiDefs[k], defs.Length + k, roiGroup);
+                AddParamRow(row, groupPanel);
             }
 
             // 链步的参数改完要刷新列表上的摘要
