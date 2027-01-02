@@ -320,7 +320,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             double px = cx + (t * dirX);
             double py = cy + (t * dirY);
-            int half = 12;
+            int half = Math.Max(2, MatDraw.T(dst, 12));   // 法向短刻度半长随图缩（小图放大显示时 12px 会变成几十像素的粗杠）
             var p1 = new Point((int)Math.Round(px - (half * nX)), (int)Math.Round(py - (half * nY)));
             var p2 = new Point((int)Math.Round(px + (half * nX)), (int)Math.Round(py + (half * nY)));
             Cv2.Line(dst, p1, p2, color, MatDraw.T(dst, 1));

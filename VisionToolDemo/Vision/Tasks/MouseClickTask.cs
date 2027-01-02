@@ -324,7 +324,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (ux < 0 || uy < 0 || ux >= dst.Cols || uy >= dst.Rows) return;
 
             var c = new Point(ux, uy);
-            Cv2.Circle(dst, c, 14, Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+            Cv2.Circle(dst, c, MatDraw.T(dst, 14), Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
             Cv2.Line(dst, ux - 20, uy, ux - 6, uy, Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
             Cv2.Line(dst, ux + 6, uy, ux + 20, uy, Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
             Cv2.Line(dst, ux, uy - 20, ux, uy - 6, Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);

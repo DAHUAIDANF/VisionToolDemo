@@ -132,7 +132,7 @@ namespace VisionToolDemo.Vision.Tasks
             Cv2.Line(dst, Line1P1, Line1P2, Scalar.Cyan, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             Cv2.Line(dst, Line2P1, Line2P2, Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             Cv2.Line(dst, new Point(px, py), new Point(fx, fy), Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
-            Cv2.Circle(dst, fx, fy, 3, Scalar.LimeGreen, -1, LineTypes.AntiAlias);
+            Cv2.Circle(dst, fx, fy, MatDraw.T(dst, 3), Scalar.LimeGreen, -1, LineTypes.AntiAlias);
 
             string text = IsParallel ? $"d={dist:F1}px" : $"d={dist:F1}px ang={angle:F1}";
             Point tp = new(((px + fx) / 2) + 8, ((py + fy) / 2) - 8);

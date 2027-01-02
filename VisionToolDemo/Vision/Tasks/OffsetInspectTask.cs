@@ -248,7 +248,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                 Cv2.Rectangle(dst, r, Scalar.Orange, MatDraw.T(dst, 1));
                 var cen = new Point(r.X + (r.Width / 2), r.Y + (r.Height / 2));
-                Cv2.Circle(dst, cen, 3, Scalar.Red, -1);
+                MatDraw.Dot(dst, cen, Scalar.Red, 3);
                 MatDraw.PutText(dst, string.Format("{0:F0}", a),
                     new Point(r.X, Math.Max(12, r.Y - 3)),
                     HersheyFonts.HersheySimplex, 0.36, Scalar.Yellow, 1, LineTypes.AntiAlias);

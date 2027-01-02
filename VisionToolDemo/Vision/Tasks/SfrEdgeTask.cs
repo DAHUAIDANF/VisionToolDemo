@@ -168,7 +168,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (!double.IsNaN(Mtf50))
             {
                 var p50 = new Point(x0 + (int)(Mtf50 / Math.Max(1e-9, fMax) * w), yHalf);
-                Cv2.Circle(dst, p50, 4, Scalar.Red, -1);
+                MatDraw.Dot(dst, p50, Scalar.Red, 4);
             }
             MatDraw.PutText(dst, "MTF", new Point(x0 + 4, y0 - h + 13), HersheyFonts.HersheySimplex, 0.35, Scalar.White, 1);
             MatDraw.PutText(dst, "f(cyc/px)", new Point(x0 + w - 70, y0 - 4), HersheyFonts.HersheySimplex, 0.32, Scalar.White, 1);

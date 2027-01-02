@@ -306,5 +306,37 @@ namespace VisionToolDemo.Tests
             Cv2.Absdiff(bigBefore, big, diffBig);
             Assert.True(Cv2.Mean(diffBig).Val0 > 0.05, "大图上必须照常刷字");
         }
+
+        [Fact]
+        public void 标记点_小图落单像素_大图保留实心圆_线型按线宽切换()
+        {
+            // 全项目 18 处"命中中心点"原来写 Cv2.Circle(..., MatDraw.T(dst,3), color, -1)：
+            // 半径折到 1 时 OpenCV 画的是 3×3 的十字块，64×64 图上放大 11 倍就成了 30 多像素的大红斑。
+            // 现在走 MatDraw.Dot：折到 1 时只点亮落点那一个像素（面积必须远小于 3×3）。
+            using var tiny = new Mat(64, 64, MatType.CV_8UC3, Scalar.Black);
+            using var tinyBefore = tiny.Clone();
+            MatDraw.Dot(tiny, new OpenCvSharp.Point(32, 32), Scalar.Red, 3);
+            using var diffTiny = new Mat();
+            Cv2.Absdiff(tinyBefore, tiny, diffTiny);
+            using var diffTinyFlat = diffTiny.Reshape(1, 1);
+            // 连通像素数：单像素点（DrawMarker size=1）
+            Assert.True(Cv2.CountNonZero(diffTinyFlat) <= 3,
+                "小图上的标记点必须是一粒点，不能再是 3×3 的块");
+
+            // 大图：半径不缩，仍是半径 3 的实心圆（面积 40~60 像素）
+            using var big = new Mat(480, 640, MatType.CV_8UC3, Scalar.Black);
+            using var bigBefore = big.Clone();
+            MatDraw.Dot(big, new OpenCvSharp.Point(100, 100), Scalar.Red, 3);
+            using var diffBig = new Mat();
+            Cv2.Absdiff(bigBefore, big, diffBig);
+            using var diffBigFlat = diffBig.Reshape(1, 1);
+            int area = Cv2.CountNonZero(diffBigFlat);
+            Assert.InRange(area, 25, 70);
+
+            // 线型：折算后 1px 用 Link8（放大后是锐利细线），大图仍走抗锯齿
+            Assert.Equal(LineTypes.Link8, MatDraw.Style(tiny, 2));
+            Assert.Equal(LineTypes.AntiAlias, MatDraw.Style(big, 2));
+            Assert.Equal(LineTypes.AntiAlias, MatDraw.Style(big, 4));
+        }
     }
 }

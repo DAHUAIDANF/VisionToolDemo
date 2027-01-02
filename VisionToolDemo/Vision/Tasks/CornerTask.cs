@@ -64,7 +64,7 @@ namespace VisionToolDemo.Vision.Tasks
                 for (int i = 0; i < corners.Length; i++)
                 {
                     int x = (int)Math.Round(corners[i].X), y = (int)Math.Round(corners[i].Y);
-                    Cv2.Circle(dst, x, y, 5, Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+                    Cv2.Circle(dst, x, y, MatDraw.T(dst, 5), Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                     MatDraw.PutText(dst, (i + 1).ToString(), new Point(x + 6, y - 4),
                         HersheyFonts.HersheySimplex, 0.45, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
                 }

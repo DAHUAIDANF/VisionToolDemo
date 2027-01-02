@@ -256,7 +256,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (double.IsFinite(PeakPeriod))
                 {
                     double sc = (double)dst.Cols / size;
-                    Cv2.Circle(dst, new Point((int)(peakX * sc), (int)(peakY * sc)), 12, Scalar.White, MatDraw.T(dst, 2));
+                    Cv2.Circle(dst, new Point((int)(peakX * sc), (int)(peakY * sc)), MatDraw.T(dst, 12), Scalar.White, MatDraw.T(dst, 2));
                 }
             }
             else

@@ -206,7 +206,7 @@ namespace VisionToolDemo.Vision.Tasks
                 foreach (var (c, r, pts, err) in circles)
                 {
                     Cv2.Circle(dst, (int)c.X, (int)c.Y, (int)r, new Scalar(0, 255, 0), 2, LineTypes.AntiAlias);
-                    Cv2.Circle(dst, (int)c.X, (int)c.Y, 3, new Scalar(0, 0, 255), -1);
+                    MatDraw.Dot(dst, new Point((int)c.X, (int)c.Y), new Scalar(0, 0, 255), 3);
                     MatDraw.PutText(dst, $"R={r:F2}", new Point((int)c.X + 10, (int)(c.Y - r - 5)),
                         HersheyFonts.HersheySimplex, 0.5, new Scalar(0, 255, 255), 1);
                 }

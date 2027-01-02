@@ -66,7 +66,7 @@ namespace VisionToolDemo.Vision.Tasks
                     Cv2.Polylines(dst, new[] { hull }, true, Scalar.OrangeRed, MatDraw.T(dst, 2));
                     foreach (var pt in hull)
                     {
-                        Cv2.Circle(dst, pt, 3, Scalar.LimeGreen, -1);
+                        MatDraw.Dot(dst, pt, Scalar.LimeGreen, 3);
                     }
                 }
 

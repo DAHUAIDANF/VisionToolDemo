@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Newtonsoft.Json;
 using OpenCvSharp;
 
@@ -182,7 +182,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.AddWeighted(dst, 0.65, overlay, 0.35, 0, blended);
                 blended.CopyTo(dst, filled);
                 foreach (var s in seeds)
-                    Cv2.Circle(dst, s, 4, Scalar.Red, -1);
+                    MatDraw.Dot(dst, s, Scalar.Red, 4);
             }
 
             LastSummary = string.Format("漫水填充: 种子 {0} 个(生效 {1}) 填充 {2:F1}%  容差{3} {4}连通{5}",

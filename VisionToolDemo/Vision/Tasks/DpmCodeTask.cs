@@ -173,9 +173,9 @@ namespace VisionToolDemo.Vision.Tasks
                         pts[i] = new Point((int)Math.Round(Corners[i].X), (int)Math.Round(Corners[i].Y));
                     Cv2.Polylines(dst, new[] { pts }, true, Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                     foreach (Point p in pts)
-                        Cv2.Circle(dst, p, 4, Scalar.Red, -1, LineTypes.AntiAlias);
+                        Cv2.Circle(dst, p, MatDraw.T(dst, 4), Scalar.Red, -1, LineTypes.AntiAlias);
                     Cv2.Circle(dst, new Point((int)Math.Round(Center.X), (int)Math.Round(Center.Y)),
-                        3, Scalar.Yellow, -1, LineTypes.AntiAlias);
+                        MatDraw.T(dst, 3), Scalar.Yellow, -1, LineTypes.AntiAlias);
                 }
 
                 MatDraw.DrawText(dst, "DPM: " + Text, 8, 24, Scalar.LimeGreen, 16);

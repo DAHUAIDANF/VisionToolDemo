@@ -448,7 +448,7 @@ namespace VisionToolDemo.Vision.Tasks
                                 Point b = new((int)projected[(i + 1) % 4].X, (int)projected[(i + 1) % 4].Y);
                                 Cv2.Line(result, a, b, new Scalar(0, 255, 0), 2, LineTypes.AntiAlias);
                             }
-                            Cv2.Circle(result, (int)center.X, (int)center.Y, 4, new Scalar(0, 0, 255), -1);
+                            MatDraw.Dot(result, new Point((int)center.X, (int)center.Y), new Scalar(0, 0, 255), 4);
                             // 匹配点连线：只画内点（前 24 对），外点连线是噪声，画上去现场会误以为"连得越多越准"
                             int drawn = 0;
                             for (int i = 0; i < good.Count && drawn < 24; i++)
@@ -603,7 +603,7 @@ namespace VisionToolDemo.Vision.Tasks
                 {
                     var box = new Rect(maxLoc.X, maxLoc.Y, TemplateMat.Width, TemplateMat.Height);
                     Cv2.Rectangle(result, box, Found ? new Scalar(0, 255, 0) : new Scalar(0, 165, 255), 2, LineTypes.AntiAlias);
-                    Cv2.Circle(result, (int)center.X, (int)center.Y, 4, new Scalar(0, 0, 255), -1);
+                    MatDraw.Dot(result, new Point((int)center.X, (int)center.Y), new Scalar(0, 0, 255), 4);
                 }
 
                 string scoreText = double.IsNaN(FallbackScore) ? "—" : FallbackScore.ToString("F1");

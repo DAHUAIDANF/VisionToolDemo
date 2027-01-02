@@ -272,6 +272,37 @@ namespace VisionToolDemo.Vision
         }
 
         /// <summary>
+        /// 标记点（命中中心红点、特征点等）自适应实心点：半径按 <see cref="T"/> 折算。
+        ///
+        /// 为什么不能只把半径折到 1：`Cv2.Circle(r=1, -1)` 画出来是 3×3 的十字块，
+        /// 64×64 的 chip 在视觉页放大 11 倍后就是个 30 多像素的大红斑，还是会把目标糊住；
+        /// 折到 1 时改成 DrawMarker 落一个单像素点（size=1, thickness=1），放大后只是一粒小圆点。
+        /// </summary>
+        public static void Dot(Mat dst, OpenCvSharp.Point p, Scalar color, int radiusPx = 3)
+        {
+            if (dst == null || dst.Empty()) return;
+            int r = T(dst, Math.Max(1, radiusPx));
+            if (r <= 1)
+            {
+                // size=1 + thickness=1：只点亮落点本身那一个像素
+                Cv2.DrawMarker(dst, p, color, MarkerTypes.Cross, 1, 1, LineTypes.Link8);
+                return;
+            }
+            Cv2.Circle(dst, p, r, color, -1, LineTypes.AntiAlias);
+        }
+
+        /// <summary>
+        /// 标注线型：折算后只剩 1px 时用 Link8（不抗锯齿），否则 AntiAlias。
+        ///
+        /// 为什么：1px 的 AntiAlias 线两侧有半透明过渡像素，放大十几倍显示时视觉宽度翻倍、边缘发虚，
+        /// 正好是"框线糊住目标"的观感来源；同样 1px 的 Link8 线放大后是锐利的一像素线。
+        /// </summary>
+        public static LineTypes Style(Mat img, int widthPx)
+        {
+            return T(img, widthPx) <= 1 ? LineTypes.Link8 : LineTypes.AntiAlias;
+        }
+
+        /// <summary>
         /// `Cv2.PutText` 的签名兼容版本，内部走 GDI+（支持中文）。
         ///
         /// 为什么做成同签名：全项目 60+ 处绘图调用可以只改一个方法名，**坐标一处都不用动**。

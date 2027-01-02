@@ -111,7 +111,7 @@ namespace VisionToolDemo.Vision.Tasks
                     foreach (var circle in circles)
                     {
                         // 圆心画 2px 红点；圆轮廓画 2px 绿圈
-                        Cv2.Circle(dst, (Point)circle.Center, 2, Scalar.Red, -1);
+                        MatDraw.Dot(dst, (Point)circle.Center, Scalar.Red, 2);
                         Cv2.Circle(dst, (Point)circle.Center, (int)circle.Radius, Scalar.Green, MatDraw.T(dst, 2));
                     }
                 }

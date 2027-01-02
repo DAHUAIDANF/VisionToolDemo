@@ -208,7 +208,7 @@ namespace VisionToolDemo.Vision.Tasks
             {
                 Cv2.Circle(dst, (int)bestCenter.X, (int)bestCenter.Y, (int)Math.Round(bestRadius),
                     Scalar.Lime, MatDraw.T(dst, 2), LineTypes.AntiAlias);
-                Cv2.Circle(dst, (int)bestCenter.X, (int)bestCenter.Y, 4, Scalar.Red, -1);
+                MatDraw.Dot(dst, new Point((int)bestCenter.X, (int)bestCenter.Y), Scalar.Red, 4);
                 sb.AppendFormat("RANSAC拟合: 圆 圆心({0:F1},{1:F1}) 半径={2:F2}px 内点 {3}/{4} ({5:P0})",
                     bestCenter.X, bestCenter.Y, bestRadius, bestInliers, pts.Count, InlierRatio);
                 Center = bestCenter;
@@ -216,7 +216,7 @@ namespace VisionToolDemo.Vision.Tasks
             else
             {
                 DrawEllipse(dst, bestCenter, bestAxis1, bestAxis2, bestAngle, Scalar.Lime, 2);
-                Cv2.Circle(dst, (int)bestCenter.X, (int)bestCenter.Y, 4, Scalar.Red, -1);
+                MatDraw.Dot(dst, new Point((int)bestCenter.X, (int)bestCenter.Y), Scalar.Red, 4);
                 sb.AppendFormat("RANSAC拟合: 椭圆 中心({0:F1},{1:F1}) 长轴={2:F1} 短轴={3:F1} 角={4:F1}° 内点 {5}/{6} ({7:P0})",
                     bestCenter.X, bestCenter.Y, bestAxis1, bestAxis2, bestAngle, bestInliers, pts.Count, InlierRatio);
                 Center = bestCenter;

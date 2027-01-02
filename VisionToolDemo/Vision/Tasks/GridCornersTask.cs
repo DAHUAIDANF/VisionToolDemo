@@ -72,7 +72,7 @@ namespace VisionToolDemo.Vision.Tasks
                             new TermCriteria(CriteriaTypes.Eps | CriteriaTypes.Count, 30, 0.01));
                     }
                     foreach (var c in corners)
-                        Cv2.Circle(dst, (int)c.X, (int)c.Y, 3, new Scalar(0, 0, 255), -1);
+                        MatDraw.Dot(dst, new Point((int)c.X, (int)c.Y), new Scalar(0, 0, 255), 3);
                     Cv2.DrawChessboardCorners(dst, pattern, corners, ok);
                     CornerCount = corners.Length;
                     LastSummary = $"棋盘角点检测: 检出 {CornerCount} 个角点（{pattern.Width}×{pattern.Height}）";

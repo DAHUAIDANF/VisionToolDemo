@@ -95,9 +95,9 @@ namespace VisionToolDemo.Vision.Tasks
 
                         Cv2.Line(dst, far, start, Scalar.Cyan, MatDraw.T(dst, 1));
                         Cv2.Line(dst, far, end, Scalar.Cyan, MatDraw.T(dst, 1));
-                        Cv2.Circle(dst, start, 2, Scalar.LimeGreen, -1);
-                        Cv2.Circle(dst, end, 2, Scalar.LimeGreen, -1);
-                        Cv2.Circle(dst, far, 3, Scalar.Red, -1);
+                        MatDraw.Dot(dst, start, Scalar.LimeGreen, 2);
+                        MatDraw.Dot(dst, end, Scalar.LimeGreen, 2);
+                        MatDraw.Dot(dst, far, Scalar.Red, 3);
 
                         defectTotal++;
                         if (depth > maxDepth)

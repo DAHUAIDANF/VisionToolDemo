@@ -274,7 +274,7 @@ namespace VisionToolDemo.Vision.Tasks
                         new Point((int)innerCenter.X, (int)innerCenter.Y), Scalar.Magenta, MatDraw.T(dst, 1));
                 }
                 if (maxDev >= devThresh)
-                    Cv2.Circle(dst, worstPt, 10, Scalar.Red, MatDraw.T(dst, 2));
+                    Cv2.Circle(dst, worstPt, MatDraw.T(dst, 10), Scalar.Red, MatDraw.T(dst, 2));
 
                 // 关键数据写在图上，便于截图留档
                 string info = string.Format("R={0:F1}px 圆度={1:F3} 偏心={2}", Radius, Circularity,

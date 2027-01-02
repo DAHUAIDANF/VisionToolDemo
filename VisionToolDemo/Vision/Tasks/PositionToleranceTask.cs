@@ -106,7 +106,7 @@ namespace VisionToolDemo.Vision.Tasks
             DeviationPx = devPx;
             Tolerance = tolPx;
 
-            Cv2.Circle(dst, (int)actual.X, (int)actual.Y, 5, Scalar.Red, -1, LineTypes.AntiAlias);
+            Cv2.Circle(dst, (int)actual.X, (int)actual.Y, MatDraw.T(dst, 5), Scalar.Red, -1, LineTypes.AntiAlias);
             Cv2.Line(dst, (int)ideal.X, (int)ideal.Y, (int)actual.X, (int)actual.Y, Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             Cv2.Circle(dst, (int)ideal.X, (int)ideal.Y, (int)Math.Round(tolPx / 2), Scalar.Orange, MatDraw.T(dst, 1), LineTypes.AntiAlias);
 

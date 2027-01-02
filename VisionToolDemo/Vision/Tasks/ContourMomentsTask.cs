@@ -72,7 +72,7 @@ namespace VisionToolDemo.Vision.Tasks
                         firstCy = cyM;
                     }
                     kept++;
-                    Cv2.Circle(dst, new Point((int)cxM, (int)cyM), 4, Scalar.Red, -1);
+                    MatDraw.Dot(dst, new Point((int)cxM, (int)cyM), Scalar.Red, 4);
                 }
 
                 LastSummary = kept > 0

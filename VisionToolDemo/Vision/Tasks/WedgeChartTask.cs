@@ -174,7 +174,7 @@ namespace VisionToolDemo.Vision.Tasks
             if (outMode == 0)
             {
                 Cv2.Circle(dst, new Point(cx, cy), radius, Scalar.Yellow, MatDraw.T(dst, 1));
-                Cv2.Circle(dst, new Point(cx, cy), 3, Scalar.Cyan, -1);
+                MatDraw.Dot(dst, new Point(cx, cy), Scalar.Cyan, 3);
                 for (int d = 0; d < dirCount; d++)
                 {
                     if (double.IsNaN(mods[d])) continue;

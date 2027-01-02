@@ -290,15 +290,18 @@ namespace VisionToolDemo.Vision.Tasks
                 double ry = (hh[i] * cosT) - (hw[i] * sinT);
                 corners[i] = new Point((int)Math.Round(cx + rx), (int)Math.Round(cy + ry));
             }
+            // 框线：折算后 1px 时用不抗锯齿的细线（抗锯齿的 1px 线放大显示后视觉宽度翻倍、边缘发虚）
+            int lw = MatDraw.T(dst, 2);
+            LineTypes lt = MatDraw.Style(dst, 2);
             for (int i = 0; i < 4; i++)
-                Cv2.Line(dst, corners[i], corners[(i + 1) % 4], Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+                Cv2.Line(dst, corners[i], corners[(i + 1) % 4], Scalar.LimeGreen, lw, lt);
 
-            // 中心十字
-            int arm = Math.Max(6, (int)(Math.Min(w, h) / 3));
+            // 中心十字：臂长先按模板尺寸取，再按图像短边折算（64×64 图上 6px 臂长放大显示后是 68px 长的大十字，会把目标压住）
+            int arm = Math.Max(2, MatDraw.T(dst, Math.Max(6, (int)(Math.Min(w, h) / 3))));
             Cv2.Line(dst, new Point((int)(cx - arm), (int)cy), new Point((int)(cx + arm), (int)cy),
-                Scalar.Yellow, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+                Scalar.Yellow, lw, lt);
             Cv2.Line(dst, new Point((int)cx, (int)(cy - arm)), new Point((int)cx, (int)(cy + arm)),
-                Scalar.Yellow, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+                Scalar.Yellow, lw, lt);
 
             string text = $"angle={angleDeg:F1} score={score:F2}";
             Point tp = new((int)cx + 10, (int)cy - 10);

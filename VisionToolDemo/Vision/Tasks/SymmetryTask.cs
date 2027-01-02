@@ -129,7 +129,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (dev > maxDev)
                 {
                     maxDev = dev;
-                    Cv2.Circle(dst, p, 1, Scalar.Orange, MatDraw.T(dst, 1));
+                    Cv2.Circle(dst, p, MatDraw.T(dst, 1), Scalar.Orange, MatDraw.T(dst, 1));
                 }
             }
 
