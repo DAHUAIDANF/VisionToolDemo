@@ -34,7 +34,7 @@
 | CatalogPage | 6 | 74 | CatalogViewModel 214 | 达标 |
 | HelpPage | 7 | 23 | HelpViewModel 208 | 达标 |
 | **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
-| TrainPage（训练） | 20 | 1960 | TrainViewModel 168（薄） | 待迁移 |
+| **TrainPage（训练）** | **54** | **703**（原 1960） | **TrainViewModel 1536** | **第 2 批完成** |
 | AutomationPage（自动化） | 9 | 1974 | AutomationViewModel 116（薄） | 待迁移 |
 | PipelinePage（视觉流水线） | 9 | 3318 | PipelineViewModel 72（薄） | 待迁移（最大，最后做） |
 
@@ -43,11 +43,16 @@ View 只剩「装配 DataContext + 主题色点 + PasswordBox 中转 + Loaded/Un
 协议编解码（S7 地址→字节、接收区 HEX/UTF-8 展示）顺带从 code-behind 下沉到
 `Vision/External/PayloadCodec.cs`，可以单测。
 
+训练页这一批把 1960 行 code-behind 压到 703 行：训练/标注/配置/日志/断点全在 `TrainViewModel`，
+View 只剩「画布坐标换算 + 命中测试 + 鼠标三态 + Canvas 画框画曲线 + 混淆矩阵格子 + 缩略图滚动」。
+标注数据层（原来在 code-behind 里手写 JSON）下沉到 `Vision/Train/AnnotBox.cs`（数据模型）与
+`Vision/Train/AnnotDataset.cs`（标注.json 读写/增删/标签池），可以单测
+（`VisionToolDemo.Tests/AnnotDatasetTests.cs`，12 个用例）。
+
 ## 3. 分批计划（每批独立可编译、可验收）
 
 1. **采集与通信页** —— 已完成（本轮）。
-2. **训练页**（1960 行）：按「数据集扫描/标注增删改/训练任务」三块搬进 `TrainViewModel`，
-   标注画布（鼠标框选、框拖拽）留 View。
+2. **训练页** —— 已完成（原 1960 行 → 703 行）。
 3. **自动化页**（1974 行）：节点库筛选、流程校验、运行/停止/单步、录制回放搬进 `AutomationViewModel`，
    画布连线与拖拽留 View。
 4. **视觉流水线页**（3318 行，最大）：算子分类、算子链增删移、参数面板数据源、结果面板数据搬进 `PipelineViewModel`；
