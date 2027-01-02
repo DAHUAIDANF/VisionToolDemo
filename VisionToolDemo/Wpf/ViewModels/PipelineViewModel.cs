@@ -881,6 +881,9 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>整条链是否在跑</summary>
         public bool IsRunning => _chainRunning;
 
+        /// <summary>参数区上方三块附件面板（模板 / 模型 / 跟踪）的显示状态与按钮集合（U2：从 code-behind 搬到 VM）</summary>
+        public AttachmentPanelsViewModel Panels { get; } = new AttachmentPanelsViewModel();
+
         private List<ResultRow> _resultRows = new();
         /// <summary>结果面板的行（DataGrid 绑定）</summary>
         public List<ResultRow> ResultRows { get => _resultRows; private set => Set(ref _resultRows, value); }

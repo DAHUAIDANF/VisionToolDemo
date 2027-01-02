@@ -114,8 +114,11 @@ namespace VisionToolDemo.Wpf.Views
         /// <summary>参数面板 VM（U1b）：行模型/分组/ROI 补位/取值夹取与写回；行渲染交给 XAML 模板</summary>
         private readonly ViewModels.ParameterEditorViewModel ParamsVm;
 
-        /// <summary>当前参数面板正在编辑的那一步（"用图上框选填充 ROI"按钮要用；null=算子库预览）</summary>
+        /// <summary>当前参数面板正在编辑的那一步（"用图上框选填充 ROI"、附件面板按钮都要用；null=算子库预览）</summary>
         private ViewModels.PipelineViewModel.ChainStep _paramStep;
+
+        /// <summary>当前参数面板对应的算子实例（附件面板按钮点完要按它刷新状态行）</summary>
+        private IVisionTask _paramTask;
 
         /// <summary>工具条上的「中止」按钮（OnShown 时创建，运行中才可用）</summary>
         private Button _btnAbort;
@@ -486,29 +489,21 @@ namespace VisionToolDemo.Wpf.Views
             if (step == null)
             {
                 // 算子库模式：预览实例的参数（含模板/模型/跟踪区）
-                BuildParams(Vm.BrowserTask, Vm.BrowserValues, null);
-                BuildTemplateRow(null, Vm.BrowserTask);
-                BuildModelRow(null, Vm.BrowserTask);
-                BuildTrackRow(null, Vm.BrowserTask);
+                BuildParams(Vm.BrowserTask, Vm.BrowserValues, null);   // 内含 Panels.Load：模板/模型/跟踪面板一起刷
                 ParamRowsHost.IsEnabled = Vm.IsEngineer;
                 ParamHintHost.IsEnabled = Vm.IsEngineer;
-                TemplateHost.IsEnabled = Vm.IsEngineer;
-                ModelHost.IsEnabled = Vm.IsEngineer;
+                SetPanelsEnabled(Vm.IsEngineer);
                 ChainList.SelectedIndex = -1;
                 RenderView();
                 return;
             }
             var task = step.Task ??= VisionTaskRegistry.GetTask(step.OpName);   // 复用缓存实例（掩膜状态保留）
-            BuildParams(task, step.Values, step);
-            BuildTemplateRow(step, task);
-            BuildModelRow(step, task);
-            BuildTrackRow(step, task);
+            BuildParams(task, step.Values, step);   // 内含 Panels.Load
             // 操作员角色：参数/模板/模型区**只读**（显示保留，现场能看到当前设置，但改不动）。
             // 产线上操作员误改曝光/阈值/模板，几分钟就能让整条线判错，事后还查不出是谁改的。
             ParamRowsHost.IsEnabled = Vm.IsEngineer;
             ParamHintHost.IsEnabled = Vm.IsEngineer;
-            TemplateHost.IsEnabled = Vm.IsEngineer;
-            ModelHost.IsEnabled = Vm.IsEngineer;
+            SetPanelsEnabled(Vm.IsEngineer);
             RenderView();
         }
 
@@ -558,6 +553,10 @@ namespace VisionToolDemo.Wpf.Views
         private void BuildParams(IVisionTask task, int[] values, ChainStep step)
         {
             _paramStep = step;
+            _paramTask = task;
+
+            // 模板/模型/跟踪三块附件面板一起刷（原来由 BuildTemplateRow/BuildModelRow/BuildTrackRow 分别建）
+            Vm.Panels.Load(task, step);
             ParamHintHost.Children.Clear();
             ParamRowsHost.ItemsSource = null;
 
@@ -589,6 +588,109 @@ namespace VisionToolDemo.Wpf.Views
             view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ViewModels.ParamRowViewModel.Group)));
             view.Refresh();
             ParamRowsHost.ItemsSource = view;
+        }
+
+        /// <summary>操作员角色下附件面板只读（与参数区同权限口径）。</summary>
+        private void SetPanelsEnabled(bool enabled)
+        {
+            TemplateCard.IsEnabled = enabled;
+            ModelCard.IsEnabled = enabled;
+            TrackCard.IsEnabled = enabled;
+        }
+
+        /// <summary>
+        /// 附件面板按钮点击：按 Tag 里的动作种类分派。
+        /// 弹文件对话框、读图上的选区这些必须靠窗口/交互状态，所以停在 View；
+        /// "哪个算子该有哪些按钮"在 AttachmentPanelsViewModel 里（可单测）。
+        /// </summary>
+        private void PanelAction_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not ViewModels.PanelActionKind kind) return;
+
+            var step = _paramStep;
+            // 未加入链的浏览器预览算子：模板/模型/目标框都要挂在链里的步骤上，必须先提示加入链
+            if (step == null)
+            {
+                switch (kind)
+                {
+                    case ViewModels.PanelActionKind.导入模板:
+                    case ViewModels.PanelActionKind.用选区当模板:
+                    case ViewModels.PanelActionKind.清除模板:
+                        Warn("这个算子还没有加入算子链，模板会没处可挂。\n先在左侧列表双击（或选中后点「加入链」）把它加进去，再设模板。");
+                        break;
+                    case ViewModels.PanelActionKind.选择模型:
+                    case ViewModels.PanelActionKind.选择标签:
+                    case ViewModels.PanelActionKind.清除模型:
+                    case ViewModels.PanelActionKind.设主图为参考:
+                    case ViewModels.PanelActionKind.清除参考:
+                        Warn("这个算子还没有加入算子链，模型会没处可挂。\n先在左侧列表双击（或选中后点「加入链」）把它加进去，再加载模型。");
+                        break;
+                    default:
+                        Warn("这个算子还没有加入算子链，目标框会没处可挂。\n先在左侧列表双击（或选中后点「加入链」）把它加进去，再框选目标。");
+                        break;
+                }
+                return;
+            }
+
+            switch (kind)
+            {
+                case ViewModels.PanelActionKind.导入模板:
+                {
+                    var dlg = new OpenFileDialog { Title = "选择模板图", Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff|所有文件|*.*" };
+                    if (dlg.ShowDialog() != true) return;
+                    Vm.ImportTemplate(step, dlg.FileName);
+                    break;
+                }
+                case ViewModels.PanelActionKind.用选区当模板:
+                {
+                    var source = CurrentDisplayMat();      // 选区是在这张图上画的，就从它裁
+                    if (source == null || source.Empty()) { Warn("先打开一张图片"); return; }
+                    if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
+                    Vm.SetTemplateFromSelection(step, source, SelectionRectOn(source));
+                    break;
+                }
+                case ViewModels.PanelActionKind.清除模板:
+                    Vm.ClearTemplate(step);
+                    break;
+                case ViewModels.PanelActionKind.选择模型:
+                {
+                    var dlg = new OpenFileDialog { Title = "选择 ONNX 模型", Filter = "ONNX 模型|*.onnx|所有文件|*.*" };
+                    if (dlg.ShowDialog() != true) return;
+                    Vm.LoadDeepModel(step, dlg.FileName);
+                    break;
+                }
+                case ViewModels.PanelActionKind.选择标签:
+                {
+                    var dlg = new OpenFileDialog { Title = "选择标签文件（每行一个类别）", Filter = "文本|*.txt|所有文件|*.*" };
+                    if (dlg.ShowDialog() != true) return;
+                    Vm.LoadDeepLabels(step, dlg.FileName);
+                    break;
+                }
+                case ViewModels.PanelActionKind.清除模型:
+                    Vm.ClearDeepModel(step);
+                    break;
+                case ViewModels.PanelActionKind.设主图为参考:
+                    Vm.SetDeepReference(step);
+                    break;
+                case ViewModels.PanelActionKind.清除参考:
+                    Vm.ClearDeepReference(step);
+                    break;
+                case ViewModels.PanelActionKind.框选目标:
+                    if (!_hasSel || !MatAlive(_srcMat))
+                    {
+                        Warn("先在主图上用鼠标拖一个框框住目标（左键拖动），再点这里");
+                        return;
+                    }
+                    Vm.TrackSetTarget(step, SelectionRectOn(_srcMat));
+                    break;
+                case ViewModels.PanelActionKind.重置目标:
+                    Vm.TrackReset(step);
+                    break;
+            }
+
+            RefreshChain();
+            ChainList.SelectedItem = step;
+            Vm.Panels.Load(_paramTask, step);   // 状态行与按钮集合随模板/模型变化刷新
         }
 
         /// <summary>参数行里的「用图上框选填充 ROI」按钮：把图上框写进当前编辑步的 ROI 五位。</summary>
@@ -634,223 +736,6 @@ namespace VisionToolDemo.Wpf.Views
         }
 
         /// <summary>需要模板的算子：导入模板 / 用图上选区裁模板 / 清除</summary>
-        /// <summary>
-        /// 深度学习算子的模型行：
-        ///   · 深度学习推理：选择 .onnx 模型 + 标签文件（.txt 每行一个类别）；
-        ///   · 深度学习相似度：选择特征 .onnx 模型 + 「设当前主图为参考」/「清除参考」。
-        /// 与模板行同构：未加入链先提示；状态显示模型路径；失败当场 Warn。
-        /// </summary>
-        /// <summary>
-        /// 模型行：控件生成本身是视图职责，模型/标签文件的"能不能打开、状态文案、清空、设参考图"都在 VM。
-        /// 未加入链的预览算子没处挂模型，这里先拦下并提示（这是交互顺序，不是业务）。
-        /// </summary>
-        private void BuildModelRow(ChainStep step, IVisionTask task)
-        {
-            ModelHost.Children.Clear();
-            if (!ViewModels.PipelineViewModel.NeedsModelRow(task)) return;
-            bool isSim = task is Vision.Tasks.DeepSimTask;
-
-            var box = new Border
-            {
-                Style = (Style)FindResource("Card"),
-                Margin = new Thickness(0, 0, 0, 8),
-            };
-            var sp = new StackPanel();
-            sp.Children.Add(new TextBlock
-            {
-                Text = ViewModels.PipelineViewModel.ModelStatusText(task),
-                Style = (Style)FindResource("DimText"),
-                TextWrapping = TextWrapping.Wrap,
-            });
-
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            void AddBtn(string text, Action act)
-            {
-                var b = new Button { Content = text, Style = (Style)FindResource("FlatButton"), Margin = new Thickness(0, 0, 6, 0) };
-                b.Click += (_, _) =>
-                {
-                    // 未入链的浏览器预览算子：模型/标签要挂在链里的步骤上，必须提示先加入链
-                    if (step == null)
-                    {
-                        Warn("这个算子还没有加入算子链，模型会没处可挂。\n先在左侧列表双击（或选中后点「加入链」）把它加进去，再加载模型。");
-                        return;
-                    }
-                    act();
-                    RefreshChain();
-                    ChainList.SelectedItem = step;
-                    BuildModelRow(step, task);   // 刷新状态行
-                };
-                row.Children.Add(b);
-            }
-            AddBtn(isSim ? "选择特征模型(.onnx)…" : "选择模型(.onnx)…", () =>
-            {
-                var dlg = new OpenFileDialog { Title = "选择 ONNX 模型", Filter = "ONNX 模型|*.onnx|所有文件|*.*" };
-                if (dlg.ShowDialog() != true) return;
-                Vm.LoadDeepModel(step, dlg.FileName);
-            });
-            if (!isSim)
-                AddBtn("选择标签(.txt)…", () =>
-                {
-                    var dlg = new OpenFileDialog { Title = "选择标签文件（每行一个类别）", Filter = "文本|*.txt|所有文件|*.*" };
-                    if (dlg.ShowDialog() != true) return;
-                    Vm.LoadDeepLabels(step, dlg.FileName);
-                });
-            if (isSim)
-            {
-                // 深度学习相似度专属：设当前主图为参考 / 清除参考
-                AddBtn("设当前主图为参考", () => Vm.SetDeepReference(step));
-                AddBtn("清除参考", () => Vm.ClearDeepReference(step));
-            }
-            else if (!string.IsNullOrWhiteSpace((task as Vision.Tasks.DeepLearnTask)?.ModelPath))
-            {
-                AddBtn("清除模型", () => Vm.ClearDeepModel(step));
-            }
-
-            sp.Children.Add(row);
-            box.Child = sp;
-            ModelHost.Children.Add(box);
-        }
-
-        /// <summary>
-        /// 目标跟踪行：框选目标 / 重置 / 状态显示。跟踪器初始化与状态文案在 VM，
-        /// 这里只提供"选框 → 点按钮"的交互接线（选区坐标换算本来就在 View）。
-        /// </summary>
-        private void BuildTrackRow(ChainStep step, IVisionTask task)
-        {
-            TrackHost.Children.Clear();
-            if (!ViewModels.PipelineViewModel.NeedsTrackRow(task)) return;
-
-            var box = new Border
-            {
-                Style = (Style)FindResource("Card"),
-                Margin = new Thickness(0, 0, 0, 8),
-            };
-            var sp = new StackPanel();
-            sp.Children.Add(new TextBlock
-            {
-                Text = ViewModels.PipelineViewModel.TrackStatusText(task),
-                Style = (Style)FindResource("DimText"),
-                TextWrapping = TextWrapping.Wrap,
-            });
-
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            void AddBtn(string text, Action act)
-            {
-                var b = new Button { Content = text, Style = (Style)FindResource("FlatButton"), Margin = new Thickness(0, 0, 6, 0) };
-                b.Click += (_, _) =>
-                {
-                    if (step == null)
-                    {
-                        Warn("这个算子还没有加入算子链，目标框会没处可挂。\n先在左侧列表双击（或选中后点「加入链」）把它加进去，再框选目标。");
-                        return;
-                    }
-                    act();
-                    RefreshChain();
-                    ChainList.SelectedItem = step;
-                    BuildTrackRow(step, task);
-                };
-                row.Children.Add(b);
-            }
-            AddBtn("框选目标", () =>
-            {
-                if (!_hasSel || !MatAlive(_srcMat))
-                {
-                    Warn("先在主图上用鼠标拖一个框框住目标（左键拖动），再点这里");
-                    return;
-                }
-                Vm.TrackSetTarget(step, SelectionRectOn(_srcMat));
-            });
-            AddBtn("重置", () => Vm.TrackReset(step));
-
-            sp.Children.Add(row);
-            box.Child = sp;
-            TrackHost.Children.Add(box);
-        }
-
-        private void BuildTemplateRow(ChainStep step, IVisionTask task)
-        {
-            TemplateHost.Children.Clear();
-            if (task == null || !AutomationSupport.NeedsTemplate(task)) return;
-
-            var box = new Border
-            {
-                Style = (Style)FindResource("Card"),
-                Margin = new Thickness(0, 0, 0, 8),
-            };
-            var sp = new StackPanel();
-            var t = step?.Template;
-            sp.Children.Add(new TextBlock
-            {
-                Text = t == null || t.Empty() ? "这个算子需要模板/参考图（还没有）"
-                                              : string.Format("模板已就绪：{0}x{1}", t.Cols, t.Rows),
-                Style = (Style)FindResource("DimText"),
-            });
-
-            // 模板缩略图：光看尺寸数字没法确认"导进来的到底是不是我要找的那个东西"
-            if (t != null && !t.Empty())
-            {
-                var thumb = new Image
-                {
-                    Source = MatImage.ToThumbnail(t, 180),
-                    Stretch = Stretch.Uniform,
-                    MaxWidth = 180,
-                    MaxHeight = 120,
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    Margin = new Thickness(0, 6, 0, 0),
-                };
-                var frame = new Border
-                {
-                    Background = (Brush)FindResource("InputBg"),
-                    BorderBrush = (Brush)FindResource("Line"),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(3),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    Child = thumb,
-                    ToolTip = Ui.Tip("这就是当前模板图（按比例缩略显示）。\n缩略图与实际模板是同一张图，可直接确认内容对不对。"),
-                };
-                sp.Children.Add(frame);
-            }
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            void AddBtn(string text, Action act, Thickness margin)
-            {
-                var b = new Button { Content = text, Style = (Style)FindResource("FlatButton"), Margin = margin };
-                b.Click += (_, _) =>
-                {
-                    // 未加入链的浏览器预览算子：模板要挂在链里的步骤上，这里必须提示先加入链
-                    if (step == null)
-                    {
-                        Warn("这个算子还没有加入算子链，模板会没处可挂。\n先在左侧列表双击（或选中后点「加入链」）把它加进去，再设模板。");
-                        return;
-                    }
-                    act();
-                    RefreshChain();
-                    ChainList.SelectedItem = step;
-                };
-                row.Children.Add(b);
-            }
-            AddBtn("导入模板图…", () =>
-            {
-                var dlg = new OpenFileDialog { Title = "选择模板图", Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff|所有文件|*.*" };
-                if (dlg.ShowDialog() != true) return;
-                Vm.ImportTemplate(step, dlg.FileName);
-            }, new Thickness(0, 0, 6, 0));
-            AddBtn("用图上选区当模板", () =>
-            {
-                var source = CurrentDisplayMat();      // 选区是在这张图上画的，就从它裁
-                if (source == null || source.Empty()) { Warn("先打开一张图片"); return; }
-                if (!_hasSel) { Warn("先在图上拉一个框（左键拖动）"); return; }
-                var rect = SelectionRectOn(source);    // 归一化选区 → 该图像素
-                Vm.SetTemplateFromSelection(step, source, rect);
-            }, new Thickness(0, 0, 6, 0));
-            if (MatAlive(t))
-                AddBtn("清除模板", () => Vm.ClearTemplate(step), new Thickness(0));
-
-            sp.Children.Add(row);
-            box.Child = sp;
-            TemplateHost.Children.Add(box);
-        }
-
         private void Warn(string message)
         {
             SetStatus("提示：" + message);

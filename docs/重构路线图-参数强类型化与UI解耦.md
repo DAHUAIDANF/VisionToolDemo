@@ -229,7 +229,26 @@ public sealed class BlurTask : TypedVisionTask<BlurParams>
 
 **行数变化（实测）**：`PipelinePage.xaml.cs` 2614 → **2470 行**（−144）。删掉 `AddParamRow` 局部函数（约 170 行）、分组渲染循环与随之失去使用者的 `ParamValueLine`/`_syncing`。控件创建真正交给 XAML 后行数才降，这是 U1a 没做到的部分。
 
-### 6.3 风险与已知限制
+### 6.3 U2：模板 / 模型 / 跟踪三块附件面板（已完）
+
+- 盘点结论：**结果面板本来就已是 MVVM**（`ResultRows` / `ResultStats` / `ResultBrushKey` 都在 `PipelineViewModel`，XAML 里 `DataGrid` 直接绑定，code-behind 只剩 `ResultGrid_SelectionChanged` 把坐标行指到图上），所以原计划里"结果面板占 15%"这块不需要拆，硬拆只会把一次性选择逻辑搬来搬去。
+- 真正值得搬的是参数区上方三块同构的附件面板（模板 / 模型 / 跟踪）：原来 `BuildTemplateRow`(83 行) + `BuildModelRow`(66 行) + `BuildTrackRow`(51 行) 各自 `Clear()` 再手工建 `Border`/`StackPanel`/`TextBlock`/`Button`。
+- 新增 `Wpf/ViewModels/AttachmentPanelsViewModel.cs`：
+  - `PanelActionKind`（10 项：导入模板 / 用选区当模板 / 清除模板 / 选择模型 / 选择标签 / 清除模型 / 设主图为参考 / 清除参考 / 框选目标 / 重置目标）；
+  - `PanelAction { Text, Kind }` + `AttachmentPanel { Visible, StatusText, Thumbnail, HasThumbnail, Actions, Show/Hide }`；
+  - `AttachmentPanelsViewModel { Template, Model, Track, Load(task, step) }` —— "哪个算子该显示哪块、状态行怎么写、给哪些按钮" 全在这里，纯逻辑可单测。
+- XAML 侧三块面板改成静态 `Border`（`TemplateCard` / `ModelCard` / `TrackCard`），`Visibility` 绑 `Panels.X.Visible`，状态行绑 `StatusText`，缩略图绑 `Thumbnail` + `HasThumbnail`，按钮集合用 `ItemsControl` + `ItemTemplate`（`Tag="{Binding Kind}"`）。
+- code-behind 只剩 `PanelAction_Click` 一个分派：`step == null`（算子库预览）按动作种类给"先加入链"提示，否则弹 `OpenFileDialog` / 读图上选区 / 调 `Vm.Xxx(step)`，末尾 `RefreshChain()` + `Vm.Panels.Load(...)` 刷新状态行；`SetPanelsEnabled` 统一管操作员只读口径。
+- 文件对话框和选区真的必须留在 View（要窗口与交互状态），但这部分从 200 行控件拼装降到约 110 行分派。
+
+**行数变化（实测）**：`PipelinePage.xaml.cs` 2470 → **2355 行**（−115）。累计：2610 → 2355（−255）。
+
+### 6.4 目标口径修正（诚实结论）
+
+- 原定"code-behind < 1200 行"在不动画布交互的前提下**不可达**：画布交互（`View_MouseLeftButtonUp` 384 行 + `MouseLeftButtonDown` 170 + `MouseMove` 111 + `PreviewKeyDown` 44 = 709 行）与 `BuildGeomHint`(168 行) 属于必要视图逻辑，按原判断也应留 View。
+- 修正后的验收口径：**所有"能脱离窗口独立成立的逻辑"都不在 code-behind**（参数取值、面板按钮集合、判定与状态文案、链操作均已迁出），View 只剩"控件创建 + 事件分发 + 直接操作 Mat/画布"。按此口径，剩余可迁的只有链列表（U3）与对话框（U4），预计最终落在 1900~2100 行。
+
+### 6.5 风险与已知限制
 
 - `ParameterEditorViewModelTests`（7 个）只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端验证的是三工程编译（0 错误 0 警告）+ 四项静态检查通过，**用例执行结果待 CI 或本机确认**。
 - `ParamsVm` 是页面级单例：一次只服务一个算子的面板。多标签同时编辑不在当前 UI 模型内（原本也不支持），不引入新约束。

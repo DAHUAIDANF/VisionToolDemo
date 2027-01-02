@@ -254,9 +254,82 @@
                                Text="{Binding OpTitle}" />
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <StackPanel x:Name="TemplateHost" />
-                            <StackPanel x:Name="ModelHost" />
-                            <StackPanel x:Name="TrackHost" />
+                        <!-- 模板面板：结构固定（状态行 + 可选缩略图 + 一组扁平按钮）。
+                             显示条件、状态文字与按钮集合由 AttachmentPanelsViewModel 决定，这里只摆结构；
+                             按钮点击由 PanelAction_Click 按 Tag 里的动作种类分派。 -->
+                        <Border x:Name="TemplateCard" Style="{StaticResource Card}" Margin="0,0,0,8"
+                                Visibility="{Binding Panels.Template.Visible, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Panels.Template.StatusText}" Style="{StaticResource DimText}"
+                                           TextWrapping="Wrap" />
+                        <Border Visibility="{Binding Panels.Template.HasThumbnail, Converter={StaticResource BoolToVis}}"
+                                Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}"
+                                BorderThickness="1" CornerRadius="6" Padding="3"
+                                HorizontalAlignment="Left" Margin="0,6,0,0"
+                                ToolTip="这就是当前模板图（按比例缩略显示）。&#10;缩略图与实际模板是同一张图，可直接确认内容对不对。">
+                            <Image Source="{Binding Panels.Template.Thumbnail}" Stretch="Uniform" MaxWidth="180" MaxHeight="120" />
+                        </Border>
+                                <ItemsControl ItemsSource="{Binding Panels.Template.Actions}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Text}" Style="{StaticResource FlatButton}"
+                                                    Margin="0,0,6,0" Tag="{Binding Kind}" Click="PanelAction_Click" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <!-- 模型面板：结构固定（状态行 + 可选缩略图 + 一组扁平按钮）。
+                             显示条件、状态文字与按钮集合由 AttachmentPanelsViewModel 决定，这里只摆结构；
+                             按钮点击由 PanelAction_Click 按 Tag 里的动作种类分派。 -->
+                        <Border x:Name="ModelCard" Style="{StaticResource Card}" Margin="0,0,0,8"
+                                Visibility="{Binding Panels.Model.Visible, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Panels.Model.StatusText}" Style="{StaticResource DimText}"
+                                           TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding Panels.Model.Actions}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Text}" Style="{StaticResource FlatButton}"
+                                                    Margin="0,0,6,0" Tag="{Binding Kind}" Click="PanelAction_Click" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <!-- 跟踪面板：结构固定（状态行 + 可选缩略图 + 一组扁平按钮）。
+                             显示条件、状态文字与按钮集合由 AttachmentPanelsViewModel 决定，这里只摆结构；
+                             按钮点击由 PanelAction_Click 按 Tag 里的动作种类分派。 -->
+                        <Border x:Name="TrackCard" Style="{StaticResource Card}" Margin="0,0,0,8"
+                                Visibility="{Binding Panels.Track.Visible, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Panels.Track.StatusText}" Style="{StaticResource DimText}"
+                                           TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding Panels.Track.Actions}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Text}" Style="{StaticResource FlatButton}"
+                                                    Margin="0,0,6,0" Tag="{Binding Kind}" Click="PanelAction_Click" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                             <!-- 特殊算子的面板顶部说明与按钮（掩膜/涂抹/几何），由 code-behind 构建 -->
                             <StackPanel x:Name="ParamHintHost" />
 
