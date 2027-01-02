@@ -18,7 +18,7 @@ namespace VisionToolDemo.Wpf
     ///   · 自绘窗口边框（WindowChrome 代码设置，绕开 XAML 前向引用）；
     ///   · 按工作区开窗 / 更新状态栏 DPI 数字（PresentationSource 是视图操作）；
     ///   · 页面实例懒加载缓存与 PageHost 装配（页面是 View 类型，装配是视图行为）；
-    ///   · 标题栏拖动 / 双击最大化（DragMove 是视图操作）。
+    ///   · 标题栏拖动 / 双击最大化 / 右键系统菜单 / 边缘吸附（交给系统 HTCAPTION，见构造函数里的 WindowChrome）。
     /// </summary>
     public partial class MainWindow : Window
     {
@@ -42,12 +42,20 @@ namespace VisionToolDemo.Wpf
             // 自绘窗口边框（代码设置）：四边可缩放，顶部标题栏由应用绘制并跟随主题。
             // 不用 XAML 附加属性——Window 元素上的属性在 Window.Resources 解析之前求值，
             // StaticResource 前向引用自身资源会抛"无法找到资源 Wc"，且设计器会误报 XDG0045。
+            //
+            // CaptionHeight 从 0 改成 40（= 标题栏 Border 的实际高度，XAML 里已固定 Height="40"）：
+            // 0 表示"标题栏区域也归客户区"，于是拖动只能靠 DragMove()——它把 UI 线程塞进窗口移动的
+            // 消息循环里，窗口带大图（位图缓存）时拖着明显跟不上鼠标，双击最大化也得自己判 ClickCount。
+            // 给 40 之后 Windows 的 WM_NCHITTEST 直接返回 HTCAPTION：拖动、双击最大化/还原、右键
+            // 系统菜单全由系统处理，不占 UI 线程；标题栏里的按钮靠 WindowChrome.IsHitTestVisibleInChrome
+            // 单独放行（见 Styles.xaml 的 WinButton）。
             WindowChrome.SetWindowChrome(this, new WindowChrome
             {
-                CaptionHeight = 0,                       // 系统标题栏区域 = 0（我们自己画标题栏）
+                CaptionHeight = 40,
                 ResizeBorderThickness = new Thickness(6), // 四边 6px 边缘可拖拽缩放
                 GlassFrameThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(0),
+                UseAeroCaptionButtons = false,            // 系统按钮一个都不要（我们自绘了）
             });
 
             // 按工作区开窗（工作区已排除任务栏），并对小屏/大屏都给合理默认
@@ -250,36 +258,8 @@ namespace VisionToolDemo.Wpf
             }
         }
 
-        // ===================== 自绘标题栏（跟随主题）：拖动 / 双击最大化 =====================
-
-        /// <summary>标题栏按下：单击拖动窗口，双击最大化/还原</summary>
-        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            // 点标题栏上的系统按钮时不触发窗口拖动（按钮点击会冒泡到这里，直接 DragMove 会干扰按钮操作）
-            if (FindVisualAncestor<Button>(e.OriginalSource as DependencyObject) != null) return;
-
-            if (e.ClickCount == 2)
-            {
-                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-                return;
-            }
-            if (e.LeftButton == MouseButtonState.Pressed)
-            {
-                try { DragMove(); }
-                catch { /* 拖拽状态异常忽略（双击分支已处理） */ }
-            }
-        }
-
-        /// <summary>沿可视化树向上找指定类型的祖先（用于判断点击源是否在按钮上）</summary>
-        private static T FindVisualAncestor<T>(DependencyObject d) where T : DependencyObject
-        {
-            while (d != null)
-            {
-                if (d is T t) return t;
-                d = System.Windows.Media.VisualTreeHelper.GetParent(d);
-            }
-            return null;
-        }
+        // 标题栏拖动 / 双击最大化 / 右键系统菜单由 WindowChrome 的 CaptionHeight 交给系统处理，
+        // 这里不再有 DragMove 路径（DragMove 会阻塞 UI 线程，大图窗口拖动时跟不上鼠标）。
 
         /// <summary>状态栏文字：页面经此更新（转发到 ViewModel.Status，绑定自动刷新）</summary>
         public void SetStatus(string text) => _vm.Status = text ?? "";

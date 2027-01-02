@@ -8,6 +8,7 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Ideal">
 
+
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -23,9 +24,9 @@
         </Grid.RowDefinitions>
 
         <!-- ============ 自绘标题栏（颜色跟随主题：NavBg 动态资源） ============ -->
+        <!-- 高度固定 40 = WindowChrome.CaptionHeight，两者必须一致（见窗口头 WindowChrome 注释） -->
         <Border Grid.Row="0" Background="{DynamicResource NavBg}" BorderBrush="{DynamicResource Line}"
-                BorderThickness="0,0,0,1" Padding="10,0"
-                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                BorderThickness="0,0,0,1" Padding="10,0" Height="40">
             <!-- 标题栏用 Grid 三列定位：第 3 列右对齐 = 按钮固定钉在窗口右上角（DockPanel 依赖 Dock 附加属性，
                  个别环境/缩放下可能表现不一致，换成显式 Grid 列更确定）。 -->
             <Grid>

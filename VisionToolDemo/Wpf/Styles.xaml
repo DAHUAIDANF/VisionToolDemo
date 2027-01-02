@@ -196,6 +196,9 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+        <!-- 标题栏交给 WindowChrome 后，系统把整条 CaptionHeight 区域当窗口标题栏（WM_NCHITTEST=HTCAPTION），
+             按钮不标 IsHitTestVisibleInChrome 就点不到（点击全被当"拖窗口"） -->
+        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Button}">
