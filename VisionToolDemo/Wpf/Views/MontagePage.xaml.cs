@@ -25,6 +25,23 @@ namespace VisionToolDemo.Wpf.Views
             DataContext = _vm;
             ThemeUi.RefreshDots(ThemeDot0, ThemeDot1, ThemeDot2, ThemeDot3, ThemeDot4);
             ThemeManager.RegisterPage(this);
+            // 回车 = 提交：行/列/产品数都是 LostFocus 提交，填完直接敲回车没反应会让人以为软件没动
+            PreviewKeyDown += Page_PreviewKeyDown;
+        }
+
+        /// <summary>
+        /// 单行输入框里按回车：把焦点移到下一个控件，从而触发 LostFocus 提交。
+        ///
+        /// 为什么需要：行数/列数/产品数/筛选框都是 UpdateSourceTrigger=LostFocus，
+        /// 现场操作员改完数字习惯直接回车，回车不提交的话右边的「N 行 × M 列 = K 格」和格子数都不动，
+        /// 看上去就是"填了没用"（实机截图里出现过行数写着 5、说明还是 2 行 × 2 列）。
+        /// </summary>
+        private void Page_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            if (Keyboard.FocusedElement is not TextBox tb || tb.AcceptsReturn) return;
+            tb.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            e.Handled = true;
         }
 
         /// <summary>切到本页时：首次取图 + 按配置启动定时刷新</summary>

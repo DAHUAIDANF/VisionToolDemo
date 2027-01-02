@@ -150,7 +150,7 @@ namespace VisionToolDemo.Wpf.ViewModels
         /// <summary>每格缩略图的最大边长（像素）。按显示宽度 400 左右留了余量，放大时不糊。</summary>
         public const int ThumbMaxSide = 640;
 
-        private readonly string _configPath = MontageConfigFile.DefaultPath;
+        private readonly string _configPath;
         private DispatcherTimer _timer;
         private bool _busy;
         private int _rows = 2;
@@ -172,8 +172,15 @@ namespace VisionToolDemo.Wpf.ViewModels
         private bool _refreshQueued;      // 正在刷时又来了一轮流程：这一轮刷完再刷一次
         private bool _pendingRefresh;     // 页面不在前台时攒下的刷新请求
 
-        public MontageViewModel()
+        public MontageViewModel() : this(MontageConfigFile.DefaultPath) { }
+
+        /// <summary>
+        /// 指定配置文件的构造（测试专用）：单测会改行/列触发 SaveConfig，
+        /// 用现场路径就会把操作员的监视墙布局写坏，所以测试一律走临时文件。
+        /// </summary>
+        public MontageViewModel(string configPath)
         {
+            _configPath = string.IsNullOrWhiteSpace(configPath) ? MontageConfigFile.DefaultPath : configPath;
             RefreshCommand = new RelayCommand(_ => RefreshAll());
             BrowseDirCommand = new RelayCommand(_ => BrowseDir());
             OpenRootCommand = new RelayCommand(_ => OpenRoot());
@@ -280,7 +287,12 @@ namespace VisionToolDemo.Wpf.ViewModels
                 int v = Math.Clamp(value, 1, MontageConfigFile.MaxRows);
                 if (!Set(ref _rows, v)) return;
                 RebuildCells();
-                _cellCountText = DescribeCount();
+                // 走属性而不是直接赋字段：直接赋 _cellCountText 不触发 PropertyChanged，
+                // 界面上的"N 行 × M 列 = K 格"就停在初始值，跟旁边的行/列输入框对不上
+                CellCountText = DescribeCount();
+                // 底部的"已刷新 x/y 格 · 缺位号…"是上一轮的结果，重排后必须作废，
+                // 否则格子已经变成 10 个、状态栏还写着"0/8 格 · 缺位号 A1…D2"
+                Status = string.Format("已按 {0} 行 × {1} 列重排 {2} 格，点「刷新」取图", _rows, _columns, Cells.Count);
                 SaveConfig();
             }
         }
@@ -294,7 +306,8 @@ namespace VisionToolDemo.Wpf.ViewModels
                 int v = Math.Clamp(value, 1, MontageConfigFile.MaxColumns);
                 if (!Set(ref _columns, v)) return;
                 RebuildCells();
-                _cellCountText = DescribeCount();
+                CellCountText = DescribeCount();
+                Status = string.Format("已按 {0} 行 × {1} 列重排 {2} 格，点「刷新」取图", _rows, _columns, Cells.Count);
                 SaveConfig();
             }
         }
