@@ -1,0 +1,110 @@
+# MVVM 规范（VisionToolDemo）
+
+> 适用范围：`VisionToolDemo/Wpf/` 下所有 View（页面、窗口、对话框）。
+> 建立时间：2027-01-02。起因：设置页把"存图格式"的业务逻辑写进了 code-behind，用户用一个词纠正——「mvvm」；
+> 随后要求扩大到**整个项目**。
+
+## 1. 一条判定线
+
+> **界面看到什么（长得怎么样、鼠标怎么动）属于 View；界面背后的数据、状态、规则、持久化、命令属于 ViewModel。**
+
+| 内容 | 去处 |
+| --- | --- |
+| 业务状态、连接状态、开关标志 | ViewModel（属性 + `Set()` 通知） |
+| 设备/网络/文件/数据库访问 | ViewModel（内部 `Task.Run`，结果用 `OnUi` 回投） |
+| 配置读写与持久化（`CaptureConfig`、`access.json`、`imagesave.json`…） | ViewModel |
+| 权限闸门（工程师/操作员）、审计日志 | ViewModel |
+| 按钮动作 | ViewModel 的 `RelayCommand`，View 只写 `Command="{Binding XxxCommand}"` |
+| 状态提示文本（"正在连接…"、"读取失败：…"） | ViewModel 的属性，View 绑定 |
+| 每秒/定时刷新 | ViewModel 的 `DispatcherTimer`，View 只在 Loaded/Unloaded 里 Start/Stop |
+| 画布拖拽、连线、缩放、命中测试 | View（code-behind） |
+| 图像控件上的鼠标框选/标注绘制 | View |
+| 参数面板等"看数据决定长什么样"的动态控件构建 | View（数据从 VM 取） |
+| 主题色点点击、`ThemeUi`/`ThemeManager` 调用 | View |
+| `PasswordBox` 密码中转（WPF 不能绑定 `Password`） | View（`PasswordChanged` → VM 属性） |
+| 窗口级行为（`WindowChrome`、最大化、关闭确认） | View |
+
+## 2. 当前状态（实测）
+
+| 页面 | XAML 绑定名 | code-behind | ViewModel | 状态 |
+| --- | --- | --- | --- | --- |
+| MainWindow | 6 | — | MainWindowViewModel 97 | 达标 |
+| SettingsPage | 11 | 194 | SettingsViewModel 211 | 达标 |
+| HistoryPage | 9 | 147 | HistoryViewModel 258 | 达标 |
+| CatalogPage | 6 | 74 | CatalogViewModel 214 | 达标 |
+| HelpPage | 7 | 23 | HelpViewModel 208 | 达标 |
+| **CapturePage（采集与通信）** | **89** | **78**（原 1042） | **CaptureViewModel 1423** | **第 1 批完成** |
+| TrainPage（训练） | 20 | 1960 | TrainViewModel 168（薄） | 待迁移 |
+| AutomationPage（自动化） | 9 | 1974 | AutomationViewModel 116（薄） | 待迁移 |
+| PipelinePage（视觉流水线） | 9 | 3318 | PipelineViewModel 72（薄） | 待迁移（最大，最后做） |
+
+采集页这一批把 1042 行 code-behind 压到 78 行：业务全在 `CaptureViewModel`，
+View 只剩「装配 DataContext + 主题色点 + PasswordBox 中转 + Loaded/Unloaded 启停刷新」。
+协议编解码（S7 地址→字节、接收区 HEX/UTF-8 展示）顺带从 code-behind 下沉到
+`Vision/External/PayloadCodec.cs`，可以单测。
+
+## 3. 分批计划（每批独立可编译、可验收）
+
+1. **采集与通信页** —— 已完成（本轮）。
+2. **训练页**（1960 行）：按「数据集扫描/标注增删改/训练任务」三块搬进 `TrainViewModel`，
+   标注画布（鼠标框选、框拖拽）留 View。
+3. **自动化页**（1974 行）：节点库筛选、流程校验、运行/停止/单步、录制回放搬进 `AutomationViewModel`，
+   画布连线与拖拽留 View。
+4. **视觉流水线页**（3318 行，最大）：算子分类、算子链增删移、参数面板数据源、结果面板数据搬进 `PipelineViewModel`；
+   画布交互、参数控件生成留 View。
+
+每批完成的验收条件（三条全过才算完）：
+- `dotnet build` 0 error 0 warning（云端可验）；
+- `python3 tools/check_mvvm_bindings.py` 通过（每个 `{Binding}` 都能在对应 VM 找到）；
+- 该页 code-behind 里**没有**设备/网络/文件/配置读写代码（只剩视图职责）。
+
+## 4. 迁移配方（照这个顺序做，别跳）
+
+1. 读该页 `.xaml` 与 `.xaml.cs`，列出「控件名 → 用途」和「方法 → 做的事」。
+2. 建 `XxxViewModel : ViewModelBase`：先把**属性**建齐（文本框存 `string`，下拉框存 `int` 的 `SelectedIndex`，
+   布尔存 `bool`），状态文本建 `XxxText` 私有 set 属性。
+3. 把 `Collect()/LoadConfig()` 这类"批量读控件 / 批量写控件"改成"批量读属性 / 批量写属性"。
+4. 把每个 `BtnXxx_Click` 改成命令：`new RelayCommand(Method, () => CanXxx)`，字段保存实例以便
+   `RaiseCanExecuteChanged()`（**不要**用 `=> new RelayCommand(...)` 每次新建）。
+5. XAML：`Text/SelectedIndex/IsChecked/Visibility/Source` 全部改绑定；
+   `Visibility` 用 `<BooleanToVisibilityConverter x:Key="BoolToVis"/>` + `Converter={StaticResource BoolToVis}`；
+   `TextBox` 一律 `Mode=TwoWay, UpdateSourceTrigger=PropertyChanged`。
+6. code-behind 只留：`InitializeComponent()`、`DataContext = _vm`、主题色点、`PasswordBox` 中转、
+   `Loaded/Unloaded` 启停。**删掉所有 `x:Name` 的数据访问**。
+7. 跑 `python3 tools/check_mvvm_bindings.py`，再编译，再提交。
+
+## 5. 验收命令
+
+```bash
+# 绑定名静态校验（写错名字编译期不报错，运行时静默失效，必须靠它）
+python3 tools/check_mvvm_bindings.py
+
+# 已有的两项回归检查
+python3 tools/check_memory_leaks.py
+python3 tools/check_cn_putext.py
+```
+
+校验脚本的判定规则：
+- 只校验**页面级**绑定；`DataTemplate`、`HierarchicalDataTemplate`、`DataGrid.Columns`、
+  `DataGrid.*Style`、任意 `<Style>` 块里的 `{Binding}` 属于"条目作用域"（绑行对象），自动跳过；
+- View ↔ ViewModel 命名两种都认：`SettingsPage.xaml` ↔ `SettingsViewModel.cs`（去 Page 后缀优先）；
+- 找不到同名 VM 也算失败（说明业务还在 code-behind 里）。
+
+## 6. 允许的妥协（写清楚，别反复争论）
+
+- **`PasswordBox.Password` 不可绑定**：View 侧 `PasswordChanged` 写 VM 属性，VM 属性变化时同步回控件
+  （采集页 `MqttPwdBox`/`OpcPwdBox` 就是这么做的）。这是 WPF 安全设计导致的 MVVM 标准妥协。
+- **`ImageSource`/`BitmapSource` 放 VM**：预览图是"数据"，VM 里持有 `ImageSource` 属性、View 用
+  `Image Source="{Binding PreviewSource}"`，比"VM 发事件让 View 贴图"更少代码且可测。
+- **弹窗**：VM 里通过 `Ui.Notice/Confirm` 弹，项目既有先例（`SettingsViewModel`），不额外造 `IDialogService`。
+- **主题与窗口外观**：`ThemeUi`/`ThemeManager`/`WindowChrome` 全部留在 View。
+
+## 7. 踩过的坑（新增代码别重复）
+
+1. `{Binding Xxx}` 名字写错**编译不报错**，界面只是不更新 —— 每次改绑定都跑校验脚本。
+2. `DataTemplate` 里的 `{Binding Title}` 绑的是**条目对象**，不是页面 VM；校验脚本已排除，
+   但人也别把条目字段往 VM 上搬。
+3. XAML 属性值里出现中文时不要用英文双引号（`MC3000`），用「」。
+4. `TextBox` 默认 `LostFocus` 才提交 —— 命令里读属性会读到旧值，必须 `UpdateSourceTrigger=PropertyChanged`。
+5. VM 构造里若先调 `RefreshCommands()`，命令字段还没赋值 → 用 `?.` 防 NRE。
+6. `Cv2.ImEncode` 是 void + out；`ImageEncodingParam(ImwriteFlags.JpegQuality, q)`。

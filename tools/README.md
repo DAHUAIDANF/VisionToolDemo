@@ -69,3 +69,25 @@ tools\check_memory_leaks.bat --warn-only   :: 只报告不阻断
 
 基线在 `tools/memory_leak_baseline.txt`（格式 `规则码 :: 位置 :: 理由`，理由必须写清为什么可以不修）。
 问题修好后基线里那条会变成 `STALE`，提示删掉它——不删就等于永久豁免。
+
+---
+
+## check_mvvm_bindings.py —— XAML 绑定名校验
+
+**抓什么**：WPF 的 `{Binding Xxx}` 是运行时按名字解析的，名字写错**编译不报错**，
+界面只是悄悄不更新——这类回归肉眼极难发现（改了属性名忘了改 XAML、VM 重构漏字段）。
+
+**做什么**：把每个 `Wpf/Views/*.xaml`、`Wpf/MainWindow.xaml` 里的绑定名取出来，
+与同名 ViewModel（`XxxPage.xaml` ↔ `XxxViewModel.cs`，去 Page 后缀优先）的公开成员比对；
+找不到同名 VM 也算失败（说明业务还在 code-behind）。
+
+**作用域**：`DataTemplate` / `HierarchicalDataTemplate` / `DataGrid.Columns` /
+`DataGrid.*Style` / 任意 `<Style>` 块里的绑定属于"条目作用域"（绑行对象，不是页面 VM），自动跳过。
+
+```bat
+python tools\check_mvvm_bindings.py            :: 只报结论，有问题返回 1
+python tools\check_mvvm_bindings.py --verbose  :: 连带列出每个 View 的绑定名数量
+python3 tools/check_mvvm_bindings.py           :: Linux / CI
+```
+
+规范与分批迁移计划见 `docs/MVVM规范.md`。

@@ -9,6 +9,9 @@
                 <ResourceDictionary Source="/VisionToolDemo;component/Wpf/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- 布尔 → Visibility：参数行的显示/隐藏由 ViewModel 的 XxxRowVisible 控制 -->
+            <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
 
         </ResourceDictionary>
     </UserControl.Resources>
@@ -48,20 +51,20 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="相机类型" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox x:Name="CamTypeBox" Grid.Column="1" Width="150" SelectionChanged="CamTypeBox_SelectionChanged">
+                        <ComboBox x:Name="CamTypeBox" Grid.Column="1" Width="150" SelectedIndex="{Binding CamTypeIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="USB / 内置相机" />
                             <ComboBoxItem Content="海康 MVS" />
                             <ComboBoxItem Content="大恒 Galaxy" />
                         </ComboBox>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
-                            <Button x:Name="BtnCamConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnCamConnect_Click" />
-                            <Button x:Name="BtnCamDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnCamDisconnect_Click" />
-                            <Button x:Name="BtnCamGrab" Content="取一帧预览" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnCamGrab_Click" />
+                            <Button x:Name="BtnCamConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Command="{Binding ConnectCameraCommand}" />
+                            <Button x:Name="BtnCamDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding DisconnectCameraCommand}" />
+                            <Button x:Name="BtnCamGrab" Content="取一帧预览" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding GrabFrameCommand}" />
                         </StackPanel>
                     </Grid>
 
                     <!-- USB 参数行（相机类型=USB 时显示） -->
-                    <Grid x:Name="UsbRow" Margin="0,10,0,0">
+                    <Grid x:Name="UsbRow" Margin="0,10,0,0" Visibility="{Binding UsbRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -76,19 +79,19 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="索引" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <ComboBox x:Name="CamIndexBox" Grid.Column="1" Width="56" />
+                        <ComboBox x:Name="CamIndexBox" Grid.Column="1" Width="56" ItemsSource="{Binding CameraIndexOptions}" SelectedIndex="{Binding CamIndexIndex, Mode=TwoWay}" />
                         <TextBlock Text="后端" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="CamBackendBox" Grid.Column="3" Width="92">
+                        <ComboBox x:Name="CamBackendBox" Grid.Column="3" Width="92" SelectedIndex="{Binding CamBackendIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="DSHOW" />
                             <ComboBoxItem Content="MSMF" />
                             <ComboBoxItem Content="ANY" />
                         </ComboBox>
                         <TextBlock Text="宽" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="CamWBox" Grid.Column="5" Width="80" Text="0" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="CamWBox" Grid.Column="5" Width="80" Text="{Binding CamWidthText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="高" Style="{StaticResource DimText}" Grid.Column="6" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="CamHBox" Grid.Column="7" Width="80" Text="0" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="CamHBox" Grid.Column="7" Width="80" Text="{Binding CamHeightText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="帧率" Style="{StaticResource DimText}" Grid.Column="8" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="CamFpsBox" Grid.Column="9" Width="72" Text="0" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="CamFpsBox" Grid.Column="9" Width="72" Text="{Binding CamFpsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="（0=相机默认）" Style="{StaticResource FaintText}" Grid.Column="10" VerticalAlignment="Center" Margin="8,0,0,0" />
                     </Grid>
 
@@ -96,11 +99,11 @@
                             Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                             HorizontalAlignment="Left" MinWidth="240" MinHeight="120">
                         <StackPanel>
-                            <Image x:Name="PreviewImage" MaxWidth="460" MaxHeight="320" Stretch="Uniform" />
-                            <TextBlock x:Name="PreviewHint" Text="点击「取一帧预览」查看相机画面" Style="{StaticResource FaintText}" Margin="4" />
+                            <Image x:Name="PreviewImage" MaxWidth="460" MaxHeight="320" Stretch="Uniform" Source="{Binding PreviewSource}" />
+                            <TextBlock x:Name="PreviewHint" Text="{Binding PreviewHintText}" Style="{StaticResource FaintText}" Margin="4" />
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="CamStatus" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="相机未连接" />
+                    <TextBlock x:Name="CamStatus" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="{Binding CamStatusText}" />
                 </StackPanel>
             </Border>
 
@@ -115,22 +118,22 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="协议" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox x:Name="PlcTypeBox" Grid.Column="1" Width="170" SelectionChanged="PlcTypeBox_SelectionChanged">
+                        <ComboBox x:Name="PlcTypeBox" Grid.Column="1" Width="170" SelectedIndex="{Binding PlcTypeIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="Modbus TCP（以太网）" />
                             <ComboBoxItem Content="Modbus RTU（串口）" />
                             <ComboBoxItem Content="西门子 S7（TCP）" />
                             <ComboBoxItem Content="三菱 MC（TCP）" />
                         </ComboBox>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
-                            <Button x:Name="BtnPlcConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnPlcConnect_Click" />
-                            <Button x:Name="BtnPlcDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnPlcDisconnect_Click" />
-                            <Button x:Name="BtnPlcTest" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnPlcTest_Click" />
-                            <Button x:Name="BtnPlcWrite" Content="写入测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnPlcWrite_Click" />
+                            <Button x:Name="BtnPlcConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Command="{Binding ConnectPlcCommand}" />
+                            <Button x:Name="BtnPlcDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding DisconnectPlcCommand}" />
+                            <Button x:Name="BtnPlcTest" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding TestPlcReadCommand}" />
+                            <Button x:Name="BtnPlcWrite" Content="写入测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding TestPlcWriteCommand}" />
                         </StackPanel>
                     </Grid>
 
                     <!-- Modbus TCP 参数行 -->
-                    <Grid x:Name="TcpRow" Margin="0,10,0,0">
+                    <Grid x:Name="TcpRow" Margin="0,10,0,0" Visibility="{Binding TcpRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -140,15 +143,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="IP" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="PlcIpBox" Grid.Column="1" Width="130" Text="192.168.1.1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcIpBox" Grid.Column="1" Width="130" Text="{Binding PlcIp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="PlcPortBox" Grid.Column="3" Width="72" Text="502" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcPortBox" Grid.Column="3" Width="72" Text="{Binding PlcPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="单元ID" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="PlcUnitBox" Grid.Column="5" Width="64" Text="1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcUnitBox" Grid.Column="5" Width="64" Text="{Binding PlcUnitText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <!-- Modbus RTU 参数行 -->
-                    <Grid x:Name="RtuRow" Margin="0,10,0,0" Visibility="Collapsed">
+                    <Grid x:Name="RtuRow" Margin="0,10,0,0" Visibility="{Binding RtuRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -164,9 +167,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="串口" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="PlcComBox" Grid.Column="1" Width="80" Text="COM3" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcComBox" Grid.Column="1" Width="80" Text="{Binding PlcCom, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="波特率" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="PlcBaudBox" Grid.Column="3" Width="92">
+                        <ComboBox x:Name="PlcBaudBox" Grid.Column="3" Width="92" SelectedIndex="{Binding PlcBaudIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="9600" />
                             <ComboBoxItem Content="19200" />
                             <ComboBoxItem Content="38400" />
@@ -174,27 +177,27 @@
                             <ComboBoxItem Content="115200" />
                         </ComboBox>
                         <TextBlock Text="数据位" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="PlcDataBox" Grid.Column="5" Width="52">
+                        <ComboBox x:Name="PlcDataBox" Grid.Column="5" Width="52" SelectedIndex="{Binding PlcDataIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="7" />
                             <ComboBoxItem Content="8" />
                         </ComboBox>
                         <TextBlock Text="校验" Style="{StaticResource DimText}" Grid.Column="6" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="PlcParityBox" Grid.Column="7" Width="72">
+                        <ComboBox x:Name="PlcParityBox" Grid.Column="7" Width="72" SelectedIndex="{Binding PlcParityIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="无" />
                             <ComboBoxItem Content="奇校验" />
                             <ComboBoxItem Content="偶校验" />
                         </ComboBox>
                         <TextBlock Text="停止位" Style="{StaticResource DimText}" Grid.Column="8" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="PlcStopBox" Grid.Column="9" Width="52">
+                        <ComboBox x:Name="PlcStopBox" Grid.Column="9" Width="52" SelectedIndex="{Binding PlcStopIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="1" />
                             <ComboBoxItem Content="2" />
                         </ComboBox>
                         <TextBlock Text="从站" Style="{StaticResource DimText}" Grid.Column="10" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="PlcSlaveBox" Grid.Column="11" Width="64" Text="1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcSlaveBox" Grid.Column="11" Width="64" Text="{Binding PlcSlaveText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <!-- 西门子 S7 参数行 -->
-                    <Grid x:Name="S7Row" Margin="0,10,0,0" Visibility="Collapsed">
+                    <Grid x:Name="S7Row" Margin="0,10,0,0" Visibility="{Binding S7RowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -206,17 +209,17 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="IP" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="S7IpBox" Grid.Column="1" Width="130" Text="192.168.0.1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="S7IpBox" Grid.Column="1" Width="130" Text="{Binding S7Ip, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="S7PortBox" Grid.Column="3" Width="72" Text="102" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="S7PortBox" Grid.Column="3" Width="72" Text="{Binding S7PortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="机架" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="S7RackBox" Grid.Column="5" Width="60" Text="0" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="S7RackBox" Grid.Column="5" Width="60" Text="{Binding S7RackText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="槽" Style="{StaticResource DimText}" Grid.Column="6" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="S7SlotBox" Grid.Column="7" Width="60" Text="1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="S7SlotBox" Grid.Column="7" Width="60" Text="{Binding S7SlotText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <!-- 三菱 MC 参数行 -->
-                    <Grid x:Name="McRow" Margin="0,10,0,0" Visibility="Collapsed">
+                    <Grid x:Name="McRow" Margin="0,10,0,0" Visibility="{Binding McRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -224,9 +227,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="IP" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="McIpBox" Grid.Column="1" Width="140" Text="192.168.3.250" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="McIpBox" Grid.Column="1" Width="140" Text="{Binding McIp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="McPortBox" Grid.Column="3" Width="72" Text="6000" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="McPortBox" Grid.Column="3" Width="72" Text="{Binding McPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <!-- 读写测试参数行 -->
@@ -239,15 +242,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="地址" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="PlcAddrBox" Grid.Column="1" Width="160" Text="0" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcAddrBox" Grid.Column="1" Width="160" Text="{Binding PlcAddr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="值" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="PlcValBox" Grid.Column="3" Width="110" Text="0" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="PlcValBox" Grid.Column="3" Width="110" Text="{Binding PlcVal, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock x:Name="PlcAddrHint" Style="{StaticResource FaintText}" Grid.Column="4" VerticalAlignment="Center" Margin="8,0,0,0"
-                                   Text="Modbus: 地址 0~65535；S7: DB1.DBW0 / MW20；MC: D100 / M10" TextWrapping="Wrap" />
+                                   Text="{Binding PlcAddrHintText}" TextWrapping="Wrap" />
                     </Grid>
 
-                    <TextBlock x:Name="PlcTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="（未测试）" TextWrapping="Wrap" />
-                    <TextBlock x:Name="PlcStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="PLC 未连接" />
+                    <TextBlock x:Name="PlcTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="{Binding PlcTestText}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="PlcStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="{Binding PlcStatusText}" />
                 </StackPanel>
             </Border>
 
@@ -262,20 +265,20 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="类型" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox x:Name="GenTypeBox" Grid.Column="1" Width="110" SelectionChanged="GenTypeBox_SelectionChanged">
+                        <ComboBox x:Name="GenTypeBox" Grid.Column="1" Width="110" SelectedIndex="{Binding GenTypeIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="TCP" />
                             <ComboBoxItem Content="UDP" />
                             <ComboBoxItem Content="串口" />
                         </ComboBox>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
-                            <Button x:Name="BtnGenConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnGenConnect_Click" />
-                            <Button x:Name="BtnGenDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnGenDisconnect_Click" />
-                            <Button x:Name="BtnGenSend" Content="发送" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnGenSend_Click" />
+                            <Button x:Name="BtnGenConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Command="{Binding ConnectGenericCommand}" />
+                            <Button x:Name="BtnGenDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding DisconnectGenericCommand}" />
+                            <Button x:Name="BtnGenSend" Content="发送" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding SendGenericCommand}" />
                         </StackPanel>
                     </Grid>
 
                     <!-- TCP 参数 -->
-                    <Grid x:Name="GenTcpRow" Margin="0,10,0,0">
+                    <Grid x:Name="GenTcpRow" Margin="0,10,0,0" Visibility="{Binding GenTcpRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -283,13 +286,13 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="IP" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="GenTcpIpBox" Grid.Column="1" Width="130" Text="127.0.0.1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="GenTcpIpBox" Grid.Column="1" Width="130" Text="{Binding GenTcpIp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="GenTcpPortBox" Grid.Column="3" Width="72" Text="1024" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="GenTcpPortBox" Grid.Column="3" Width="72" Text="{Binding GenTcpPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <!-- UDP 参数 -->
-                    <Grid x:Name="GenUdpRow" Margin="0,10,0,0" Visibility="Collapsed">
+                    <Grid x:Name="GenUdpRow" Margin="0,10,0,0" Visibility="{Binding GenUdpRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -297,13 +300,13 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="IP" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="GenUdpIpBox" Grid.Column="1" Width="130" Text="127.0.0.1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="GenUdpIpBox" Grid.Column="1" Width="130" Text="{Binding GenUdpIp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="GenUdpPortBox" Grid.Column="3" Width="72" Text="5000" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="GenUdpPortBox" Grid.Column="3" Width="72" Text="{Binding GenUdpPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <!-- 串口参数 -->
-                    <Grid x:Name="GenSerialRow" Margin="0,10,0,0" Visibility="Collapsed">
+                    <Grid x:Name="GenSerialRow" Margin="0,10,0,0" Visibility="{Binding GenSerialRowVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -317,9 +320,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="串口" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="GenComBox" Grid.Column="1" Width="80" Text="COM3" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="GenComBox" Grid.Column="1" Width="80" Text="{Binding GenCom, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="波特率" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="GenBaudBox" Grid.Column="3" Width="92">
+                        <ComboBox x:Name="GenBaudBox" Grid.Column="3" Width="92" SelectedIndex="{Binding GenBaudIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="9600" />
                             <ComboBoxItem Content="19200" />
                             <ComboBoxItem Content="38400" />
@@ -327,18 +330,18 @@
                             <ComboBoxItem Content="115200" />
                         </ComboBox>
                         <TextBlock Text="数据位" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="GenDataBox" Grid.Column="5" Width="52">
+                        <ComboBox x:Name="GenDataBox" Grid.Column="5" Width="52" SelectedIndex="{Binding GenDataIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="7" />
                             <ComboBoxItem Content="8" />
                         </ComboBox>
                         <TextBlock Text="校验" Style="{StaticResource DimText}" Grid.Column="6" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="GenParityBox" Grid.Column="7" Width="72">
+                        <ComboBox x:Name="GenParityBox" Grid.Column="7" Width="72" SelectedIndex="{Binding GenParityIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="无" />
                             <ComboBoxItem Content="奇校验" />
                             <ComboBoxItem Content="偶校验" />
                         </ComboBox>
                         <TextBlock Text="停止位" Style="{StaticResource DimText}" Grid.Column="8" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="GenStopBox" Grid.Column="9" Width="52">
+                        <ComboBox x:Name="GenStopBox" Grid.Column="9" Width="52" SelectedIndex="{Binding GenStopIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="1" />
                             <ComboBoxItem Content="2" />
                         </ComboBox>
@@ -351,16 +354,16 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <CheckBox x:Name="GenHexBox" Content="HEX" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg}" />
+                        <CheckBox x:Name="GenHexBox" Content="HEX" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg}" IsChecked="{Binding GenHex, Mode=TwoWay}" />
                         <TextBox x:Name="GenSendBox" Grid.Column="1" Height="30" VerticalContentAlignment="Center"
-                                 Text="Hello" ToolTip="要发送的内容：勾选 HEX 时按空格分隔十六进制（如 01 03 00 00 00 01），否则按 UTF-8 文本发送" />
-                        <TextBlock x:Name="GenRecvHint" Grid.Column="2" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="10,0,0,0" Text="未接收" />
+                                 Text="{Binding GenSendText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="要发送的内容：勾选 HEX 时按空格分隔十六进制（如 01 03 00 00 00 01），否则按 UTF-8 文本发送" />
+                        <TextBlock x:Name="GenRecvHint" Grid.Column="2" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="10,0,0,0" Text="{Binding GenRecvHintText}" />
                     </Grid>
                     <Border Margin="0,8,0,0" Padding="6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                             MinHeight="72" HorizontalAlignment="Stretch">
-                        <TextBlock x:Name="GenRecvBox" Style="{StaticResource FaintText}" Text="（接收区：发送后显示对方响应，HEX 显示，UTF-8 可读部分同时标注）" TextWrapping="Wrap" />
+                        <TextBlock x:Name="GenRecvBox" Style="{StaticResource FaintText}" Text="{Binding GenRecvText}" TextWrapping="Wrap" />
                     </Border>
-                    <TextBlock x:Name="GenStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="通用通信未连接" />
+                    <TextBlock x:Name="GenStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="{Binding GenStatusText}" />
                 </StackPanel>
             </Border>
 
@@ -380,15 +383,15 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="服务器" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="MqttHostBox" Grid.Column="1" Width="130" Text="127.0.0.1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="MqttHostBox" Grid.Column="1" Width="130" Text="{Binding MqttHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="端口" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
-                        <TextBox x:Name="MqttPortBox" Grid.Column="3" Width="66" Text="1883" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="MqttPortBox" Grid.Column="3" Width="66" Text="{Binding MqttPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="客户端ID" Style="{StaticResource DimText}" Grid.Column="4" VerticalAlignment="Center" Margin="10,0,4,0" />
-                        <TextBox x:Name="MqttClientIdBox" Grid.Column="5" Width="170" Text="" VerticalContentAlignment="Center"
+                        <TextBox x:Name="MqttClientIdBox" Grid.Column="5" Width="170" Text="{Binding MqttClientId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
                                  ToolTip="留空则自动生成（机器名+进程号）；同一 broker 下多个客户端不能重名" />
                         <TextBlock Text="用户名" Style="{StaticResource DimText}" Grid.Column="6" VerticalAlignment="Center" Margin="10,0,4,0" />
                         <StackPanel Grid.Column="7" Orientation="Horizontal">
-                            <TextBox x:Name="MqttUserBox" Width="100" VerticalContentAlignment="Center" />
+                            <TextBox x:Name="MqttUserBox" Width="100" VerticalContentAlignment="Center" Text="{Binding MqttUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <PasswordBox x:Name="MqttPwdBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center"
                                          ToolTip="密码。明文保存在 capture.json，产线机请限制目录权限" />
                         </StackPanel>
@@ -404,18 +407,18 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="订阅主题" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="MqttTopicBox" Grid.Column="1" Width="240" Text="vision/line1/data" VerticalContentAlignment="Center"
+                        <TextBox x:Name="MqttTopicBox" Grid.Column="1" Width="240" Text="{Binding MqttTopic, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
                                  ToolTip="订阅主题过滤器，可含 + / # 通配，如 车间/+/温度" />
                         <TextBlock Text="QoS" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <ComboBox x:Name="MqttQosBox" Grid.Column="3" Width="130">
+                        <ComboBox x:Name="MqttQosBox" Grid.Column="3" Width="130" SelectedIndex="{Binding MqttQosIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="0 最多一次" />
                             <ComboBoxItem Content="1 至少一次" />
                         </ComboBox>
                         <CheckBox x:Name="MqttTlsBox" Grid.Column="4" Content="TLS 加密" VerticalAlignment="Center" Margin="12,0,0,0"
-                                  ToolTip="服务端开启 TLS（8883 端口）时勾选；内网明文 1883 不要勾" />
+                                  ToolTip="服务端开启 TLS（8883 端口）时勾选；内网明文 1883 不要勾" IsChecked="{Binding MqttTls, Mode=TwoWay}" />
                         <StackPanel Grid.Column="5" Orientation="Horizontal" Margin="12,0,0,0">
-                            <Button x:Name="BtnMqttConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnMqttConnect_Click" />
-                            <Button x:Name="BtnMqttDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnMqttDisconnect_Click" />
+                            <Button x:Name="BtnMqttConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Command="{Binding ConnectMqttCommand}" />
+                            <Button x:Name="BtnMqttDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding DisconnectMqttCommand}" />
                         </StackPanel>
                     </Grid>
 
@@ -428,17 +431,17 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="发布主题" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="MqttPubTopicBox" Grid.Column="1" Width="200" Text="vision/line1/result" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="MqttPubTopicBox" Grid.Column="1" Width="200" Text="{Binding MqttPubTopic, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="内容" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
-                        <TextBox x:Name="MqttPubPayloadBox" Grid.Column="3" Width="180" Text="OK" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="MqttPubPayloadBox" Grid.Column="3" Width="180" Text="{Binding MqttPubPayload, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
-                            <Button x:Name="BtnMqttPublish" Content="发布测试" Style="{StaticResource FlatButton}" Height="30" Click="BtnMqttPublish_Click" />
-                            <Button x:Name="BtnMqttRead" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnMqttRead_Click" />
+                            <Button x:Name="BtnMqttPublish" Content="发布测试" Style="{StaticResource FlatButton}" Height="30" Command="{Binding PublishMqttCommand}" />
+                            <Button x:Name="BtnMqttRead" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding ReadMqttCommand}" />
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock x:Name="MqttTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="（未测试）" TextWrapping="Wrap" />
-                    <TextBlock x:Name="MqttStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="MQTT 未连接" />
+                    <TextBlock x:Name="MqttTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="{Binding MqttTestText}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="MqttStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="{Binding MqttStatusText}" />
                 </StackPanel>
             </Border>
 
@@ -455,16 +458,16 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="端点" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="OpcUrlBox" Grid.Column="1" Width="250" Text="opc.tcp://127.0.0.1:4840" VerticalContentAlignment="Center"
+                        <TextBox x:Name="OpcUrlBox" Grid.Column="1" Width="250" Text="{Binding OpcUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
                                  ToolTip="必须以 opc.tcp:// 开头，端口默认 4840" />
                         <TextBlock Text="用户名" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
                         <StackPanel Grid.Column="3" Orientation="Horizontal">
-                            <TextBox x:Name="OpcUserBox" Width="100" VerticalContentAlignment="Center" ToolTip="留空=匿名登录" />
+                            <TextBox x:Name="OpcUserBox" Width="100" VerticalContentAlignment="Center" ToolTip="留空=匿名登录" Text="{Binding OpcUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <PasswordBox x:Name="OpcPwdBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" />
                         </StackPanel>
                         <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="12,0,0,0">
-                            <Button x:Name="BtnOpcConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnOpcConnect_Click" />
-                            <Button x:Name="BtnOpcDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnOpcDisconnect_Click" />
+                            <Button x:Name="BtnOpcConnect" Content="连接" Style="{StaticResource PrimaryButton}" Height="30" Command="{Binding ConnectOpcCommand}" />
+                            <Button x:Name="BtnOpcDisconnect" Content="断开" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding DisconnectOpcCommand}" />
                         </StackPanel>
                     </Grid>
 
@@ -477,19 +480,19 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="节点标识" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="OpcNodeBox" Grid.Column="1" Width="230" Text="ns=2;s=通道1.温度" VerticalContentAlignment="Center"
+                        <TextBox x:Name="OpcNodeBox" Grid.Column="1" Width="230" Text="{Binding OpcNode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
                                  ToolTip="如 ns=2;s=通道1.温度 / ns=2;i=1001 / i=85" />
                         <TextBlock Text="写入值" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,4,0" />
-                        <TextBox x:Name="OpcWriteValBox" Grid.Column="3" Width="120" Text="0" VerticalContentAlignment="Center"
+                        <TextBox x:Name="OpcWriteValBox" Grid.Column="3" Width="120" Text="{Binding OpcWriteVal, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
                                  ToolTip="按节点真实数据类型自动转换（Int32/Float/布尔/字符串…）" />
                         <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
-                            <Button x:Name="BtnOpcRead" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Click="BtnOpcRead_Click" />
-                            <Button x:Name="BtnOpcWrite" Content="写入测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Click="BtnOpcWrite_Click" />
+                            <Button x:Name="BtnOpcRead" Content="读取测试" Style="{StaticResource FlatButton}" Height="30" Command="{Binding ReadOpcCommand}" />
+                            <Button x:Name="BtnOpcWrite" Content="写入测试" Style="{StaticResource FlatButton}" Height="30" Margin="6,0,0,0" Command="{Binding WriteOpcCommand}" />
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock x:Name="OpcTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="（未测试）" TextWrapping="Wrap" />
-                    <TextBlock x:Name="OpcStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="OPC UA 未连接" />
+                    <TextBlock x:Name="OpcTestResult" Style="{StaticResource FaintText}" Margin="0,8,0,0" Text="{Binding OpcTestText}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="OpcStatus" Style="{StaticResource FaintText}" Margin="0,6,0,0" Text="{Binding OpcStatusText}" />
                 </StackPanel>
             </Border>
 
@@ -506,18 +509,18 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="超时（毫秒）" Style="{StaticResource DimText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <TextBox x:Name="TimeoutBox" Grid.Column="1" Width="90" Text="1500" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="TimeoutBox" Grid.Column="1" Width="90" Text="{Binding TimeoutText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                         <TextBlock Text="自动重试" Style="{StaticResource DimText}" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox x:Name="RetryBox" Grid.Column="3" Width="64" Text="1" VerticalContentAlignment="Center" />
+                        <TextBox x:Name="RetryBox" Grid.Column="3" Width="64" Text="{Binding RetryText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button x:Name="BtnSaveCfg" Content="保存配置" Style="{StaticResource PrimaryButton}" Click="BtnSaveCfg_Click" />
-                        <Button x:Name="BtnLoadCfg" Content="恢复默认" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Click="BtnLoadCfg_Click" />
-                        <Button x:Name="BtnCommLog" Content="通信日志" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Click="BtnCommLog_Click" />
-                        <Button x:Name="BtnCommLogClear" Content="清空日志" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Click="BtnCommLogClear_Click" />
-                        <TextBlock x:Name="CfgStatus" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="12,0,0,0" Text="" />
+                        <Button x:Name="BtnSaveCfg" Content="保存配置" Style="{StaticResource PrimaryButton}" Command="{Binding SaveConfigCommand}" />
+                        <Button x:Name="BtnLoadCfg" Content="恢复默认" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Command="{Binding ResetConfigCommand}" />
+                        <Button x:Name="BtnCommLog" Content="通信日志" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Command="{Binding ShowCommLogCommand}" />
+                        <Button x:Name="BtnCommLogClear" Content="清空日志" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Command="{Binding ClearCommLogCommand}" />
+                        <TextBlock x:Name="CfgStatus" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding CfgStatusText}" />
                     </StackPanel>
-                    <TextBlock x:Name="CommLogTail" Style="{StaticResource FaintText}" Margin="0,8,0,0" TextWrapping="Wrap" Text="" />
+                    <TextBlock x:Name="CommLogTail" Style="{StaticResource FaintText}" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding CommLogText}" />
                     <TextBlock Style="{StaticResource FaintText}" Margin="0,10,0,0" TextWrapping="Wrap"
                                Text="配置自动保存到 %APPDATA%\VisionToolDemo\capture.json。海康/大恒相机需先安装厂商 SDK（MVS / Galaxy），装好即用；串口（Modbus RTU / 通用串口）仅 Windows 可用；S7 / MC 按官方协议标准实现，未接真实 PLC 时先用测试工具核对。连接状态供「相机取图」「PLC读取/写入」节点与相关视觉算子共享。" />
                 </StackPanel>
