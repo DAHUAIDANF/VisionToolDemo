@@ -305,7 +305,7 @@ namespace VisionToolDemo.Vision.Tasks
             double ey = cy + (t * dirY);
             Point p1 = new((int)(ex + (nX * bandHalf)), (int)(ey + (nY * bandHalf)));
             Point p2 = new((int)(ex - (nX * bandHalf)), (int)(ey - (nY * bandHalf)));
-            Cv2.Line(dst, p1, p2, color, 2, LineTypes.AntiAlias);
+            Cv2.Line(dst, p1, p2, color, MatDraw.T(dst, 2), LineTypes.AntiAlias);
         }
 
         /// <summary>双线性插值采样，获得亚像素灰度值</summary>

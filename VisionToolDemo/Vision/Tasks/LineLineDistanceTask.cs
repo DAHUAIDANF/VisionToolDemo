@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Newtonsoft.Json;
 using OpenCvSharp;
 
@@ -129,9 +129,9 @@ namespace VisionToolDemo.Vision.Tasks
             int py = (int)Math.Round(my);
 
             // —— 绘制：两条线（青/黄）、中点到第2线的垂线与垂足（绿）、距离文本（白字黑边） ——
-            Cv2.Line(dst, Line1P1, Line1P2, Scalar.Cyan, 1, LineTypes.AntiAlias);
-            Cv2.Line(dst, Line2P1, Line2P2, Scalar.Yellow, 1, LineTypes.AntiAlias);
-            Cv2.Line(dst, new Point(px, py), new Point(fx, fy), Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+            Cv2.Line(dst, Line1P1, Line1P2, Scalar.Cyan, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Line(dst, Line2P1, Line2P2, Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Line(dst, new Point(px, py), new Point(fx, fy), Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
             Cv2.Circle(dst, fx, fy, 3, Scalar.LimeGreen, -1, LineTypes.AntiAlias);
 
             string text = IsParallel ? $"d={dist:F1}px" : $"d={dist:F1}px ang={angle:F1}";

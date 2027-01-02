@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -189,7 +189,7 @@ namespace VisionToolDemo.Vision.Tasks
                     int bw = stats.At<int>(i, (int)ConnectedComponentsTypes.Width);
                     int bh = stats.At<int>(i, (int)ConnectedComponentsTypes.Height);
                     var r = new Rect(x, y, bw, bh);
-                    Cv2.Rectangle(dst, r, Scalar.Red, 1);
+                    Cv2.Rectangle(dst, r, Scalar.Red, MatDraw.T(dst, 1));
 
                     // 用最小外接圆/椭圆反映鬼影形态（圆形=反射斑，长条=条纹反光）
                     using Mat comp = new Mat();
@@ -199,12 +199,12 @@ namespace VisionToolDemo.Vision.Tasks
                     if (cs.Length > 0 && cs[0].Length >= 5)
                     {
                         var ell = Cv2.FitEllipse(cs[0]);
-                        Cv2.Ellipse(dst, ell, Scalar.Yellow, 1);
+                        Cv2.Ellipse(dst, ell, Scalar.Yellow, MatDraw.T(dst, 1));
                     }
                     if (cs.Length > 0 && cs[0].Length >= 3)
                     {
                         Cv2.MinEnclosingCircle(cs[0], out Point2f cc, out float cr);
-                        Cv2.Circle(dst, new Point((int)cc.X, (int)cc.Y), (int)cr, Scalar.Magenta, 1);
+                        Cv2.Circle(dst, new Point((int)cc.X, (int)cc.Y), (int)cr, Scalar.Magenta, MatDraw.T(dst, 1));
                     }
                 }
             }
@@ -213,8 +213,8 @@ namespace VisionToolDemo.Vision.Tasks
 
             if (outMode == 0)
             {
-                Cv2.Circle(dst, srcCenter, nearR, Scalar.Cyan, 1);
-                Cv2.Circle(dst, srcCenter, farR, Scalar.Orange, 1);
+                Cv2.Circle(dst, srcCenter, nearR, Scalar.Cyan, MatDraw.T(dst, 1));
+                Cv2.Circle(dst, srcCenter, farR, Scalar.Orange, MatDraw.T(dst, 1));
                 if (srcFound) Cv2.DrawMarker(dst, srcCenter, Scalar.Cyan, MarkerTypes.Cross, 20, 2);
                 MatDraw.DrawText(dst, string.Format("鬼影 {0} 处 {1:F3}%  眩光指数 {2:F2}",
                     GhostCount, GhostAreaPercent, VeilingIndex), 8, 22, Scalar.Yellow, 13);

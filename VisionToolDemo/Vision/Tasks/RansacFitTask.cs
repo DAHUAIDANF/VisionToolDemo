@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using OpenCvSharp;
@@ -200,14 +200,14 @@ namespace VisionToolDemo.Vision.Tasks
                 Point2f p1 = LineEdge(bestA, bestB, bestC, dst.Cols, dst.Rows, true);
                 Point2f p2 = LineEdge(bestA, bestB, bestC, dst.Cols, dst.Rows, false);
                 Cv2.Line(dst, new Point((int)p1.X, (int)p1.Y), new Point((int)p2.X, (int)p2.Y),
-                    Scalar.Lime, 2, LineTypes.AntiAlias);
+                    Scalar.Lime, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 sb.AppendFormat("RANSAC拟合: 直线（法向 {0:F3},{1:F3} 截距 {2:F1}） 内点 {3}/{4} ({5:P0})",
                     bestA, bestB, bestC, bestInliers, pts.Count, InlierRatio);
             }
             else if (type == 1)
             {
                 Cv2.Circle(dst, (int)bestCenter.X, (int)bestCenter.Y, (int)Math.Round(bestRadius),
-                    Scalar.Lime, 2, LineTypes.AntiAlias);
+                    Scalar.Lime, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 Cv2.Circle(dst, (int)bestCenter.X, (int)bestCenter.Y, 4, Scalar.Red, -1);
                 sb.AppendFormat("RANSAC拟合: 圆 圆心({0:F1},{1:F1}) 半径={2:F2}px 内点 {3}/{4} ({5:P0})",
                     bestCenter.X, bestCenter.Y, bestRadius, bestInliers, pts.Count, InlierRatio);

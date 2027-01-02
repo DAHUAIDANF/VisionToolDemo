@@ -92,7 +92,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                             count++;
                             Cv2.Circle(dst, cx, cy, Math.Max(6, (int)Math.Round(Math.Sqrt(area / Math.PI))),
-                                Scalar.Red, 2, LineTypes.AntiAlias);
+                                Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                             MatDraw.PutText(dst, count.ToString(), new Point(cx + 8, cy - 6),
                                 HersheyFonts.HersheySimplex, 0.6, Scalar.Red, 2, LineTypes.AntiAlias);
                         }

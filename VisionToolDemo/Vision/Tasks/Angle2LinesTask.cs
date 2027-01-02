@@ -98,8 +98,8 @@ namespace VisionToolDemo.Vision.Tasks
             if (HasManualLines)
             {
                 // 手动模式：直接按用户画的两条线测夹角（Hough 自动聚类对不上真实目标时用）
-                Cv2.Line(dst, ManualLine1P1, ManualLine1P2, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
-                Cv2.Line(dst, ManualLine2P1, ManualLine2P2, Scalar.Orange, 2, LineTypes.AntiAlias);
+                Cv2.Line(dst, ManualLine1P1, ManualLine1P2, Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+                Cv2.Line(dst, ManualLine2P1, ManualLine2P2, Scalar.Orange, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 double a1 = DirAngle(new LineSegmentPoint(ManualLine1P1, ManualLine1P2));
                 double a2 = DirAngle(new LineSegmentPoint(ManualLine2P1, ManualLine2P2));
                 double deg = AcuteDiff(a1, a2);
@@ -153,9 +153,9 @@ namespace VisionToolDemo.Vision.Tasks
                     .OrderByDescending(c => c.Total)
                     .First();
 
-                Cv2.Line(dst, c1.Rep.P1, c1.Rep.P2, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                Cv2.Line(dst, c1.Rep.P1, c1.Rep.P2, Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 MeasuredAngle = AcuteDiff(DirAngle(c1.Rep), DirAngle(c2.Rep));
-                Cv2.Line(dst, c2.Rep.P1, c2.Rep.P2, Scalar.Orange, 2, LineTypes.AntiAlias);
+                Cv2.Line(dst, c2.Rep.P1, c2.Rep.P2, Scalar.Orange, MatDraw.T(dst, 2), LineTypes.AntiAlias);
 
                 double deg = AcuteDiff(c1.Angle, c2.Angle);
                 LastSummary = string.Format("两线夹角: {0:F1}° (线1 {1:F0}px 线2 {2:F0}px)",

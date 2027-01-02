@@ -217,11 +217,11 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Line(dst,
                     new Point((int)Math.Round(mla.Px - mla.Dx * nlen), (int)Math.Round(mla.Py - mla.Dy * nlen)),
                     new Point((int)Math.Round(mla.Px + mla.Dx * nlen), (int)Math.Round(mla.Py + mla.Dy * nlen)),
-                    Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                    Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 Cv2.Line(dst,
                     new Point((int)Math.Round(mlb.Px - mlb.Dx * nlen), (int)Math.Round(mlb.Py - mlb.Dy * nlen)),
                     new Point((int)Math.Round(mlb.Px + mlb.Dx * nlen), (int)Math.Round(mlb.Py + mlb.Dy * nlen)),
-                    Scalar.Orange, 2, LineTypes.AntiAlias);
+                    Scalar.Orange, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 DrawText(dst, string.Format("{0}角 {1:F2}deg 偏差 {2:F2}deg",
                     Mode == 1 ? "垂直" : "平行", AngleDeg, AngleDeviation), 6, 20, Scalar.LimeGreen);
                 LastSummary = string.Format("平行垂直度(手动): {0}角 {1:F2}deg 偏差 {2:F2}deg (线长 {3:F0}/{4:F0}px){5}",

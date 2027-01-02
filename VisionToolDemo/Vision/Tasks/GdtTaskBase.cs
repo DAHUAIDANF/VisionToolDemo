@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -273,8 +273,10 @@ namespace VisionToolDemo.Vision.Tasks
         protected static void DrawCross(Mat dst, double x, double y, Scalar color, int arm = 7)
         {
             int ix = (int)Math.Round(x), iy = (int)Math.Round(y);
-            Cv2.Line(dst, ix - arm, iy, ix + arm, iy, color, 1, LineTypes.AntiAlias);
-            Cv2.Line(dst, ix, iy - arm, ix, iy + arm, color, 1, LineTypes.AntiAlias);
+            // 臂长随图缩放：小图上 7px 臂长放大显示后是几十像素的大十字，会压住被测特征
+            int a = MatDraw.T(dst, Math.Max(1, arm));
+            Cv2.Line(dst, ix - a, iy, ix + a, iy, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Line(dst, ix, iy - a, ix, iy + a, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
         }
 
         protected static void DrawText(Mat dst, string text, double x, double y, Scalar color)
@@ -289,7 +291,7 @@ namespace VisionToolDemo.Vision.Tasks
             double t = Math.Sqrt((dst.Cols * (double)dst.Cols) + (dst.Rows * (double)dst.Rows));
             var p1 = new Point((int)Math.Round(line.Px - (t * line.Dx)), (int)Math.Round(line.Py - (t * line.Dy)));
             var p2 = new Point((int)Math.Round(line.Px + (t * line.Dx)), (int)Math.Round(line.Py + (t * line.Dy)));
-            Cv2.Line(dst, p1, p2, color, 1, LineTypes.AntiAlias);
+            Cv2.Line(dst, p1, p2, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
         }
 
         /// <summary>

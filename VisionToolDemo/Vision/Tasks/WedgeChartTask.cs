@@ -173,7 +173,7 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (outMode == 0)
             {
-                Cv2.Circle(dst, new Point(cx, cy), radius, Scalar.Yellow, 1);
+                Cv2.Circle(dst, new Point(cx, cy), radius, Scalar.Yellow, MatDraw.T(dst, 1));
                 Cv2.Circle(dst, new Point(cx, cy), 3, Scalar.Cyan, -1);
                 for (int d = 0; d < dirCount; d++)
                 {
@@ -280,7 +280,7 @@ namespace VisionToolDemo.Vision.Tasks
             int R = (int)(Math.Min(dst.Cols, dst.Rows) * 0.4);
             if (R < 20) return;
 
-            Cv2.Circle(dst, new Point(cx, cy), R, Scalar.Gray, 1);
+            Cv2.Circle(dst, new Point(cx, cy), R, Scalar.Gray, MatDraw.T(dst, 1));
             Cv2.Circle(dst, new Point(cx, cy), R / 2, new Scalar(70, 70, 70), 1);
             MatDraw.PutText(dst, "1.0", new Point(cx + 4, cy - R + 12), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
             MatDraw.PutText(dst, "0.5", new Point(cx + 4, cy - R / 2 + 12), HersheyFonts.HersheySimplex, 0.35, Scalar.Gray, 1);
@@ -292,7 +292,7 @@ namespace VisionToolDemo.Vision.Tasks
                 double m = double.IsNaN(mods[idx]) ? 0 : Math.Clamp(mods[idx], 0, 1);
                 double ang = angles[idx] * Math.PI / 180;
                 var p = new Point(cx + (int)(R * m * Math.Cos(ang)), cy + (int)(R * m * Math.Sin(ang)));
-                if (prev.X >= 0) Cv2.Line(dst, prev, p, Scalar.Lime, 2);
+                if (prev.X >= 0) Cv2.Line(dst, prev, p, Scalar.Lime, MatDraw.T(dst, 2));
                 prev = p;
             }
             MatDraw.DrawText(dst, "各向调制度(归一化)", 8, 22, Scalar.Yellow, 13);

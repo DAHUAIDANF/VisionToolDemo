@@ -69,7 +69,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                     Point2f[] pts = minRect.Points();
                     Point[] cornerPts = pts.Select(p => new Point((int)p.X, (int)p.Y)).ToArray();
-                    Cv2.Polylines(dst, new[] { cornerPts }, true, Scalar.Yellow, 2);
+                    Cv2.Polylines(dst, new[] { cornerPts }, true, Scalar.Yellow, MatDraw.T(dst, 2));
                     Cv2.Circle(dst, new Point((int)minRect.Center.X, (int)minRect.Center.Y), 3, Scalar.Red, -1);
                 }
 

@@ -274,13 +274,13 @@ namespace VisionToolDemo.Vision.Tasks
             VerdictState = DefectVerdict.Overall(CountState, AreaState);
 
             Cv2.Circle(dst, new Point((int)Math.Round(center.X), (int)Math.Round(center.Y)),
-                (int)Math.Round(radius), Scalar.Yellow, 2);
+                (int)Math.Round(radius), Scalar.Yellow, MatDraw.T(dst, 2));
             Cv2.Circle(dst, new Point((int)Math.Round(center.X), (int)Math.Round(center.Y)),
-                (int)Math.Round(effR), Scalar.Gray, 1);
+                (int)Math.Round(effR), Scalar.Gray, MatDraw.T(dst, 1));
             foreach (var r in kept)
             {
-                Cv2.Rectangle(dst, r, Scalar.Red, 1);
-                Cv2.Rectangle(dst, new Rect(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), Scalar.Red, 1);
+                Cv2.Rectangle(dst, r, Scalar.Red, MatDraw.T(dst, 1));
+                Cv2.Rectangle(dst, new Rect(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), Scalar.Red, MatDraw.T(dst, 1));
             }
             MatDraw.DrawText(dst, "缺陷 " + DefectCount, 8, 22,
                 DefectCount > 0 ? Scalar.Red : Scalar.Lime, 16);

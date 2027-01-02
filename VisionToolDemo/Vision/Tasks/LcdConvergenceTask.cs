@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -222,7 +222,7 @@ namespace VisionToolDemo.Vision.Tasks
                 }
             }
 
-            Cv2.Rectangle(canvas, new Rect(pad, pad, cw, chh), Scalar.Gray, 1);
+            Cv2.Rectangle(canvas, new Rect(pad, pad, cw, chh), Scalar.Gray, MatDraw.T(canvas, 1));
             Plot(chR, new Scalar(0, 0, 255));
             Plot(chG, new Scalar(0, 255, 0));
             Plot(chB, new Scalar(255, 0, 0));

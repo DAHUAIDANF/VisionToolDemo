@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -171,7 +171,7 @@ namespace VisionToolDemo.Vision.Tasks
                     var pts = new Point[Corners.Length];
                     for (int i = 0; i < Corners.Length; i++)
                         pts[i] = new Point((int)Math.Round(Corners[i].X), (int)Math.Round(Corners[i].Y));
-                    Cv2.Polylines(dst, new[] { pts }, true, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                    Cv2.Polylines(dst, new[] { pts }, true, Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                     foreach (Point p in pts)
                         Cv2.Circle(dst, p, 4, Scalar.Red, -1, LineTypes.AntiAlias);
                     Cv2.Circle(dst, new Point((int)Math.Round(Center.X), (int)Math.Round(Center.Y)),

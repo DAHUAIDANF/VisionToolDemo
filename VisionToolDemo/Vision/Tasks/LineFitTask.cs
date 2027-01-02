@@ -63,7 +63,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.Line(dst,
                     new Point((int)Math.Round(ml.Px - ml.Dx * mlen), (int)Math.Round(ml.Py - ml.Dy * mlen)),
                     new Point((int)Math.Round(ml.Px + ml.Dx * mlen), (int)Math.Round(ml.Py + ml.Dy * mlen)),
-                    Scalar.Red, 2, LineTypes.AntiAlias);
+                    Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 double mang = ml.AngleDeg;
                 while (mang > 90) mang -= 180;
                 while (mang < -90) mang += 180;
@@ -99,7 +99,7 @@ namespace VisionToolDemo.Vision.Tasks
             Cv2.Line(dst,
                 new Point((int)Math.Round(x0 - (vx * len)), (int)Math.Round(y0 - (vy * len))),
                 new Point((int)Math.Round(x0 + (vx * len)), (int)Math.Round(y0 + (vy * len))),
-                Scalar.Red, 2, LineTypes.AntiAlias);
+                Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
 
             double ang = Math.Atan2(vy, vx) * 180.0 / Math.PI;
             if (ang > 90) ang -= 180;

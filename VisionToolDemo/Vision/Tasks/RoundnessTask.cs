@@ -145,9 +145,9 @@ namespace VisionToolDemo.Vision.Tasks
 
             // 结果图：拟合圆（绿）、最小/最大包容圆（青/品红）、圆心十字
             var cen = new Point((int)Math.Round(c.Cx), (int)Math.Round(c.Cy));
-            Cv2.Circle(dst, cen, (int)Math.Round(c.R), Scalar.LimeGreen, 1, LineTypes.AntiAlias);
-            Cv2.Circle(dst, cen, (int)Math.Round(rMin), Scalar.Yellow, 1, LineTypes.AntiAlias);
-            Cv2.Circle(dst, cen, (int)Math.Round(rMax), Scalar.Magenta, 1, LineTypes.AntiAlias);
+            Cv2.Circle(dst, cen, (int)Math.Round(c.R), Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Circle(dst, cen, (int)Math.Round(rMin), Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Circle(dst, cen, (int)Math.Round(rMax), Scalar.Magenta, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             DrawCross(dst, c.Cx, c.Cy, Scalar.Red, 8);
             DrawPoints(dst, pts, new Scalar(90, 90, 90));
             DrawText(dst, string.Format("圆度 {0}", Unit(RoundnessValue)), c.Cx + 0, c.Cy - c.R - 10, Scalar.Yellow);

@@ -118,10 +118,11 @@ namespace VisionToolDemo.Vision.Tasks
                     return dst;
                 }
                 Cv2.Circle(dst, new Point((int)Math.Round(mc.Cx), (int)Math.Round(mc.Cy)),
-                    (int)Math.Round(mc.R), Scalar.Orange, 2, LineTypes.AntiAlias);
+                    (int)Math.Round(mc.R), Scalar.Orange, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 var mc2 = new Point((int)Math.Round(mc.Cx), (int)Math.Round(mc.Cy));
-                Cv2.Line(dst, mc2.X - 6, mc2.Y, mc2.X + 6, mc2.Y, Scalar.Red, 1, LineTypes.AntiAlias);
-                Cv2.Line(dst, mc2.X, mc2.Y - 6, mc2.X, mc2.Y + 6, Scalar.Red, 1, LineTypes.AntiAlias);
+                int arm = MatDraw.T(dst, 6);   // 十字臂长随图缩：小图放大显示时 6px 臂长会变成几十像素的大十字
+                Cv2.Line(dst, mc2.X - arm, mc2.Y, mc2.X + arm, mc2.Y, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+                Cv2.Line(dst, mc2.X, mc2.Y - arm, mc2.X, mc2.Y + arm, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 FitOk = true; FitCx = mc.Cx; FitCy = mc.Cy; FitR = mc.R; FitPts = ManualPoints.Count;
                 LastSummary = string.Format("圆拟合(手动): 圆心({0:F1},{1:F1}) 半径{2:F1} 点数{3}",
                     mc.Cx, mc.Cy, mc.R, ManualPoints.Count);
@@ -160,10 +161,11 @@ namespace VisionToolDemo.Vision.Tasks
                 }
 
                 RotatedRect ell = Cv2.FitEllipse(best);
-                Cv2.Ellipse(dst, ell, Scalar.Orange, 2, LineTypes.AntiAlias);
+                Cv2.Ellipse(dst, ell, Scalar.Orange, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 int cx = (int)Math.Round(ell.Center.X), cy = (int)Math.Round(ell.Center.Y);
-                Cv2.Line(dst, cx - 6, cy, cx + 6, cy, Scalar.Red, 1, LineTypes.AntiAlias);
-                Cv2.Line(dst, cx, cy - 6, cx, cy + 6, Scalar.Red, 1, LineTypes.AntiAlias);
+                int arm2 = MatDraw.T(dst, 6);   // 同上：十字臂长自适应
+                Cv2.Line(dst, cx - arm2, cy, cx + arm2, cy, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+                Cv2.Line(dst, cx, cy - arm2, cx, cy + arm2, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
 
                 FitOk = true; FitCx = ell.Center.X; FitCy = ell.Center.Y; FitR = Math.Max(ell.Size.Width, ell.Size.Height) / 2.0; FitPts = best.Length;
 

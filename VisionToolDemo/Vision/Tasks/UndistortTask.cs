@@ -136,7 +136,7 @@ namespace VisionToolDemo.Vision.Tasks
             // 有黑边时提示有效区域（边缘填充模式下黑边不存在，就不画了）
             if (fill == 0 && validRoi.Width > 0 && validRoi.Height > 0)
             {
-                Cv2.Rectangle(dst, validRoi, Scalar.LimeGreen, 1);
+                Cv2.Rectangle(dst, validRoi, Scalar.LimeGreen, MatDraw.T(dst, 1));
                 MatDraw.DrawText(dst, string.Format("有效区 {0}x{1}", validRoi.Width, validRoi.Height), 6, 20, Scalar.LimeGreen, 13);
             }
             else

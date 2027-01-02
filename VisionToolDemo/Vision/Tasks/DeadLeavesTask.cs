@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -257,7 +257,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             int w = dst.Cols, h = dst.Rows;
             int pad = 40;
-            Cv2.Rectangle(dst, new Rect(pad, pad, w - 2 * pad, h - 2 * pad), Scalar.Gray, 1);
+            Cv2.Rectangle(dst, new Rect(pad, pad, w - 2 * pad, h - 2 * pad), Scalar.Gray, MatDraw.T(dst, 1));
 
             double logMin = -12, logMax = 2;   // log10 功率范围
             void Plot(double[] fr, double[] p, Scalar col, int thick)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -261,20 +261,20 @@ namespace VisionToolDemo.Vision.Tasks
             if (showMode == 0)
             {
                 Cv2.DrawContours(dst, new[] { best }, -1, Scalar.Lime, 1);
-                Cv2.Circle(dst, new Point((int)Center.X, (int)Center.Y), (int)Math.Round(Radius), Scalar.Yellow, 2);
+                Cv2.Circle(dst, new Point((int)Center.X, (int)Center.Y), (int)Math.Round(Radius), Scalar.Yellow, MatDraw.T(dst, 2));
                 Cv2.DrawMarker(dst, new Point((int)Center.X, (int)Center.Y), Scalar.Cyan,
                     MarkerTypes.Cross, 18, 2);
                 if (innerFound)
                 {
                     Cv2.Circle(dst, new Point((int)innerCenter.X, (int)innerCenter.Y),
-                        (int)Math.Round(innerR), Scalar.Orange, 2);
+                        (int)Math.Round(innerR), Scalar.Orange, MatDraw.T(dst, 2));
                     Cv2.DrawMarker(dst, new Point((int)innerCenter.X, (int)innerCenter.Y), Scalar.Orange,
                         MarkerTypes.Cross, 12, 2);
                     Cv2.Line(dst, new Point((int)Center.X, (int)Center.Y),
-                        new Point((int)innerCenter.X, (int)innerCenter.Y), Scalar.Magenta, 1);
+                        new Point((int)innerCenter.X, (int)innerCenter.Y), Scalar.Magenta, MatDraw.T(dst, 1));
                 }
                 if (maxDev >= devThresh)
-                    Cv2.Circle(dst, worstPt, 10, Scalar.Red, 2);
+                    Cv2.Circle(dst, worstPt, 10, Scalar.Red, MatDraw.T(dst, 2));
 
                 // 关键数据写在图上，便于截图留档
                 string info = string.Format("R={0:F1}px 圆度={1:F3} 偏心={2}", Radius, Circularity,

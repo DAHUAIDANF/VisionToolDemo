@@ -263,7 +263,7 @@ namespace VisionToolDemo.Vision.Tasks
                     int bw = stats.At<int>(i, (int)ConnectedComponentsTypes.Width);
                     int bh = stats.At<int>(i, (int)ConnectedComponentsTypes.Height);
                     var r = new Rect(Math.Max(0, x - 4), Math.Max(0, y - 4), bw + 8, bh + 8);
-                    Cv2.Rectangle(dst, r, Scalar.Red, 1);
+                    Cv2.Rectangle(dst, r, Scalar.Red, MatDraw.T(dst, 1));
                 }
             }
             DefectAreaPercent = 100.0 * total / (gray.Cols * (double)gray.Rows);

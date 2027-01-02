@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -82,7 +82,7 @@ namespace VisionToolDemo.Vision.Tasks
                     int y = stats.Get<int>(i, (int)ConnectedComponentsTypes.Top);
                     int w = stats.Get<int>(i, (int)ConnectedComponentsTypes.Width);
                     int h = stats.Get<int>(i, (int)ConnectedComponentsTypes.Height);
-                    Cv2.Rectangle(dst, new Rect(x, y, w, h), Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                    Cv2.Rectangle(dst, new Rect(x, y, w, h), Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
 
                     double ccx = centroids.Get<double>(i, 0);
                     double ccy = centroids.Get<double>(i, 1);
@@ -98,8 +98,10 @@ namespace VisionToolDemo.Vision.Tasks
 
         private static void DrawCross(Mat dst, int cx, int cy, int r, Scalar color)
         {
-            Cv2.Line(dst, cx - r, cy, cx + r, cy, color, 1, LineTypes.AntiAlias);
-            Cv2.Line(dst, cx, cy - r, cx, cy + r, color, 1, LineTypes.AntiAlias);
+            // 十字臂长与小图自适应：64×64 的 chip 放大显示时 5px 臂长会变成 55px 大十字，把颗粒目标盖住
+            int a = MatDraw.T(dst, Math.Max(1, r));
+            Cv2.Line(dst, cx - a, cy, cx + a, cy, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Line(dst, cx, cy - a, cx, cy + a, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
         }
     }
 }

@@ -139,16 +139,16 @@ namespace VisionToolDemo.Vision.Tasks
                 LastPointCount = 2;
 
                 Cv2.Circle(dst, new Point((int)Math.Round(ManualOuter.Cx), (int)Math.Round(ManualOuter.Cy)),
-                    (int)Math.Round(ManualOuter.R), Scalar.LimeGreen, 1, LineTypes.AntiAlias);
+                    (int)Math.Round(ManualOuter.R), Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 Cv2.Circle(dst, new Point((int)Math.Round(ManualInner.Cx), (int)Math.Round(ManualInner.Cy)),
-                    (int)Math.Round(ManualInner.R), Scalar.Cyan, 1, LineTypes.AntiAlias);
+                    (int)Math.Round(ManualInner.R), Scalar.Cyan, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawCross(dst, ManualOuter.Cx, ManualOuter.Cy, Scalar.Red, 9);
                 DrawCross(dst, ManualInner.Cx, ManualInner.Cy, Scalar.Magenta, 9);
                 if (Offset > 1.0)
                     Cv2.ArrowedLine(dst,
                         new Point((int)Math.Round(ManualOuter.Cx), (int)Math.Round(ManualOuter.Cy)),
                         new Point((int)Math.Round(ManualInner.Cx), (int)Math.Round(ManualInner.Cy)),
-                        Scalar.Yellow, 1, LineTypes.AntiAlias);
+                        Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawText(dst, string.Format("同心度 {0}", Unit(Offset)),
                     (ManualOuter.Cx + ManualInner.Cx) / 2 + 8, (ManualOuter.Cy + ManualInner.Cy) / 2 - 6, Scalar.Yellow);
                 DrawText(dst, string.Format("外R {0}  内R {1}", Unit(RadiusOuter), Unit(RadiusInner)),
@@ -219,7 +219,7 @@ namespace VisionToolDemo.Vision.Tasks
                 RadiusOuter = outer.R;
                 CenterOuter = new GeometryFit.P2(outer.Cx, outer.Cy);
                 Cv2.Circle(dst, new Point((int)Math.Round(outer.Cx), (int)Math.Round(outer.Cy)),
-                    (int)Math.Round(outer.R), Scalar.LimeGreen, 1, LineTypes.AntiAlias);
+                    (int)Math.Round(outer.R), Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawCross(dst, outer.Cx, outer.Cy, Scalar.Red, 9);
                 return dst;
             }
@@ -266,15 +266,15 @@ namespace VisionToolDemo.Vision.Tasks
             LastPointCount = 2;
 
             Cv2.Circle(dst, new Point((int)Math.Round(outer.Cx), (int)Math.Round(outer.Cy)),
-                (int)Math.Round(outer.R), Scalar.LimeGreen, 1, LineTypes.AntiAlias);
+                (int)Math.Round(outer.R), Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             Cv2.Circle(dst, new Point((int)Math.Round(inner.Cx), (int)Math.Round(inner.Cy)),
-                (int)Math.Round(inner.R), Scalar.Cyan, 1, LineTypes.AntiAlias);
+                (int)Math.Round(inner.R), Scalar.Cyan, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             DrawCross(dst, outer.Cx, outer.Cy, Scalar.Red, 9);
             DrawCross(dst, inner.Cx, inner.Cy, Scalar.Magenta, 9);
             if (Offset > 1.0)
                 Cv2.ArrowedLine(dst, new Point((int)Math.Round(outer.Cx), (int)Math.Round(outer.Cy)),
                     new Point((int)Math.Round(inner.Cx), (int)Math.Round(inner.Cy)),
-                    Scalar.Yellow, 1, LineTypes.AntiAlias, 0, 0.15);
+                    Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias, 0, 0.15);
             DrawText(dst, string.Format("同心度 {0}", Unit(Offset)),
                 outer.Cx - 40, outer.Cy - outer.R - 10, Scalar.Yellow);
             DrawText(dst, string.Format("R外 {0}  R内 {1}", Unit(RadiusOuter), Unit(RadiusInner)), 6, 20, Scalar.LimeGreen);

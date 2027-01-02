@@ -63,7 +63,7 @@ namespace VisionToolDemo.Vision.Tasks
                     // 求凸包顶点并闭合描边；顶点用绿点标出，便于核对包得对不对
                     kept++;
                     Point[] hull = Cv2.ConvexHull(cnt);
-                    Cv2.Polylines(dst, new[] { hull }, true, Scalar.OrangeRed, 2);
+                    Cv2.Polylines(dst, new[] { hull }, true, Scalar.OrangeRed, MatDraw.T(dst, 2));
                     foreach (var pt in hull)
                     {
                         Cv2.Circle(dst, pt, 3, Scalar.LimeGreen, -1);

@@ -172,13 +172,13 @@ namespace VisionToolDemo.Vision.Tasks
 
                 Cv2.Ellipse(dst, new Point((int)Math.Round(me.Cx), (int)Math.Round(me.Cy)),
                     new Size(Math.Max(1, (int)Math.Round(me.A)), Math.Max(1, (int)Math.Round(me.B))),
-                    me.ThetaDeg, 0, 360, Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                    me.ThetaDeg, 0, 360, Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                 double ct = Math.Cos(me.Theta), st = Math.Sin(me.Theta);
                 var mc = new Point((int)Math.Round(me.Cx), (int)Math.Round(me.Cy));
                 Cv2.Line(dst, mc, new Point((int)Math.Round(me.Cx + me.A * ct), (int)Math.Round(me.Cy + me.A * st)),
-                    Scalar.Yellow, 1, LineTypes.AntiAlias);
+                    Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 Cv2.Line(dst, mc, new Point((int)Math.Round(me.Cx - me.B * st), (int)Math.Round(me.Cy + me.B * ct)),
-                    Scalar.Orange, 1, LineTypes.AntiAlias);
+                    Scalar.Orange, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawCross(dst, me.Cx, me.Cy, Scalar.Red, 8);
                 DrawText(dst, string.Format("{0}x{1}px {2:F1}deg RMS {3:F2}",
                     (me.A * 2), (me.B * 2), me.ThetaDeg, mrms), me.Cx + 10, me.Cy - 12, Scalar.LimeGreen);
@@ -241,9 +241,9 @@ namespace VisionToolDemo.Vision.Tasks
                 double ct = Math.Cos(e.Theta), st = Math.Sin(e.Theta);
                 var c = new Point((int)Math.Round(e.Cx), (int)Math.Round(e.Cy));
                 Cv2.Line(dst, c, new Point((int)Math.Round(e.Cx + e.A * ct), (int)Math.Round(e.Cy + e.A * st)),
-                    Scalar.Yellow, 1, LineTypes.AntiAlias);
+                    Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 Cv2.Line(dst, c, new Point((int)Math.Round(e.Cx - e.B * st), (int)Math.Round(e.Cy + e.B * ct)),
-                    Scalar.Orange, 1, LineTypes.AntiAlias);
+                    Scalar.Orange, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawCross(dst, e.Cx, e.Cy, Scalar.Red, 8);
 
                 string tag = Results.Count > 1 ? "#" + (i + 1) + " " : "";

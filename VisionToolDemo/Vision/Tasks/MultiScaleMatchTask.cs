@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -288,12 +288,12 @@ namespace VisionToolDemo.Vision.Tasks
                         var kept = MatchCore.SuppressOverlapsWithScore(raw, MaxDrawnBoxes);
                         DistinctCount = kept.Count;
                         Targets = MatchCore.BuildTargets(kept);
-                        foreach (var k in kept) Cv2.Rectangle(dst, k.R, Scalar.Red, 2);
+                        foreach (var k in kept) Cv2.Rectangle(dst, k.R, Scalar.Red, MatDraw.T(dst, 2));
 
                         Found = MatchCount > 0;
                         if (Found)
                         {
-                            Cv2.Rectangle(dst, BestBox, Scalar.LimeGreen, 2);
+                            Cv2.Rectangle(dst, BestBox, Scalar.LimeGreen, MatDraw.T(dst, 2));
                             // 发布目标给动作算子（中心，不是左上角 —— 点的是中心）
                             Automation.DetectionStore.Publish(BestCenter, best, "多尺度模板匹配", BestBox, BestScalePct);
 
@@ -304,7 +304,7 @@ namespace VisionToolDemo.Vision.Tasks
                         else
                         {
                             if (best > 0)
-                                Cv2.Rectangle(dst, BestBox, Scalar.Orange, 2);
+                                Cv2.Rectangle(dst, BestBox, Scalar.Orange, MatDraw.T(dst, 2));
 
                             // 未命中必须作废目标：否则下游会用这一轮更早某个匹配节点留下的陈旧坐标
                             Automation.DetectionStore.Invalidate(string.Format(

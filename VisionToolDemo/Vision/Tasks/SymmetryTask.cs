@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -93,7 +93,7 @@ namespace VisionToolDemo.Vision.Tasks
             double len = Math.Max(srcMat.Cols, srcMat.Rows);
             Point p1 = new((int)(cx - ax * len), (int)(cy - ay * len));
             Point p2 = new((int)(cx + ax * len), (int)(cy + ay * len));
-            Cv2.Line(dst, p1, p2, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
+            Cv2.Line(dst, p1, p2, Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
 
             if (contours == null || contours.Length == 0)
             {
@@ -129,7 +129,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (dev > maxDev)
                 {
                     maxDev = dev;
-                    Cv2.Circle(dst, p, 1, Scalar.Orange, 1);
+                    Cv2.Circle(dst, p, 1, Scalar.Orange, MatDraw.T(dst, 1));
                 }
             }
 

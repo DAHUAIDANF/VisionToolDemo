@@ -112,7 +112,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DrawCross(dst, PointA.X, PointA.Y, Scalar.LimeGreen, 9);
                 DrawCross(dst, PointB.X, PointB.Y, Scalar.LimeGreen, 9);
                 Cv2.Line(dst, new Point((int)Math.Round(PointA.X), (int)Math.Round(PointA.Y)),
-                    new Point((int)Math.Round(PointB.X), (int)Math.Round(PointB.Y)), Scalar.Yellow, 1, LineTypes.AntiAlias);
+                    new Point((int)Math.Round(PointB.X), (int)Math.Round(PointB.Y)), Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawText(dst, string.Format("d={0}", Unit(Distance)),
                     (PointA.X + PointB.X) / 2 - 40, (PointA.Y + PointB.Y) / 2 - 8, Scalar.Yellow);
                 DrawText(dst, string.Format("dx {0:F2}  dy {1:F2}  ang {2:F2}deg", DeltaX, DeltaY, AngleDeg),
@@ -195,7 +195,7 @@ namespace VisionToolDemo.Vision.Tasks
             DrawCross(dst, pA.X, pA.Y, Scalar.LimeGreen, 9);
             DrawCross(dst, pB.X, pB.Y, Scalar.LimeGreen, 9);
             Cv2.Line(dst, new Point((int)Math.Round(pA.X), (int)Math.Round(pA.Y)),
-                new Point((int)Math.Round(pB.X), (int)Math.Round(pB.Y)), Scalar.Yellow, 1, LineTypes.AntiAlias);
+                new Point((int)Math.Round(pB.X), (int)Math.Round(pB.Y)), Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             DrawText(dst, string.Format("d={0}", Unit(Distance)),
                 (pA.X + pB.X) / 2 - 40, (pA.Y + pB.Y) / 2 - 8, Scalar.Yellow);
             DrawText(dst, string.Format("dx {0:F2}  dy {1:F2}  ang {2:F2}deg", DeltaX, DeltaY, AngleDeg),

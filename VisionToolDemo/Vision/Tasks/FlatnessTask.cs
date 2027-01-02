@@ -203,7 +203,7 @@ namespace VisionToolDemo.Vision.Tasks
             var cornerPts = new Point[4];
             for (int i = 0; i < 4; i++)
                 cornerPts[i] = new Point((int)Math.Round(corners[i].X), (int)Math.Round(corners[i].Y));
-            Cv2.Polylines(dst, new[] { cornerPts }, true, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
+            Cv2.Polylines(dst, new[] { cornerPts }, true, Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             DrawPoints(dst, pts, new Scalar(80, 80, 80));
             for (int e = 0; e < 4; e++)
             {

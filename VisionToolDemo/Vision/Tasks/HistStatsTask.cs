@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -65,7 +65,7 @@ namespace VisionToolDemo.Vision.Tasks
                     int y = dst.Rows - (int)(hist.Get<float>(i) / hmax * (plotH - 4));
                     poly[i] = new Point(x, y);
                 }
-                Cv2.Polylines(dst, new[] { poly }, false, Scalar.White, 1, LineTypes.AntiAlias);
+                Cv2.Polylines(dst, new[] { poly }, false, Scalar.White, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 return dst;
             }
         }

@@ -330,7 +330,7 @@ namespace VisionToolDemo.Vision.Tasks
                 // 把模板四角按角度旋转后画框
                 var corners = Corners(c, tplGray.Size(), ang);
                 for (int k = 0; k < 4; k++)
-                    Cv2.Line(dst, corners[k], corners[(k + 1) % 4], Scalar.Lime, 2);
+                    Cv2.Line(dst, corners[k], corners[(k + 1) % 4], Scalar.Lime, MatDraw.T(dst, 2));
                 Cv2.Circle(dst, new Point((int)c.X, (int)c.Y), 3, Scalar.Red, -1);
                 MatDraw.PutText(dst, string.Format("{0:F0}% {1:F0}°", sc * 100, ang),
                     new Point((int)c.X + 6, (int)c.Y - 6),

@@ -258,7 +258,7 @@ namespace VisionToolDemo.Vision.Tasks
                     // 降级：OpenCV 原生画框 + ASCII 相似度文本（中文画不了，但至少给出结论与数字）
                     var c = ok ? new Scalar(0, 220, 0) : new Scalar(0, 0, 255);
                     Cv2.Rectangle(dst, new OpenCvSharp.Point(4, 4),
-                        new OpenCvSharp.Point(dst.Cols - 4, dst.Rows - 4), c, 3);
+                        new OpenCvSharp.Point(dst.Cols - 4, dst.Rows - 4), c, MatDraw.T(dst, 3));
                     MatDraw.PutText(dst, string.Format("SIM {0:P0} {1}", sim, ok ? "OK" : "NG"),
                         new OpenCvSharp.Point(8, Math.Max(18, dst.Rows - 12)),
                         HersheyFonts.HersheySimplex, 0.5, c, 2);

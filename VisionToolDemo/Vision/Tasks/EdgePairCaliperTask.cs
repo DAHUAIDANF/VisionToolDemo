@@ -195,7 +195,7 @@ namespace VisionToolDemo.Vision.Tasks
             DrawEdgeLine(dst, cx, cy, dirX, dirY, nX, nY, medB, Scalar.LimeGreen);
             Point pa = Offset(cx, cy, dirX, dirY, medA);
             Point pb = Offset(cx, cy, dirX, dirY, medB);
-            Cv2.Line(dst, pa, pb, Scalar.Yellow, 1);
+            Cv2.Line(dst, pa, pb, Scalar.Yellow, MatDraw.T(dst, 1));
             MatDraw.PutText(dst, medW.ToString("F2") + "px",
                 new Point(Math.Min(pa.X, pb.X), Math.Min(pa.Y, pb.Y) - 6),
                 HersheyFonts.HersheySimplex, 0.45, Scalar.Yellow, 1);
@@ -323,7 +323,7 @@ namespace VisionToolDemo.Vision.Tasks
             int half = 12;
             var p1 = new Point((int)Math.Round(px - (half * nX)), (int)Math.Round(py - (half * nY)));
             var p2 = new Point((int)Math.Round(px + (half * nX)), (int)Math.Round(py + (half * nY)));
-            Cv2.Line(dst, p1, p2, color, 1);
+            Cv2.Line(dst, p1, p2, color, MatDraw.T(dst, 1));
         }
 
         private static double SampleBilinear(Mat gray, double x, double y)

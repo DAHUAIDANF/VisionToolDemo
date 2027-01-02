@@ -88,19 +88,19 @@ namespace VisionToolDemo.Vision.Tasks
                         ? new Point(ox + 2 + (int)(t * (band - 5)), i)
                         : new Point(i, oy + band - 2 - (int)(t * (band - 5)));
                 }
-                Cv2.Polylines(dst, new[] { curve }, false, Scalar.LimeGreen, 1, LineTypes.AntiAlias);
+                Cv2.Polylines(dst, new[] { curve }, false, Scalar.LimeGreen, MatDraw.T(dst, 1), LineTypes.AntiAlias);
 
                 if (rowMode)
                 {
-                    Cv2.Line(dst, 0, peak, dst.Cols, peak, Scalar.Red, 1, LineTypes.AntiAlias);
-                    Cv2.Line(dst, 0, valley, dst.Cols, valley, Scalar.Blue, 1, LineTypes.AntiAlias);
+                    Cv2.Line(dst, 0, peak, dst.Cols, peak, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+                    Cv2.Line(dst, 0, valley, dst.Cols, valley, Scalar.Blue, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                     LastSummary = string.Format("行投影: 峰值行 {0} ({1:F0}) 谷值行 {2} ({3:F0})",
                         peak, max, valley, min);
                 }
                 else
                 {
-                    Cv2.Line(dst, peak, 0, peak, dst.Rows, Scalar.Red, 1, LineTypes.AntiAlias);
-                    Cv2.Line(dst, valley, 0, valley, dst.Rows, Scalar.Orange, 1, LineTypes.AntiAlias);
+                    Cv2.Line(dst, peak, 0, peak, dst.Rows, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+                    Cv2.Line(dst, valley, 0, valley, dst.Rows, Scalar.Orange, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                     LastSummary = string.Format("列投影: 峰值列 {0} ({1:F0}) 谷值列 {2} ({3:F0})",
                         peak, max, valley, min);
                 }

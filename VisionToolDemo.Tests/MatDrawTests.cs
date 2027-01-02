@@ -40,7 +40,8 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 三通道图上中文必须落在文字区域内()
         {
-            using var img = new Mat(120, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            // 画布短边必须 ≥128：小图（短边 <128）按 AnnotateLabelsAllowed 是不刷字的，这里测的是"字落在哪"
+            using var img = new Mat(240, 600, MatType.CV_8UC3, new Scalar(255, 255, 255));
             MatDraw.DrawText(img, Chinese, 20, 30, new Scalar(0, 0, 255), 18);
 
             // 文字框：按 Measure 实测尺寸给足余量
@@ -50,18 +51,18 @@ namespace VisionToolDemo.Tests
             Assert.True(changed > 20, "文字区域内应有明显像素变化，实际变化像素 " + changed);
 
             // 框外不能被动过：图右侧一大块必须仍是纯白
-            Assert.Equal(0, ChangedCount(img, new Rectangle(360, 0, 40, 120), 255));
+            Assert.Equal(0, ChangedCount(img, new Rectangle(500, 0, 70, 240), 255));
         }
 
         [Fact]
         public void 颜色按BGR解释_红色标注应写进红通道()
         {
-            using var img = new Mat(80, 300, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var img = new Mat(240, 600, MatType.CV_8UC3, new Scalar(255, 255, 255));
             MatDraw.DrawText(img, "NG 尺寸", 10, 20, new Scalar(0, 0, 255), 20);
 
             int redPixels = 0;
-            for (int y = 0; y < 80; y++)
-                for (int x = 0; x < 300; x++)
+            for (int y = 0; y < 240; y++)
+                for (int x = 0; x < 600; x++)
                 {
                     var p = img.At<Vec3b>(y, x);
                     if (p.Item2 > 200 && p.Item0 < 120) redPixels++;   // R 高、B 低
@@ -72,19 +73,19 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 四通道与单通道图都要能画()
         {
-            using var bgra = new Mat(80, 300, MatType.CV_8UC4, new Scalar(255, 255, 255, 255));
+            using var bgra = new Mat(240, 600, MatType.CV_8UC4, new Scalar(255, 255, 255, 255));
             MatDraw.DrawText(bgra, "中文标注", 10, 20, new Scalar(0, 0, 0), 16);
             int dark = 0;
-            for (int y = 0; y < 80; y++)
-                for (int x = 0; x < 300; x++)
+            for (int y = 0; y < 240; y++)
+                for (int x = 0; x < 600; x++)
                     if (bgra.At<Vec4b>(y, x).Item0 < 128) dark++;
             Assert.True(dark > 15, "4 通道图上没画出字：" + dark);
 
-            using var gray = new Mat(80, 300, MatType.CV_8UC1, new Scalar(255));
+            using var gray = new Mat(240, 600, MatType.CV_8UC1, new Scalar(255));
             MatDraw.DrawText(gray, "中文标注", 10, 20, new Scalar(0, 0, 0), 16);
             int gdark = 0;
-            for (int y = 0; y < 80; y++)
-                for (int x = 0; x < 300; x++)
+            for (int y = 0; y < 240; y++)
+                for (int x = 0; x < 600; x++)
                     if (gray.At<byte>(y, x) < 128) gdark++;
             Assert.True(gdark > 15, "灰度图上没画出字：" + gdark);
         }
@@ -92,7 +93,7 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 越界与空输入不得抛异常也不得改图()
         {
-            using var img = new Mat(60, 200, MatType.CV_8UC3, new Scalar(200, 200, 200));
+            using var img = new Mat(240, 600, MatType.CV_8UC3, new Scalar(200, 200, 200));
             var before = img.Clone();
 
             MatDraw.DrawText(img, "文字", 500, 500, Scalar.Red, 14);   // 完全在图外（右侧/下方）
@@ -162,8 +163,10 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 兼容层按基线语义换算_位置与字号对齐OpenCV()
         {
-            using var a = new Mat(120, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
-            using var b = new Mat(120, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            // 画布取短边 480（k=1.0）：这条比的是"兼容层与 OpenCV 在同一 scale 下的换算"，
+            // 小图上兼容层会按 AnnotateScale 主动缩字号，两者本就该不同，不能拿小图对照
+            using var a = new Mat(480, 800, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var b = new Mat(480, 800, MatType.CV_8UC3, new Scalar(255, 255, 255));
             Cv2.PutText(a, "H", new OpenCvSharp.Point(30, 80), HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 0), 1);
             MatDraw.PutText(b, "H", new OpenCvSharp.Point(30, 80), HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 0), 1);
 
@@ -181,12 +184,12 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 兼容层中的中文也能画_且不走OpenCV()
         {
-            using var img = new Mat(100, 400, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var img = new Mat(240, 600, MatType.CV_8UC3, new Scalar(255, 255, 255));
             MatDraw.PutText(img, "NG 尺寸 1.23px", new OpenCvSharp.Point(20, 60),
                 HersheyFonts.HersheySimplex, 0.6, new Scalar(0, 0, 255), 2);
             int red = 0;
-            for (int y = 0; y < 100; y++)
-                for (int x = 0; x < 400; x++)
+            for (int y = 0; y < 240; y++)
+                for (int x = 0; x < 600; x++)
                 {
                     var p = img.At<Vec3b>(y, x);
                     if (p.Item2 > 200 && p.Item0 < 120) red++;
@@ -220,8 +223,8 @@ namespace VisionToolDemo.Tests
         [Fact]
         public void 重绘不叠加_同位置画两次结果一致()
         {
-            using var a = new Mat(100, 320, MatType.CV_8UC3, new Scalar(255, 255, 255));
-            using var b = new Mat(100, 320, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var a = new Mat(240, 640, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var b = new Mat(240, 640, MatType.CV_8UC3, new Scalar(255, 255, 255));
             // 关掉描边测幂等：同色同位置再画一遍必须几乎逐像素一致
             // （描边开着时第二遍的黑边会压在第一遍的彩字上，天然会略有差异，那是设计如此，不参与本断言）
             MatDraw.DrawText(a, "重复绘制", 10, 20, new Scalar(0, 0, 0), 16, false);
@@ -261,6 +264,47 @@ namespace VisionToolDemo.Tests
             Assert.False(MatDraw.AnnotateLabelsAllowed(thin));
             Assert.True(MatDraw.AnnotateLabelsAllowed(enough));
             Assert.False(MatDraw.AnnotateLabelsAllowed(null));
+        }
+
+        [Fact]
+        public void 线宽折算_小图降到1px_大图原样_填充值不动()
+        {
+            // 全项目 130+ 处 Cv2.*(dst, ..., N) 的写死线宽都改成 MatDraw.T(dst, N)，
+            // 这条锁住折算口径：大图（短边 ≥480）必须原样，小图不能低于 1px，-1/0（填充语义）绝不参与折算
+            using var tiny = new Mat(64, 64, MatType.CV_8UC3, Scalar.Black);
+            using var chip = new Mat(240, 240, MatType.CV_8UC3, Scalar.Black);
+            using var normal = new Mat(480, 480, MatType.CV_8UC3, Scalar.Black);
+            using var big = new Mat(1200, 1600, MatType.CV_8UC3, Scalar.Black);
+
+            Assert.Equal(1, MatDraw.T(tiny, 2));      // 2*0.15=0.3 → 止损到 1
+            Assert.Equal(1, MatDraw.T(tiny, 1));      // 1*0.15=0.15 → 1
+            Assert.Equal(1, MatDraw.T(chip, 2));      // 2*0.5=1
+            Assert.Equal(2, MatDraw.T(normal, 2));    // 大图原样
+            Assert.Equal(3, MatDraw.T(big, 3));       // 大图原样，不加粗
+            Assert.Equal(-1, MatDraw.T(tiny, -1));    // 填充：原样
+            Assert.Equal(0, MatDraw.T(tiny, 0));      // 0 也是"不画/填充"语义
+            Assert.Equal(2, MatDraw.T(null, 2));      // 没图可量时按 1.0 折算，绝不抛
+        }
+
+        [Fact]
+        public void 小图上PutText与DrawText一个像素都不改_大图照常出字()
+        {
+            // PutText/DrawText 内部统一挡掉小图文字：64×64 的 chip 上刷字会占掉 1/8 高并溢出。
+            // 这条是行为契约（不只是开关函数），保证真实调用路径也遵守。
+            using var small = new Mat(64, 64, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var smallBefore = small.Clone();
+            MatDraw.PutText(small, "48.45", new OpenCvSharp.Point(2, 20), HersheyFonts.HersheySimplex, 0.5, Scalar.Red, 1);
+            MatDraw.DrawText(small, "角度 17°", 2, 2, Scalar.Red, 12);
+            using var diffSmall = new Mat();
+            Cv2.Absdiff(smallBefore, small, diffSmall);
+            Assert.Equal(0.0, Cv2.Mean(diffSmall).Val0, 3);
+
+            using var big = new Mat(480, 640, MatType.CV_8UC3, new Scalar(255, 255, 255));
+            using var bigBefore = big.Clone();
+            MatDraw.PutText(big, "48.45", new OpenCvSharp.Point(20, 60), HersheyFonts.HersheySimplex, 0.5, Scalar.Red, 1);
+            using var diffBig = new Mat();
+            Cv2.Absdiff(bigBefore, big, diffBig);
+            Assert.True(Cv2.Mean(diffBig).Val0 > 0.05, "大图上必须照常刷字");
         }
     }
 }

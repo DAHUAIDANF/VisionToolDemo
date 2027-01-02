@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -159,7 +159,7 @@ namespace VisionToolDemo.Vision.Tasks
                 Cv2.CvtColor(new Mat(eq, new Rect(w / 2, 0, w - w / 2, eq.Rows)), eqBgr, ColorConversionCodes.GRAY2BGR);
                 eqBgr.CopyTo(right);
             }
-            Cv2.Line(dst, new Point(w / 2, 0), new Point(w / 2, dst.Rows), Scalar.Yellow, 2);
+            Cv2.Line(dst, new Point(w / 2, 0), new Point(w / 2, dst.Rows), Scalar.Yellow, MatDraw.T(dst, 2));
             MatDraw.DrawText(dst, string.Format("左=原图  右=CLAHE clip{0:F1} {1}x{1}", clipLimit, tile), 8, 22, Scalar.Yellow, 13);
 
             // 增强后对比度提升量（std 变化）作为量化指标
@@ -278,7 +278,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (contours[i].Length >= 5)
                 {
                     var ell = Cv2.FitEllipse(contours[i]);
-                    Cv2.Ellipse(dst, ell, Scalar.Yellow, 1);
+                    Cv2.Ellipse(dst, ell, Scalar.Yellow, MatDraw.T(dst, 1));
                     double a = Math.Max(ell.Size.Width, ell.Size.Height) / 2.0;
                     double b = Math.Min(ell.Size.Width, ell.Size.Height) / 2.0;
                     double aspect = b > 1e-6 ? a / b : 0;
@@ -290,7 +290,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (contours[i].Length >= 3)
                 {
                     Cv2.MinEnclosingCircle(contours[i], out Point2f cc, out float cr);
-                    Cv2.Circle(dst, new Point((int)cc.X, (int)cc.Y), (int)cr, Scalar.Magenta, 1);
+                    Cv2.Circle(dst, new Point((int)cc.X, (int)cc.Y), (int)cr, Scalar.Magenta, MatDraw.T(dst, 1));
                     double circ = cr > 1e-6 ? area / (Math.PI * cr * cr) : 0;   // 1 = 完美圆
                     MatDraw.DrawText(dst, "圆度" + circ.ToString("F2"),
                         (int)cc.X - 20, (int)cc.Y + (int)cr + 14, Scalar.Magenta, 10);

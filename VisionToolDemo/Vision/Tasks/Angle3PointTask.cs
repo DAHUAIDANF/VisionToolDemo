@@ -115,9 +115,9 @@ namespace VisionToolDemo.Vision.Tasks
                 DrawCross(dst, EndA.X, EndA.Y, Scalar.LimeGreen, 9);
                 DrawCross(dst, EndB.X, EndB.Y, Scalar.LimeGreen, 9);
                 Cv2.Line(dst, new Point((int)Math.Round(Vertex.X), (int)Math.Round(Vertex.Y)),
-                    new Point((int)Math.Round(EndA.X), (int)Math.Round(EndA.Y)), Scalar.Yellow, 1, LineTypes.AntiAlias);
+                    new Point((int)Math.Round(EndA.X), (int)Math.Round(EndA.Y)), Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 Cv2.Line(dst, new Point((int)Math.Round(Vertex.X), (int)Math.Round(Vertex.Y)),
-                    new Point((int)Math.Round(EndB.X), (int)Math.Round(EndB.Y)), Scalar.Yellow, 1, LineTypes.AntiAlias);
+                    new Point((int)Math.Round(EndB.X), (int)Math.Round(EndB.Y)), Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                 DrawText(dst, string.Format("{0:F2}deg", AngleDeg), Vertex.X - 30, Vertex.Y + 22, Scalar.Yellow);
                 DrawText(dst, string.Format("臂长 {0:F1} / {1:F1}px  与90偏差 {2:F2}deg",
                     ArmA, ArmB, DeviationFrom90), 6, 20, Scalar.LimeGreen);
@@ -201,9 +201,9 @@ namespace VisionToolDemo.Vision.Tasks
             DrawCross(dst, vD.X, vD.Y, Scalar.LimeGreen, 9);
             var pv = new Point((int)Math.Round(vA.X), (int)Math.Round(vA.Y));
             Cv2.Line(dst, pv, new Point((int)Math.Round(vU.X), (int)Math.Round(vU.Y)),
-                Scalar.Yellow, 1, LineTypes.AntiAlias);
+                Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             Cv2.Line(dst, pv, new Point((int)Math.Round(vD.X), (int)Math.Round(vD.Y)),
-                Scalar.Yellow, 1, LineTypes.AntiAlias);
+                Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias);
             DrawText(dst, string.Format("{0:F2}deg", AngleDeg), vA.X - 30, vA.Y + 22, Scalar.Yellow);
             DrawText(dst, string.Format("臂长 {0:F1} / {1:F1}px  与90偏差 {2:F2}deg",
                 ArmA, ArmB, DeviationFrom90), 6, 20, Scalar.LimeGreen);

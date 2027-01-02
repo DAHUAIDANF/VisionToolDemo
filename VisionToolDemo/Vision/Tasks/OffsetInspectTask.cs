@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 using VisionToolDemo.Vision.Params;
@@ -88,8 +88,10 @@ namespace VisionToolDemo.Vision.Tasks
         private static void DrawCrossAt(Mat dst, double x, double y, Scalar color, int arm)
         {
             int ix = (int)Math.Round(x), iy = (int)Math.Round(y);
-            Cv2.Line(dst, ix - arm, iy, ix + arm, iy, color, 1, LineTypes.AntiAlias);
-            Cv2.Line(dst, ix, iy - arm, ix, iy + arm, color, 1, LineTypes.AntiAlias);
+            // 臂长随图缩放（与 BlobTask/GdtTaskBase 的十字同一口径）
+            int a = MatDraw.T(dst, Math.Max(1, arm));
+            Cv2.Line(dst, ix - a, iy, ix + a, iy, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Line(dst, ix, iy - a, ix, iy + a, color, MatDraw.T(dst, 1), LineTypes.AntiAlias);
         }
 
         public string SaveState()
@@ -153,7 +155,7 @@ namespace VisionToolDemo.Vision.Tasks
                 DrawCrossAt(dst, cx, cy, Verdict == 0 ? Scalar.LimeGreen : Scalar.Red, 12);
                 Cv2.ArrowedLine(dst, new Point((int)Math.Round(bx), (int)Math.Round(by)),
                     new Point((int)Math.Round(cx), (int)Math.Round(cy)),
-                    Scalar.Yellow, 1, LineTypes.AntiAlias, 0, 0.15);
+                    Scalar.Yellow, MatDraw.T(dst, 1), LineTypes.AntiAlias, 0, 0.15);
                 MatDraw.DrawText(dst, string.Format("偏位 {0:F2}px{1} (公差 {2:F1})", OffsetMagnitude,
                     mmPerPx > 0 ? string.Format("/{0:F4}mm", OffsetMagnitude * mmPerPx) : "", tolOffset), 6, 20, Verdict == 0 ? Scalar.LimeGreen : Scalar.Red, 13);
 
@@ -244,7 +246,7 @@ namespace VisionToolDemo.Vision.Tasks
                 areaSum += a;
                 if (a > maxArea) maxArea = a;
 
-                Cv2.Rectangle(dst, r, Scalar.Orange, 1);
+                Cv2.Rectangle(dst, r, Scalar.Orange, MatDraw.T(dst, 1));
                 var cen = new Point(r.X + (r.Width / 2), r.Y + (r.Height / 2));
                 Cv2.Circle(dst, cen, 3, Scalar.Red, -1);
                 MatDraw.PutText(dst, string.Format("{0:F0}", a),

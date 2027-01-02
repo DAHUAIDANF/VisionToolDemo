@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -147,7 +147,7 @@ namespace VisionToolDemo.Vision.Tasks
             Cv2.Rectangle(overlay, new Rect(x0, y0 - h, w, h), new Scalar(20, 20, 20), -1);
             Cv2.AddWeighted(overlay, 0.75, dst, 0.25, 0, dst);
 
-            Cv2.Rectangle(dst, new Rect(x0, y0 - h, w, h), Scalar.Gray, 1);
+            Cv2.Rectangle(dst, new Rect(x0, y0 - h, w, h), Scalar.Gray, MatDraw.T(dst, 1));
             // 0.5 参考线
             int yHalf = y0 - (int)(h * 0.5);
             Cv2.Line(dst, new Point(x0, yHalf), new Point(x0 + w, yHalf), new Scalar(90, 90, 90), 1);
@@ -160,7 +160,7 @@ namespace VisionToolDemo.Vision.Tasks
                 double fx = r.Freq[i] / Math.Max(1e-9, fMax);
                 double my = Math.Clamp(r.Mtf[i], 0, 1);
                 var p = new Point(x0 + (int)(fx * w), y0 - (int)(my * h));
-                if (prev.X >= 0) Cv2.Line(dst, prev, p, Scalar.Lime, 1);
+                if (prev.X >= 0) Cv2.Line(dst, prev, p, Scalar.Lime, MatDraw.T(dst, 1));
                 prev = p;
             }
 

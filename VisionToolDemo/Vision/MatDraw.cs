@@ -258,6 +258,20 @@ namespace VisionToolDemo.Vision
         }
 
         /// <summary>
+        /// 标注线宽自适应：把算子原本写死的线宽（1/2/3px）按 <see cref="AnnotateScale"/> 折到该图上。
+        ///
+        /// 为什么需要：全项目 200+ 处 `Cv2.Rectangle(dst, ..., 2)` 这类写死线宽，在视觉页把 64×64 小图
+        /// 放大十几倍显示时会变成 20 多像素粗的黑框，把被测目标整个盖住。算子内部并不知道"这张图将来会被放大显示"，
+        /// 所以统一在绘制时按图像短边折算：大图（短边 ≥480）原样，小图按比例缩到最低 1px。
+        /// px &lt;= 0 时原样返回 —— -1 / 0 在 OpenCV 里是"填充"语义，不是线宽，不能缩。
+        /// </summary>
+        public static int T(Mat img, int px)
+        {
+            if (px <= 0) return px;
+            return Math.Max(1, (int)Math.Round(px * AnnotateScale(img)));
+        }
+
+        /// <summary>
         /// `Cv2.PutText` 的签名兼容版本，内部走 GDI+（支持中文）。
         ///
         /// 为什么做成同签名：全项目 60+ 处绘图调用可以只改一个方法名，**坐标一处都不用动**。
@@ -269,15 +283,19 @@ namespace VisionToolDemo.Vision
             int thickness = 1, LineTypes lineType = LineTypes.Link4, bool bottomLeftOrigin = false)
         {
             if (dst == null || dst.Empty() || string.IsNullOrEmpty(text)) return;
+            // 小图不刷字：GDI+ 字号有 8px 下限，64×64 的 chip 放大显示后这一行字会占掉画面 1/8 高并溢出被裁。
+            // 这类图的坐标/角度/分数在算子链卡片与结果面板里都有，图上只留框线更看得清（见 AnnotateLabelsAllowed）。
+            if (!AnnotateLabelsAllowed(dst)) return;
             if (!UseGdiForAscii && IsAscii(text))
             {
                 // 逃生阀：观感可能与 GDI+ 版本略有差异，但能保证老机器上照样出字
-                Cv2.PutText(dst, text, org, face, scale, color, Math.Max(1, thickness), lineType, bottomLeftOrigin);
+                Cv2.PutText(dst, text, org, face, Math.Max(0.1, scale * AnnotateScale(dst)), color, Math.Max(1, thickness), lineType, bottomLeftOrigin);
                 return;
             }
             try
             {
-                var m = ResolveHersheyMetrics(face, scale);
+                // 字号随图缩：480px 及以上的图按原 scale 不变，越小的图字越小（到 8px 下限为止）
+                var m = ResolveHersheyMetrics(face, Math.Max(0.1, scale * AnnotateScale(dst)));
                 float capTop = bottomLeftOrigin
                     ? dst.Rows - org.Y - m.capHeight   // 原点在左下：y 自底向上
                     : org.Y - m.capHeight;             // 常规：org.Y 是基线
@@ -309,6 +327,8 @@ namespace VisionToolDemo.Vision
         public static void DrawText(Mat dst, string text, int x, int y, Scalar bgr, int fontPx = 14, bool shadow = true)
         {
             if (dst == null || dst.Empty() || string.IsNullOrEmpty(text)) return;
+            // 与 PutText 同一口径：小图（短边 <128）不刷字，避免放大显示后糊住目标
+            if (!AnnotateLabelsAllowed(dst)) return;
             try
             {
                 float px = Math.Max(8, fontPx);

@@ -201,7 +201,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                 if (overlay == 1)
                 {
-                    Cv2.Rectangle(dst, r, Scalar.Orange, 1);
+                    Cv2.Rectangle(dst, r, Scalar.Orange, MatDraw.T(dst, 1));
                     // 划伤主轴：用拟合直线画出来，比矩形框更直观
                     var pts = new List<GeometryFit.P2>(c.Length);
                     foreach (Point p in c) pts.Add(new GeometryFit.P2(p.X, p.Y));
@@ -210,7 +210,7 @@ namespace VisionToolDemo.Vision.Tasks
                         double t = diag / 2.0;
                         var p1 = new Point((int)Math.Round(ln.Px - (t * ln.Dx)), (int)Math.Round(ln.Py - (t * ln.Dy)));
                         var p2 = new Point((int)Math.Round(ln.Px + (t * ln.Dx)), (int)Math.Round(ln.Py + (t * ln.Dy)));
-                        Cv2.Line(dst, p1, p2, Scalar.Red, 1, LineTypes.AntiAlias);
+                        Cv2.Line(dst, p1, p2, Scalar.Red, MatDraw.T(dst, 1), LineTypes.AntiAlias);
                     }
                 }
             }

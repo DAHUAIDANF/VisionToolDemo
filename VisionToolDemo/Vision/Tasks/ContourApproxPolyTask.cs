@@ -75,7 +75,7 @@ namespace VisionToolDemo.Vision.Tasks
                     if (kept == 0)
                         firstVerts = approx.Length;
                     kept++;
-                    Cv2.Polylines(dst, new[] { approx }, true, Scalar.Blue, 2);
+                    Cv2.Polylines(dst, new[] { approx }, true, Scalar.Blue, MatDraw.T(dst, 2));
                 }
 
                 LastSummary = kept > 0

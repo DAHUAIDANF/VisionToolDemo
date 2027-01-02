@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using OpenCvSharp;
 
 namespace VisionToolDemo.Vision.Tasks
@@ -109,7 +109,7 @@ namespace VisionToolDemo.Vision.Tasks
                         int y = stats.Get<int>(i, (int)ConnectedComponentsTypes.Top);
                         int w = stats.Get<int>(i, (int)ConnectedComponentsTypes.Width);
                         int h = stats.Get<int>(i, (int)ConnectedComponentsTypes.Height);
-                        Cv2.Rectangle(dst, new Rect(x, y, w, h), Scalar.Red, 2, LineTypes.AntiAlias);
+                        Cv2.Rectangle(dst, new Rect(x, y, w, h), Scalar.Red, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                         MatDraw.PutText(dst, defects.ToString(), new Point(x, Math.Max(12, y - 4)),
                             HersheyFonts.HersheySimplex, 0.5, Scalar.Red, 1, LineTypes.AntiAlias);
                     }

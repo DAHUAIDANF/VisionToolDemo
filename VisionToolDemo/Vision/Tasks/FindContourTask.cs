@@ -64,7 +64,7 @@ namespace VisionToolDemo.Vision.Tasks
                     {
                         kept++;
                         Rect rect = Cv2.BoundingRect(cnt);
-                        Cv2.Rectangle(dst, rect, Scalar.Green, 2);
+                        Cv2.Rectangle(dst, rect, Scalar.Green, MatDraw.T(dst, 2));
                     }
                 }
 

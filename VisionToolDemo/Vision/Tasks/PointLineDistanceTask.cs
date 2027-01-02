@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Newtonsoft.Json;
 using OpenCvSharp;
 
@@ -109,9 +109,9 @@ namespace VisionToolDemo.Vision.Tasks
             LastSummary = $"点到直线: 距离 {dist:F1}px";
 
             // —— 绘制：直线（青）、测量点（黄圈）、垂线与垂足（绿）、距离文本（白字黑边） ——
-            Cv2.Line(dst, LineP1, LineP2, Scalar.Cyan, 1, LineTypes.AntiAlias);
-            Cv2.Circle(dst, MeasurePoint, 4, Scalar.Yellow, 2, LineTypes.AntiAlias);
-            Cv2.Line(dst, MeasurePoint, new Point(fx, fy), Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+            Cv2.Line(dst, LineP1, LineP2, Scalar.Cyan, MatDraw.T(dst, 1), LineTypes.AntiAlias);
+            Cv2.Circle(dst, MeasurePoint, 4, Scalar.Yellow, MatDraw.T(dst, 2), LineTypes.AntiAlias);
+            Cv2.Line(dst, MeasurePoint, new Point(fx, fy), Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
             Cv2.Circle(dst, fx, fy, 3, Scalar.LimeGreen, -1, LineTypes.AntiAlias);
 
             string text = $"d={dist:F1}px";

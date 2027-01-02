@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -404,7 +404,7 @@ namespace VisionToolDemo.Vision.Tasks
                         var kept = MatchCore.SuppressOverlapsWithScore(raw, MaxDrawnBoxes);
                         DistinctCount = kept.Count;
                         Targets = MatchCore.BuildTargets(kept);
-                        foreach (var k in kept) Cv2.Rectangle(dst, k.R, Scalar.Red, 2);
+                        foreach (var k in kept) Cv2.Rectangle(dst, k.R, Scalar.Red, MatDraw.T(dst, 2));
 
                         Found = MatchCount > 0;
                         if (Found)
@@ -447,7 +447,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                             // 把最高分位置画出来，方便目视判断"差在哪"
                             if (bestVal > 0)
-                                Cv2.Rectangle(dst, new Rect(bestLoc.X, bestLoc.Y, bestTw, bestTh), Scalar.Orange, 2);
+                                Cv2.Rectangle(dst, new Rect(bestLoc.X, bestLoc.Y, bestTw, bestTh), Scalar.Orange, MatDraw.T(dst, 2));
                         }
                     }
 

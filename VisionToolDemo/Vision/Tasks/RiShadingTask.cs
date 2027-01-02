@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -258,7 +258,7 @@ namespace VisionToolDemo.Vision.Tasks
         {
             int pad = 40;
             int w = canvas.Cols, h = canvas.Rows;
-            Cv2.Rectangle(canvas, new Rect(pad, pad, w - 2 * pad, h - 2 * pad), Scalar.Gray, 1);
+            Cv2.Rectangle(canvas, new Rect(pad, pad, w - 2 * pad, h - 2 * pad), Scalar.Gray, MatDraw.T(canvas, 1));
 
             // 纵轴 0..110%
             double yMax = 110;
@@ -270,14 +270,14 @@ namespace VisionToolDemo.Vision.Tasks
                 int px = pad + (int)(r * (w - 2 * pad));
                 int py = h - pad - (int)(Math.Clamp(ri[i], 0, yMax) / yMax * (h - 2 * pad));
                 var p = new Point(px, py);
-                if (prev.X >= 0) Cv2.Line(canvas, prev, p, Scalar.Lime, 2);
+                if (prev.X >= 0) Cv2.Line(canvas, prev, p, Scalar.Lime, MatDraw.T(canvas, 2));
                 prev = p;
 
                 double theta = Math.Atan(r * tanHalf);
                 double cos4 = Math.Pow(Math.Cos(theta), 4) * 100.0;
                 int py2 = h - pad - (int)(Math.Clamp(cos4, 0, yMax) / yMax * (h - 2 * pad));
                 var p2 = new Point(px, py2);
-                if (prevCos.X >= 0) Cv2.Line(canvas, prevCos, p2, Scalar.Orange, 1);
+                if (prevCos.X >= 0) Cv2.Line(canvas, prevCos, p2, Scalar.Orange, MatDraw.T(canvas, 1));
                 prevCos = p2;
             }
 

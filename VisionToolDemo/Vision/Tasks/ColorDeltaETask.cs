@@ -240,7 +240,7 @@ namespace VisionToolDemo.Vision.Tasks
                 dst = new Mat();
                 Cv2.ApplyColorMap(scaled, dst, ColormapTypes.Turbo);
                 // 把取样框画在热图上，便于确认参考色取对了
-                Cv2.Rectangle(dst, refRect, Scalar.White, 2);
+                Cv2.Rectangle(dst, refRect, Scalar.White, MatDraw.T(dst, 2));
             }
             else
             {
@@ -248,7 +248,7 @@ namespace VisionToolDemo.Vision.Tasks
                 using Mat dim = new Mat();
                 dst.ConvertTo(dim, dst.Type(), 0.3, 0);
                 dim.CopyTo(dst, mask);   // 相似区域压暗，差异区域保持原色
-                Cv2.Rectangle(dst, refRect, Scalar.White, 2);
+                Cv2.Rectangle(dst, refRect, Scalar.White, MatDraw.T(dst, 2));
             }
 
             LastSummary = MatchMinPct > 0

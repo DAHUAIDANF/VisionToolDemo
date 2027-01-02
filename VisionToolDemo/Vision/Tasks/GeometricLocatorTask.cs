@@ -291,14 +291,14 @@ namespace VisionToolDemo.Vision.Tasks
                 corners[i] = new Point((int)Math.Round(cx + rx), (int)Math.Round(cy + ry));
             }
             for (int i = 0; i < 4; i++)
-                Cv2.Line(dst, corners[i], corners[(i + 1) % 4], Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                Cv2.Line(dst, corners[i], corners[(i + 1) % 4], Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
 
             // 中心十字
             int arm = Math.Max(6, (int)(Math.Min(w, h) / 3));
             Cv2.Line(dst, new Point((int)(cx - arm), (int)cy), new Point((int)(cx + arm), (int)cy),
-                Scalar.Yellow, 2, LineTypes.AntiAlias);
+                Scalar.Yellow, MatDraw.T(dst, 2), LineTypes.AntiAlias);
             Cv2.Line(dst, new Point((int)cx, (int)(cy - arm)), new Point((int)cx, (int)(cy + arm)),
-                Scalar.Yellow, 2, LineTypes.AntiAlias);
+                Scalar.Yellow, MatDraw.T(dst, 2), LineTypes.AntiAlias);
 
             string text = $"angle={angleDeg:F1} score={score:F2}";
             Point tp = new((int)cx + 10, (int)cy - 10);

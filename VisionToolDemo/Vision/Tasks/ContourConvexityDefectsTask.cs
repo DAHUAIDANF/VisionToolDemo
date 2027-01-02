@@ -80,7 +80,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                     // 凸包轮廓线（细线，与缺陷标记区分）
                     Point[] hull = hullIndices.Select(i => cnt[i]).ToArray();
-                    Cv2.Polylines(dst, new[] { hull }, true, Scalar.OrangeRed, 1);
+                    Cv2.Polylines(dst, new[] { hull }, true, Scalar.OrangeRed, MatDraw.T(dst, 1));
 
                     foreach (Vec4i d in defects)
                     {
@@ -93,8 +93,8 @@ namespace VisionToolDemo.Vision.Tasks
                         Point end = cnt[d.Item1];
                         Point far = cnt[d.Item2];
 
-                        Cv2.Line(dst, far, start, Scalar.Cyan, 1);
-                        Cv2.Line(dst, far, end, Scalar.Cyan, 1);
+                        Cv2.Line(dst, far, start, Scalar.Cyan, MatDraw.T(dst, 1));
+                        Cv2.Line(dst, far, end, Scalar.Cyan, MatDraw.T(dst, 1));
                         Cv2.Circle(dst, start, 2, Scalar.LimeGreen, -1);
                         Cv2.Circle(dst, end, 2, Scalar.LimeGreen, -1);
                         Cv2.Circle(dst, far, 3, Scalar.Red, -1);

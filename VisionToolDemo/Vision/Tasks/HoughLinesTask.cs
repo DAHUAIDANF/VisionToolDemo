@@ -55,7 +55,7 @@ namespace VisionToolDemo.Vision.Tasks
                         double y0 = b * rho;
                         Point pt1 = new((int)(x0 - (1000 * b)), (int)(y0 + (1000 * a)));
                         Point pt2 = new((int)(x0 + (1000 * b)), (int)(y0 - (1000 * a)));
-                        Cv2.Line(dst, pt1, pt2, Scalar.Red, 2);
+                        Cv2.Line(dst, pt1, pt2, Scalar.Red, MatDraw.T(dst, 2));
                     }
                 }
                 canny.Dispose();

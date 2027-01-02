@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenCvSharp;
@@ -252,7 +252,7 @@ namespace VisionToolDemo.Vision.Tasks
                 dst = remapped.Clone();
                 // 画出有效区边界（校正后仍合法的区域）
                 if (validRoi.Width > 0)
-                    Cv2.Rectangle(dst, validRoi, Scalar.Lime, 2);
+                    Cv2.Rectangle(dst, validRoi, Scalar.Lime, MatDraw.T(dst, 2));
             }
 
             string quality = ReprojectionError < 0.5 ? "优" : ReprojectionError < 1.0 ? "良" : "差(建议重新拍摄标定板)";

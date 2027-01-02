@@ -242,7 +242,7 @@ namespace VisionToolDemo.Vision.Tasks
                 if (FitOk)
                 {
                     Cv2.Circle(dst, new Point((int)Math.Round(FitCenter.X), (int)Math.Round(FitCenter.Y)),
-                               (int)Math.Round(FitRadius), Scalar.LimeGreen, 2, LineTypes.AntiAlias);
+                               (int)Math.Round(FitRadius), Scalar.LimeGreen, MatDraw.T(dst, 2), LineTypes.AntiAlias);
                     LastSummary = $"圆卡尺: 检出圆心({FitCenter.X:F1},{FitCenter.Y:F1}) 半径:{FitRadius:F1} 边缘点:{FitPointCount}";
                 }
                 else

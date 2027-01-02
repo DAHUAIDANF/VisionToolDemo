@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
 
@@ -203,7 +203,7 @@ namespace VisionToolDemo.Vision.Tasks
 
                 // 最差格用红框圈出（对焦/选型时最关心的位置）
                 var wr = new Rect(wx * bw, wy * bh, Math.Min(bw, w - wx * bw), Math.Min(bh, h - wy * bh));
-                Cv2.Rectangle(dst, wr, Scalar.White, 2);
+                Cv2.Rectangle(dst, wr, Scalar.White, MatDraw.T(dst, 2));
                 MatDraw.DrawText(dst, string.Format("最差 {0:F0}%  (均值{1:F0}%)", WorstPercent, 100.0), 8, 22, Scalar.White, 13);
             }
             else

@@ -256,12 +256,12 @@ namespace VisionToolDemo.Vision.Tasks
                 if (double.IsFinite(PeakPeriod))
                 {
                     double sc = (double)dst.Cols / size;
-                    Cv2.Circle(dst, new Point((int)(peakX * sc), (int)(peakY * sc)), 12, Scalar.White, 2);
+                    Cv2.Circle(dst, new Point((int)(peakX * sc), (int)(peakY * sc)), 12, Scalar.White, MatDraw.T(dst, 2));
                 }
             }
             else
             {
-                Cv2.Rectangle(dst, new Rect(ox, oy, size, size), Scalar.Gray, 1);
+                Cv2.Rectangle(dst, new Rect(ox, oy, size, size), Scalar.Gray, MatDraw.T(dst, 1));
                 Scalar col = Verdict == 0 ? Scalar.LimeGreen : Scalar.Red;
                 MatDraw.DrawText(dst, string.Format("条纹 {0:F2}% (峰门限 {1:F0}%)", PeakRatio * 100, peakThresh * 100), 6, 20, col, 13);
                 MatDraw.DrawText(dst, string.Format("Mura {0:F2}% (门限 {1:F0}%)", LowFreqRatio * 100, muraThresh * 100), 6, 40, col, 13);
