@@ -841,9 +841,11 @@ namespace VisionToolDemo.Vision.Automation
         /// 跑一张图。
         /// shouldStop：可选中止回调，**每个节点开始前**问一次（节点内部的长等待不会被打断，
         /// 但产线上"点停止要几秒内停下来"靠它足够：最坏是当前节点跑完）。
+        /// stepMode：步数上限来自「单步」这类人为限步。到上限只是"暂停"，不是连错死循环；
+        /// 不区分的话，单步第一次点就报"执行步数超过上限 1…可能有死循环"（实机复现，误导性极强）。
         /// </summary>
         public static AutomationRunResult Run(AutomationGraph graph, int maxSteps, Action<string> log,
-            Func<bool> shouldStop = null)
+            Func<bool> shouldStop = null, bool stepMode = false)
         {
             var result = new AutomationRunResult();
             if (graph == null) { result.Error = "节点图为空"; return result; }
@@ -955,9 +957,13 @@ namespace VisionToolDemo.Vision.Automation
                     }
                     if (++steps > maxSteps)
                     {
-                        result.Error = string.Format(
-                            "执行步数超过上限 {0}，已中止（节点图里可能有连错形成的死循环）", maxSteps);
-                        Emit("!! " + result.Error);
+                        result.Error = stepMode
+                            // steps 是"自增后再比上限"，此刻它已经指向下一步：给人看的步数要减 1，
+                            // 否则状态栏写 2 步、这句话写 1 步，现场会以为漏跑了一步
+                            ? string.Format("单步：已执行 {0} 步后暂停（再点「单步」继续下一步；点「运行」跑到底）", steps - 1)
+                            : string.Format(
+                                "执行步数超过上限 {0}，已中止（节点图里可能有连错形成的死循环）", maxSteps);
+                        Emit((stepMode ? "" : "!! ") + result.Error);
                         break;
                     }
 

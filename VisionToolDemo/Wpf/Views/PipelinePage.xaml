@@ -94,7 +94,9 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" MinWidth="240" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="392" MinWidth="280" />
+            <!-- 结果栏 392 宽时装不下 7 列（118+86+34+82+72+52=444，加"状态"列必超），
+                 末尾「接参数」被挤出可视区看不到（实机复现）→ 给到 520，7 列都能露出来 -->
+            <ColumnDefinition Width="520" MinWidth="280" />
         </Grid.ColumnDefinitions>
 
         <!-- ============ 算子库 ============ -->

@@ -54,36 +54,33 @@
                                Text="搜索名称/分类；双击或拖到画布上添加。" TextWrapping="Wrap" />
                     <TextBox x:Name="LibSearch" DockPanel.Dock="Top" Margin="0,0,0,8"
                              Text="{Binding LibrarySearch, UpdateSourceTrigger=PropertyChanged}" />
-                    <!-- 分类 chips：用 Grid 而不是 ItemsControl——
-                         ItemsControl 会把 chip 包进 ContentPresenter，Grid.SetRow/SetColumn 打在
-                         chip 上无效，胶囊会全叠在第一行（用户反馈"下面的标签看不到"） -->
-                    <!-- 分类 + 节点列表放进同一个 ScrollViewer：共用一个滚动条一起滚 -->
-                    <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto"
+                    <!-- 分类 chips：单独限高 + 自己滚动。20 个分类原本和列表共用一个 ScrollViewer，
+                         结果 chips 吃掉大半个左栏，节点卡片只剩 2 条可见（实机复现）。
+                         限到 3 行左右，剩下的高度全给列表。 -->
+                    <ScrollViewer DockPanel.Dock="Top" MaxHeight="112" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                        <StackPanel>
-                            <Grid x:Name="LibChips" Margin="0,0,0,8" HorizontalAlignment="Left">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                            </Grid>
-                            <ListBox x:Name="LibList" ItemContainerStyle="{StaticResource CardItem}"
-                                     ItemsSource="{Binding LibraryItems}"
-                                     MouseDoubleClick="LibList_MouseDoubleClick"
-                                     PreviewMouseMove="LibList_PreviewMouseMove"
-                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                     VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-                                            <TextBlock Text="{Binding Sub}" Style="{StaticResource CardSub}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </StackPanel>
+                        <Grid x:Name="LibChips" Margin="0,0,0,8" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                        </Grid>
                     </ScrollViewer>
+                    <ListBox x:Name="LibList" ItemContainerStyle="{StaticResource CardItem}"
+                             ItemsSource="{Binding LibraryItems}"
+                             MouseDoubleClick="LibList_MouseDoubleClick"
+                             PreviewMouseMove="LibList_PreviewMouseMove"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="{Binding Sub}" Style="{StaticResource CardSub}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </DockPanel>
             </Border>
 

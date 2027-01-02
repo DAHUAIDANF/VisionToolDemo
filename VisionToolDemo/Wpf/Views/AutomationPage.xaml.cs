@@ -184,7 +184,8 @@ namespace VisionToolDemo.Wpf.Views
             sep.SetResourceReference(Border.BackgroundProperty, "Line");
             items.Add(sep);
             Btn("校验", Vm.ValidateNow);
-            Btn("自动布局", Vm.AutoLayout);
+            // 自动布局会把节点摊到多列：摆完顺手缩到可视区，别让右边几列藏在实例属性面板底下
+            Btn("自动布局", () => { Vm.AutoLayout(); FitGraphToView(); });
             Btn("单步", Vm.StepOnce);
             Btn("保存", SaveGraphFile);
             Btn("加载", LoadGraphFile);
@@ -584,6 +585,37 @@ namespace VisionToolDemo.Wpf.Views
                 _panning = false;
                 CanvasHost.ReleaseMouseCapture();
             }
+        }
+
+        /// <summary>
+        /// 「适应窗口」：把整张图的包围盒缩放到画布可视区并居中。
+        /// 自动布局/载入示例/加载图之后调用 —— 分层布局会把节点排到右侧「实例属性」面板底下
+        /// （画布不透明区域并不包含那条 352px 的栏），不缩一下只看得到半张图（实机复现）。
+        /// 只缩不放：放大到 &gt;100% 图会糊，也不符合"看全图"的用途。
+        /// </summary>
+        private void FitGraphToView()
+        {
+            // 节点是这一帧才摆上去的：等布局跑完再量 ActualWidth，否则量到的是上一次的尺寸
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                double w = CanvasHost.ActualWidth, h = CanvasHost.ActualHeight;
+                var nodes = Vm.Graph?.Nodes;
+                if (w < 60 || h < 60 || nodes == null || nodes.Count == 0) return;
+
+                double minX = nodes.Min(n => n.X), minY = nodes.Min(n => n.Y);
+                double maxX = nodes.Max(n => n.X + NodeW), maxY = nodes.Max(n => n.Y + NodeH);
+                const double pad = 24;
+                double gw = Math.Max(1, maxX - minX + pad * 2), gh = Math.Max(1, maxY - minY + pad * 2);
+
+                double zoom = Math.Max(0.3, Math.Min(1.0, Math.Min(w / gw, h / gh)));
+                _zoom = zoom;
+                ZoomT.ScaleX = ZoomT.ScaleY = zoom;
+                ZoomText.Text = string.Format("{0:P0}", zoom);
+
+                // 画布坐标 → 控件坐标：x_screen = x_canvas * zoom + PanT.X
+                PanT.X = (w - gw * zoom) / 2 - (minX - pad) * zoom;
+                PanT.Y = (h - gh * zoom) / 2 - (minY - pad) * zoom;
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         private void CanvasHost_MouseWheel(object sender, MouseWheelEventArgs e)
@@ -1269,6 +1301,7 @@ namespace VisionToolDemo.Wpf.Views
             };
             if (dlg.ShowDialog() != true) return;
             Vm.LoadGraphFrom(dlg.FileName);
+            FitGraphToView();
         }
 
         /// <summary>「示例」菜单：内置几个可直接载入的流程样本，免手搭节点图。</summary>
@@ -1319,7 +1352,7 @@ namespace VisionToolDemo.Wpf.Views
                     Margin = new Thickness(0, 6, 0, 0),
                 };
                 string json = sample.Json;
-                load.Click += (_, _) => { Vm.ImportJson(json, sample.Title); win.Close(); };
+                load.Click += (_, _) => { Vm.ImportJson(json, sample.Title); win.Close(); FitGraphToView(); };
                 sp.Children.Add(load);
                 card.Child = sp;
                 listPanel.Children.Add(card);

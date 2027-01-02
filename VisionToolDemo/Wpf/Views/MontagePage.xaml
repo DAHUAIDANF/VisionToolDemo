@@ -209,8 +209,10 @@
                                         <Button Content="⤢" Style="{StaticResource FlatButton}" Width="24" Height="21"
                                                 MinHeight="0" Padding="0" FontSize="12" Margin="2,0,0,0"
                                                 Tag="{Binding}" Click="CellZoom_Click" ToolTip="看原图（也可双击这一格）" />
-                                        <Button Content="夹" Style="{StaticResource FlatButton}" Width="24" Height="21"
-                                                MinHeight="0" Padding="0" FontSize="12" Margin="2,0,0,0"
+                                        <!-- 原来写的是单个"夹"字：想当文件夹图标用，实际渲染成一个孤零零的汉字，
+                                             没人看得懂（实机截图里就是这个效果）。直接写"目录"，宽度让出 10px -->
+                                        <Button Content="目录" Style="{StaticResource FlatButton}" Width="34" Height="21"
+                                                MinHeight="0" Padding="0" FontSize="11" Margin="2,0,0,0"
                                                 Command="{Binding OpenFolderCommand}" ToolTip="打开这张图所在的文件夹" />
                                     </StackPanel>
                                 </Grid>

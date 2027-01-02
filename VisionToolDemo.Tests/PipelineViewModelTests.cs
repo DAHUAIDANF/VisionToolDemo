@@ -190,6 +190,38 @@ namespace VisionToolDemo.Tests
             }
         }
 
+        /// <summary>
+        /// 换输入图必须把上一轮的结果面板清掉。
+        /// 实机：视觉页跑完 Canny 后从「相机取帧…」换了一张 640×480 的图，结果表和统计还挂着
+        /// 上一张 64×64 的"边缘 299 点 / 11ms"——操作员很容易拿旧结论判新图。
+        /// </summary>
+        [Fact]
+        public void SetInputImage_换图后清空上一轮结果面板()
+        {
+            Mat first = null, second = null;
+            try
+            {
+                first = new Mat(8, 8, MatType.CV_8UC3, new Scalar(10, 20, 30));
+                second = new Mat(8, 8, MatType.CV_8UC3, new Scalar(40, 50, 60));
+                var vm = new PipelineViewModel();
+                vm.SetInputImage(first, "a.png");
+
+                // 造一条"上一轮的结果"（ResultRows 暴露的是内部列表引用，可直接加）
+                vm.ResultRows.Add(new ResultRow { OpName = "Canny", Name = "边缘", Value = "299", Step = 1 });
+                Assert.Single(vm.ResultRows);
+
+                vm.SetInputImage(second, "b.png");
+
+                Assert.Empty(vm.ResultRows);
+                Assert.Contains("运行一次", vm.ResultStats);
+            }
+            finally
+            {
+                first?.Dispose();
+                second?.Dispose();
+            }
+        }
+
         [Fact]
         public void ChainStep_Sub_EmptyStateAndElapsed()
         {

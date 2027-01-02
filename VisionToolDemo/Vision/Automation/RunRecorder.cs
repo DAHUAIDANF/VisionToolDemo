@@ -44,6 +44,13 @@ namespace VisionToolDemo.Vision.Automation
         /// <summary>本轮记录的目录（没开始记录时为 null）</summary>
         public static string CurrentDir { get; private set; }
 
+        /// <summary>单行摘要文件名（界面列表秒读用；与 event.json 同目录同步写）</summary>
+        public const string SummaryFileName = "event.summary.txt";
+
+        /// <summary>把可能含制表/换行的文本压成一行（摘要文件是 tab 分隔的单行格式）</summary>
+        private static string Flatten(string s)
+            => string.IsNullOrEmpty(s) ? "" : s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+
         /// <summary>创建本轮目录并返回路径</summary>
         public static string Begin(DateTime? when = null)
         {
@@ -129,6 +136,18 @@ namespace VisionToolDemo.Vision.Automation
                 };
                 SafeFile.WriteAllText(Path.Combine(dir, "event.json"),
                     JsonConvert.SerializeObject(ev, Formatting.Indented));
+
+                // 给界面「运行记录」列表用的单行摘要：ListFast 只读它（几十字节），
+                // 不解析 event.json —— 之前列表不解析 JSON，界面就永远显示"0ms 0 步"（实机复现）
+                SafeFile.WriteAllText(Path.Combine(dir, SummaryFileName),
+                    string.Join("\t", new[]
+                    {
+                        result.Ok ? "1" : "0",
+                        Flatten(AutomationContext.FinalVerdict),
+                        result.Steps.ToString(CultureInfo.InvariantCulture),
+                        result.TotalMs.ToString(CultureInfo.InvariantCulture),
+                        Flatten(result.Error),
+                    }), new UTF8Encoding(false));
 
                 var final = result.FinalImage;
                 if (final != null && !final.Empty())
@@ -326,13 +345,33 @@ namespace VisionToolDemo.Vision.Automation
                 foreach (string dir in Directory.GetDirectories(RootDir)
                              .OrderByDescending(d => d, StringComparer.Ordinal).Take(max))
                 {
-                    list.Add(new RunRecordInfo
+                    var info = new RunRecordInfo
                     {
                         Dir = dir,
                         Time = Directory.GetCreationTime(dir),
                         Ok = true,
                         Verdict = "",
-                    });
+                    };
+                    // 有单行摘要就顺手读进来（一个几十字节的文本，比解析 event.json 便宜几个数量级）：
+                    // 没有它界面只能显示"0ms 0 步"，与状态栏的真实步数/耗时对不上（实机复现过）
+                    string sum = Path.Combine(dir, SummaryFileName);
+                    if (File.Exists(sum))
+                    {
+                        try
+                        {
+                            string[] f = File.ReadAllText(sum).Split('\t');
+                            if (f.Length >= 4)
+                            {
+                                info.Ok = f[0] == "1";
+                                info.Verdict = f[1];
+                                int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.Steps);
+                                long.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out info.TotalMs);
+                                info.Error = f.Length > 4 ? f[4] : "";
+                            }
+                        }
+                        catch { /* 摘要坏了不影响列目录 */ }
+                    }
+                    list.Add(info);
                 }
             }
             catch { }

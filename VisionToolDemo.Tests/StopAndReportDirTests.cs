@@ -167,6 +167,33 @@ namespace VisionToolDemo.Tests
             Assert.Equal("", r.Error);
             Assert.True(AutomationContext.TryGetVariable("停止测试_正常执行", out _));
         }
-    
+
+        [Fact]
+        public void 单步_到人为步数上限是暂停而不是死循环()
+        {
+            AutomationContext.DryRun = true;
+            AutomationContext.BeginRound();
+
+            var g = new AutomationGraph();
+            var start = g.Add(AutoNodeKind.Start, 0, 0);
+            var one = AddNoopVar(g, "单步测试_第1个");
+            var two = AddNoopVar(g, "单步测试_第2个");
+            var end = g.Add(AutoNodeKind.End, 0, 3);
+            start.NextId = one.Id;
+            one.NextId = two.Id;
+            two.NextId = end.Id;
+
+            // 单步模式：上限 1 就是"跑一步停下"，文案必须是暂停，不能报"可能是连错死循环"
+            var r = AutomationRunner.Run(g, 1, null, null, true);
+            Assert.StartsWith("单步：", r.Error);
+            Assert.DoesNotContain("死循环", r.Error);
+            Assert.True(AutomationContext.TryGetVariable("单步测试_第1个", out _));
+            Assert.False(AutomationContext.TryGetVariable("单步测试_第2个", out _));
+
+            // 同一个上限、非单步模式：安全上限的原有语义不变（仍按"可能死循环"报）
+            var r2 = AutomationRunner.Run(g, 1, null);
+            Assert.Contains("死循环", r2.Error);
+        }
+
 }
 }

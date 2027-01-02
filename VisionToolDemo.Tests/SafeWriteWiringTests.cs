@@ -199,6 +199,42 @@ namespace VisionToolDemo.Tests
             }
         }
 
+        // ==================== 运行记录列表的时间/步数（单行摘要） ====================
+
+        [Fact]
+        public void 运行留档_写单行摘要且ListFast能读到步数与耗时()
+        {
+            string root = Path.Combine(_dir, "运行记录");
+            RunRecorder.RootDirOverride = root;
+            try
+            {
+                var graph = new AutomationGraph();
+                graph.Add(AutoNodeKind.Start, 10, 10);
+                var result = new AutomationRunResult { Ok = true, TotalMs = 37, Steps = 6 };
+
+                string dir = RunRecorder.Save(graph, result, new[] { "第 1 步完成" });
+                string sum = Path.Combine(dir, RunRecorder.SummaryFileName);
+                Assert.True(File.Exists(sum), "必须写出单行摘要，界面列表靠它显示步数/耗时");
+                // 单行：tab 分隔 5 段（判定 / 结论 / 步数 / 耗时 / 错误）
+                string[] f = File.ReadAllText(sum).Split('\t');
+                Assert.Equal(5, f.Length);
+                Assert.Equal("1", f[0]);
+                Assert.Equal("6", f[2]);
+                Assert.Equal("37", f[3]);
+
+                // ListFast 不解析 event.json，但要能给出真实步数与耗时（曾经永远 0ms 0 步）
+                var info = RunRecorder.ListFast(10).FirstOrDefault(r => r.Dir == dir);
+                Assert.NotNull(info);
+                Assert.Equal(6, info.Steps);
+                Assert.Equal(37L, info.TotalMs);
+                Assert.True(info.Ok);
+            }
+            finally
+            {
+                RunRecorder.RootDirOverride = null;
+            }
+        }
+
         private string ReadLog()
         {
             if (!Directory.Exists(_logDir)) return "";

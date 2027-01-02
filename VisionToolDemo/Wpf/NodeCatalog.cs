@@ -51,7 +51,9 @@ namespace VisionToolDemo.Wpf
                     Kind = kind,
                     Category = category,
                     Title = AutoNodeInfo.Title(kind),
-                    Sub = sub,
+                    // 同一分类里会和视觉算子重名（典型：节点「模板匹配」vs 算子「模板匹配」）。
+                    // 卡片副标题先亮明来源，用户不用点进详情才能分清是节点还是算子。
+                    Sub = "节点 · " + sub,
                 };
                 item.SearchKey = (item.Title + " " + category + " " + sub + " " + kind).ToLowerInvariant();
                 list.Add(item);
@@ -112,7 +114,7 @@ namespace VisionToolDemo.Wpf
                     OpName = name,
                     Category = cat,
                     Title = name,
-                    Sub = string.Format("{0} · {1} 个参数", cat, pc),
+                    Sub = string.Format("算子 · {0} · {1} 个参数", cat, pc),
                 };
                 item.SearchKey = (name + " " + cat + " " + pc).ToLowerInvariant();
                 list.Add(item);

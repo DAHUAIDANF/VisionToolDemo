@@ -662,6 +662,10 @@ namespace VisionToolDemo.Wpf.Views
             // 空态提示
             if (conf == null || labels == null || n == 0)
             {
+                // 不能直接塞进上面那个 64px 的角落格：文字会被折成一条竖排窄条，
+                // 实机截图里就只剩下一列竖字。这里清掉表格结构，改成整宽一格显示。
+                CmGrid.ColumnDefinitions.Clear();
+                CmGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 Cell(0, 0, "（尚未训练，训练完成后自动生成各类别混淆统计）", panelBg, fg);
                 return;
             }

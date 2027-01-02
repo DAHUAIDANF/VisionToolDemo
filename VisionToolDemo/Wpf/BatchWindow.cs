@@ -44,7 +44,12 @@ namespace VisionToolDemo.Wpf
             Ui.ApplyTheme(this);
             Title = "批量处理文件夹";
             Width = 760;
-            Height = 620;
+            // 620 高时底部「开始批量处理 / 取消 / 打开结果表…」整行被挤出窗口（DockPanel 先给顶栏和
+            // 底栏排队列，剩余高度为负就落到可视区外），窗口上只剩字段没有"开始"按钮 —— 实机复现。
+            // 这里把窗口开够高，并给出最小尺寸，用户拖小也不会再把按钮挤没。
+            Height = 760;
+            MinWidth = 620;
+            MinHeight = 560;
 
             _inDir = Ui.Input("");
             _outDir = Ui.Input("");
@@ -91,9 +96,11 @@ namespace VisionToolDemo.Wpf
             _cancelBtn = Ui.Btn("取消", CancelRun);
             _cancelBtn.IsEnabled = false;
             var bar = Ui.Bar(_startBtn, _cancelBtn, openSheet, openReport, close);
+            // 这一行以前只创建、没挂进 bottom：按钮整行都不在窗口里，
+            // 实机上打开批量处理根本找不到「开始批量处理」，等于功能不可达。
+            bottom.Children.Add(bar);
             DockPanel.SetDock(bottom, Dock.Bottom);
             panel.Children.Add(bottom);
-            panel.Children.Add(bottom.Children.Count > 0 ? new Border { Height = 0 } : new Border());
 
             // 中间：结果列表
             var mid = new DockPanel();

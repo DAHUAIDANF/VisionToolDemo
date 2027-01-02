@@ -973,6 +973,10 @@ namespace VisionToolDemo.Wpf.ViewModels
             _showSource = true;
             OnPropertyChanged(nameof(ShowSource));
             RefreshChain();
+            // 换图必须把上一轮的结果清掉：结果表和统计还挂着"上一张图"的数值时，
+            // 操作员很容易把旧结论当成这张新图的结论（实机切相机取帧后复现过）
+            ResultRows = new List<ResultRow>();
+            ResultStats = "运行一次后显示判定与节拍";
             InputChanged?.Invoke();
             SetStatus(string.Format("已打开 {0}（{1}x{2}）：双击左侧算子加入链，再点「运行整条链」",
                 label, mat.Cols, mat.Rows));

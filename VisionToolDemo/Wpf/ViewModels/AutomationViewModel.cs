@@ -494,7 +494,9 @@ namespace VisionToolDemo.Wpf.ViewModels
                 perLevel.TryGetValue(lv, out int row);
                 perLevel[lv] = row + 1;
                 n.X = 60 + lv * 270;
-                n.Y = 60 + row * 96;
+                // 行距必须大于节点高度（70）+ 连线可见的间隙：96 时上下节点只差 26px，
+                // 折线挤在两个框之间，看起来像一堆叠起的方块（实机复现）
+                n.Y = 60 + row * 112;
             }
             RaiseGraph();
             SetStatus("已按拓扑分层自动布局");
@@ -785,8 +787,10 @@ namespace VisionToolDemo.Wpf.ViewModels
                 Application.Current?.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
 
                 // 节点图在后台线程执行：失败/中止都通过 result 带回，日志走线程安全的缓冲
+                // stepLimit>0 表示这次是「单步」限步：到上限是暂停，执行器不能再报成"死循环"
+                bool stepMode = stepLimit > 0;
                 var result = await Task.Run(() => AutomationRunner.Run(_graph,
-                    stepLimit > 0 ? stepLimit : 2000, AppendLog, () => _stopRequested));
+                    stepMode ? stepLimit : 2000, AppendLog, () => _stopRequested, stepMode));
                 _result?.DisposeImages();
                 MatImage.ResetCache();          // 上一轮的图已释放，位图缓存不能继续引用它
                 _result = result;
@@ -809,10 +813,12 @@ namespace VisionToolDemo.Wpf.ViewModels
 
                 // 用户按「停止」结束的，不能报成"完成"也不能报成"中止+错误文本"
                 bool stoppedByUser = result.Error == "已按「停止」中止";
+                // 单步到上限是"暂停"：不进"中止"分支（否则状态栏读起来像流程连错了）
+                bool stepPaused = stepMode && result.Error != null && result.Error.StartsWith("单步：", StringComparison.Ordinal);
                 SetStatus(string.Format("{0}：{1} 步 / {2} 个动作 / {3}ms{4}   记录：{5}",
-                    stoppedByUser ? "已停止" : (dry ? "干跑完成" : "真实执行完成"),
+                    stepPaused ? "单步暂停" : stoppedByUser ? "已停止" : (dry ? "干跑完成" : "真实执行完成"),
                     result.Steps, result.Actions, result.TotalMs,
-                    stoppedByUser || string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error,
+                    stoppedByUser || stepPaused || string.IsNullOrEmpty(result.Error) ? "" : "  中止：" + result.Error,
                     dir));
             }
             catch (Exception ex)
@@ -870,17 +876,22 @@ namespace VisionToolDemo.Wpf.ViewModels
         private void UpdateStats(AutomationRunResult r)
         {
             string verdict = AutomationContext.FinalVerdict;
-            StatVerdict = verdict.Length == 0 ? (r.Ok ? "未判定" : "中止") : verdict;
-            VerdictBrushKey = verdict == "NG" || !r.Ok ? "Ng" : verdict == "OK" ? "Ok" : "FgDim";
+            // 单步到上限是"跑一步停下"，不是出错：判定卡不能写"中止"、失败计数不能记 1
+            bool stepPaused = r.Error != null && r.Error.StartsWith("单步：", StringComparison.Ordinal);
+            StatVerdict = verdict.Length == 0
+                ? (stepPaused ? "已暂停" : (r.Ok ? "未判定" : "中止"))
+                : verdict;
+            VerdictBrushKey = stepPaused ? "FgDim"
+                : verdict == "NG" || !r.Ok ? "Ng" : verdict == "OK" ? "Ok" : "FgDim";
             StatMs = r.TotalMs + " ms";
             StatSteps = string.Format("{0} / {1}", r.Steps, r.Actions);
-            StatSkip = string.Format("{0} / {1}", r.SkippedActions, r.Ok ? 0 : 1);
+            StatSkip = string.Format("{0} / {1}", r.SkippedActions, r.Ok || stepPaused ? 0 : 1);
             StatNote = string.IsNullOrEmpty(r.Error)
                 ? string.Format("规则 {0} 条，不通过 {1} 条；变量 {2} 个",
                     AutomationContext.RuleResults.Count,
                     AutomationContext.RuleResults.Count(x => !x.Ok),
                     AutomationContext.Variables.Count)
-                : "中止原因：" + r.Error;
+                : (stepPaused ? "暂停：" : "中止原因：") + r.Error;
         }
 
         /// <summary>取结果图：选中节点优先（看它自己的处理结果），否则最终结果图/输入图</summary>
@@ -934,10 +945,15 @@ namespace VisionToolDemo.Wpf.ViewModels
             {
                 Records = RunRecorder.ListFast(80).Select(r => new RecordRow
                 {
-                    Title = string.Format("{0}  {1}  {2}ms  {3} 步",
+                    // 没有摘要的老记录如实写"未记录"：显示"0ms 0 步"会与状态栏的真实步数矛盾
+                    Title = string.Format("{0}  {1}  {2}",
                         r.Time.ToString("MM-dd HH:mm:ss"),
-                        r.Verdict.Length > 0 ? r.Verdict : (r.Ok ? "完成" : "失败"),
-                        r.TotalMs, r.Steps),
+                        r.Verdict.Length > 0 ? r.Verdict
+                            : r.Error != null && r.Error.StartsWith("单步：", StringComparison.Ordinal) ? "已暂停"
+                            : (r.Ok ? "完成" : "失败"),
+                        r.Steps > 0 || r.TotalMs > 0
+                            ? string.Format("{0}ms  {1} 步", r.TotalMs, r.Steps)
+                            : "步数未记录"),
                     Sub = r.Dir,
                     Dir = r.Dir,
                 }).ToList();
