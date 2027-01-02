@@ -127,18 +127,25 @@ namespace VisionToolDemo.Vision
                 progress?.Invoke(i, files.Count, Path.GetFileName(file));
 
                 string baseName = Path.GetFileNameWithoutExtension(file);
-                string resultPath = Path.Combine(outRoot, baseName + "_结果.png");
+                // 结果图扩展名跟全局设置（默认 .jpg）。传"不带扩展名"的基路径给存盘函数，
+                // 它按当前设置补齐，这样设置改了也不会写出两个扩展名的同名结果。
+                string resultBasePath = Path.Combine(outRoot, baseName + "_结果");
+                string resultPath = resultBasePath + ImageSaveFormat.Extension;
 
                 // 断点续跑：上一轮已经出过结果图的，不再重算。
                 // 注意只在**结果图真的存在**时跳过——半路断电留下的空文件/0 字节文件不算，
                 // 那种文件继续跑才有意义（判它"已完成"等于把坏结果当成品交给现场）。
-                if (resume && IsFinishedResult(resultPath))
+                // 同时认 .jpg/.png 两种：用户中途切了存图格式，上一轮出的 PNG 结果不该被重跑一遍。
+                string existingResult = resume
+                    ? new[] { resultBasePath + ".jpg", resultBasePath + ".png" }.FirstOrDefault(IsFinishedResult)
+                    : null;
+                if (existingResult != null)
                 {
                     rows.Add(new BatchRow
                     {
                         File = Path.GetFileName(file),
                         Skipped = true,
-                        OutPath = resultPath,
+                        OutPath = existingResult,
                         Verdict = "—",
                         Summary = "续跑：结果图已存在，本轮跳过",
                     });
@@ -174,9 +181,11 @@ namespace VisionToolDemo.Vision
 
                         if (result != null && !result.Empty())
                         {
-                            row.OutPath = resultPath;
-                            try { Cv2.ImWrite(row.OutPath, result); }
-                            catch (Exception ex) { row.Error = "结果图保存失败：" + ex.Message; }
+                            // 存盘失败要显性化（原来只接 ImWrite 的 false 不接，写不出去也判 OK）
+                            if (ImageSaveFormat.TrySave(result, resultBasePath, out string written))
+                                row.OutPath = written;
+                            else
+                                row.Error = "结果图保存失败：" + resultBasePath + ImageSaveFormat.Extension;
                         }
                     }
                 }

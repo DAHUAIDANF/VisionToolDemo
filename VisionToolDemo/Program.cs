@@ -109,6 +109,8 @@ namespace VisionToolDemo
                 AppLog.Initialize();
                 AccessControl.Initialize();
                 AuditLog.Initialize();
+                // 结果图格式（默认 JPEG q90，设置页可切 PNG）：读一次就够，之后走内存值
+                VisionToolDemo.Vision.ImageSaveFormat.Initialize();
                 // 存储回收放后台线程：产线机器装一次跑几年，运行记录/截图只增不减会把盘塞满，
                 // 盘一满就表现为"配置存不上、结果图存不出"这类莫名其妙的报错。
                 StorageCleanup.CleanupAtStartup(RunRecorder.RootDir, AutomationContext.SaveImageDir);

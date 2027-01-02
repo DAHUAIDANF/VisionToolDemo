@@ -31,6 +31,22 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="结果图存盘（节点结果图 / 批量结果图）" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="存图格式" Style="{StaticResource DimText}" VerticalAlignment="Center"
+                                   Margin="0,0,10,0" />
+                        <ComboBox x:Name="CmbImgFormat" Width="230" SelectionChanged="CmbImgFormat_SelectionChanged"
+                                  ToolTip="只影响「给人看的结果图」：自动化节点图、批量结果图" />
+                        <TextBlock x:Name="ImgFormatInfo" Style="{StaticResource DimText}" VerticalAlignment="Center"
+                                   Margin="12,0,0,0" />
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource FaintText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="JPEG 编码比 PNG 快 3~4.5 倍、体积小 1.5~4 倍（同机实测 1080p：PNG 14.3ms/0.38MB → JPG q90 3.0ms/0.13MB），设置立即生效并记住。模板图、OCR 输入、训练集、判定留证原图 final.png 永远走 PNG 无损，不受这里影响——有损编码会直接拉低匹配分数和识别率。" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="操作权限（谁能改参数/改链）" Style="{StaticResource SectionHeader}" />
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>

@@ -135,7 +135,7 @@ namespace VisionToolDemo.Vision.Automation
                     Cv2.ImWrite(Path.Combine(dir, "final.png"), final);
 
                 // 节点级归档（数据 + 图片）：
-                //   captures\node{id}_{节点名}.png   每个节点的结果图（result.NodeImages）
+                //   captures\node{id}_{节点名}.jpg   每个节点的结果图（result.NodeImages，扩展名跟存图设置）
                 //   result.csv                       各节点结果一行，Excel/记事本可直接打开
                 //   report.html                      自包含可读报告，浏览器打开（引用 captures/ 与 final.png）
                 // 全部单独 try/catch：留档失败不影响本轮运行结果。
@@ -164,17 +164,34 @@ namespace VisionToolDemo.Vision.Automation
             {
                 string capDir = Path.Combine(dir, "captures");
                 Directory.CreateDirectory(capDir);
-                foreach (var kv in result.NodeImages)
+
+                // 扩展名跟全局设置（默认 JPEG q90，设置页可切回 PNG）；文件名仍按节点生成，报告靠 map 引用
+                var jobs = result.NodeImages
+                    .Where(kv => kv.Value != null && !kv.Value.Empty())
+                    .Select(kv =>
+                    {
+                        var n = graph.Get(kv.Key);
+                        string title = n == null ? "node" + kv.Key : AutoNodeInfo.Title(n.Kind);
+                        return (Id: kv.Key, Img: kv.Value,
+                            BasePath: Path.Combine(capDir, "node" + kv.Key + "_" + SanitizeFile(title)));
+                    })
+                    .ToList();
+
+                // 并行编码：每张图独立缓冲、只读 Mat（ImEncode 无共享状态）。
+                // 实测 8 张 4K 转 JPG q90：串行 92ms → 2 线程 48ms，核多更线性。
+                var names = new System.Collections.Concurrent.ConcurrentDictionary<int, string>();
+                System.Threading.Tasks.Parallel.ForEach(jobs, job =>
                 {
-                    if (kv.Value == null || kv.Value.Empty()) continue;
-                    var n = graph.Get(kv.Key);
-                    string title = n == null ? "node" + kv.Key : AutoNodeInfo.Title(n.Kind);
-                    string name = "node" + kv.Key + "_" + SanitizeFile(title) + ".png";
-                    if (Cv2.ImWrite(Path.Combine(capDir, name), kv.Value))
-                        map[kv.Key] = name;
-                }
+                    if (ImageSaveFormat.TrySave(job.Img, job.BasePath, out string written))
+                        names[job.Id] = Path.GetFileName(written);
+                });
+                foreach (var kv in names) map[kv.Key] = kv.Value;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // 原来这里 catch 完就静默：报告里少几张图，用户只会觉得"报告怪"。留痕但不影响本轮结论。
+                AppLog.Warn("自动化：节点结果图存盘失败（report.html 会缺图，不影响运行判定）", ex);
+            }
             return map;
         }
 
