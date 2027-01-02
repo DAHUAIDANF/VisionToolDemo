@@ -100,7 +100,9 @@ namespace VisionToolDemo.Tests
             MatDraw.DrawText(null, "文字", 10, 10, Scalar.Red, 14);     // 空 Mat
             using var empty = new Mat();
             MatDraw.DrawText(empty, "文字", 10, 10, Scalar.Red, 14);    // 空图形
-            MatDraw.DrawText(img, "左上越界也要能裁剪绘制", -40, -30, Scalar.Red, 14);
+            // 左上**部分**越界（-6/-8）：字还有一部分站在图内，必须裁剪后照常画出来。
+            // 注意不能传"整段都在图外"的坐标（如 -40/-30）——那种情况正确的行为就是一个像素都不改。
+            MatDraw.DrawText(img, "左上越界也要能裁剪绘制", -6, -8, Scalar.Red, 14);
 
             // 前三次调用不能动图：只有最后一次（左上越界）允许绘制，但必须限定在可写范围内
             using var diff = new Mat();

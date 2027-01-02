@@ -95,7 +95,7 @@ namespace VisionToolDemo.Vision
         public static bool UseGdiForAscii = true;
 
         /// <summary>字体名 + 字体族 + 缩放 三者决定换算结果，缓存起来避免每次都测量</summary>
-        private static readonly Dictionary<(string font, HersheyFonts face, int scaleKey), (float px, float inkTop)> HersheyMetrics = new();
+        private static readonly Dictionary<(string font, HersheyFonts face, int scaleKey), (float px, float inkTop, float capHeight)> HersheyMetrics = new();
         private static readonly object MetricLock = new();
 
         /// <summary>纯 ASCII（含常见符号）才允许走 OpenCV，避免把中文喂给 Hershey</summary>
@@ -130,16 +130,70 @@ namespace VisionToolDemo.Vision
         }
 
         /// <summary>
-        /// 把 OpenCV 的 (HersheyFonts, fontScale) 换算成 GDI+ 的字号 + 墨迹顶偏移。
+        /// 直接让 OpenCV 量一遍"大写 H"的墨迹高（含 thickness=1 的笔画）。
         ///
-        /// 依据是 Linux 上 getTextSize 的实测（OpenCV 4.11）：
-        ///   Simplex/Duplex/Complex，scale=1 → "A" 高 22px、baseLine 10px，即大写墨迹高 12px；
-        ///   Plain，scale=1 → "A" 高 10px、baseLine 6px，即大写墨迹高 4px。
-        /// 所以目标墨迹高 = 12×scale（Plain 为 4×scale），再用实际字体测 "H" 迭代校正字号，
+        /// 为什么不再写死"scale=1 → 12px"：那个经验值在部分平台上差近一倍（本机实测
+        /// Simplex 的 scale=0.4/0.6/1.0 分别 9/14/22px，而 12 倍率只能算到 7px），
+        /// 结果是 GDI+ 版本的字比原来的 Hershey 小一大截 —— 现场图上的标注字小到看不清。
+        /// 这里用 getTextSize 的 Height：实测它与真实墨迹高逐点相等，且随平台/版本自动对齐。
+        /// </summary>
+        private static float OpenCvInkHeight(HersheyFonts face, double scale)
+        {
+            try
+            {
+                int baseLine;
+                var sz = Cv2.GetTextSize("H", face, Math.Max(0.05, scale), 1, out baseLine);
+                return sz.Height > 0 ? sz.Height : 0f;
+            }
+            catch
+            {
+                return 0f;   // 量不到就让调用方退回经验值，绝不能因此不画字
+            }
+        }
+
+        /// <summary>
+        /// 量"从 DrawString 的绘制原点（排版顶）到大写 H 墨迹顶"的像素距离。
+        ///
+        /// 必须用**真实绘制路径**去量：MeasureCharacterRanges 的 bounds.Top 恒为 0（它把原点当成墨迹顶），
+        /// 拿它当偏移会让整片文字下移 5~7px —— 字号对了、位置整体偏低，这种错在图上最难看出来。
+        /// 结果按字体缓存（字号固定时是同一次计算）。
+        /// </summary>
+        private static float InkTopOf(Font font)
+        {
+            const int W = 160, H = 160, pad = 2;
+            using var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                using var sf = new StringFormat(StringFormat.GenericTypographic);
+                using var br = new SolidBrush(Color.Black);
+                g.DrawString("H", font, br, pad, pad, sf);
+            }
+            var data = bmp.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                int stride = data.Stride;
+                var buf = new byte[stride * H];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                        if (buf[y * stride + x * 4 + 3] > 20) return y - pad;   // 减掉绘制原点留的边
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
+            }
+            return 0f;
+        }
+
+        /// <summary>
+        /// 把 OpenCV 的 (HersheyFonts, fontScale) 换算成 GDI+ 的字号 + 墨迹顶偏移 + 基线到大写顶的高度。
+        /// 目标是"墨迹高与 OpenCV 实测一致"，再用实际字体迭代校正字号，
         /// 这样换成任何中文字体，图上的字看起来都和原来一样大。
         /// 墨迹顶偏移（inkTop）来自同一字体，保证 org.Y（基线）落在正确位置。
         /// </summary>
-        private static (float px, float inkTop) ResolveHersheyMetrics(HersheyFonts face, double scale)
+        private static (float px, float inkTop, float capHeight) ResolveHersheyMetrics(HersheyFonts face, double scale)
         {
             double s = Math.Max(0.05, scale);
             string font = ResolveFontName();
@@ -148,8 +202,12 @@ namespace VisionToolDemo.Vision
             {
                 if (HersheyMetrics.TryGetValue(key, out var hit)) return hit;
 
-                float capPerScale = face == HersheyFonts.HersheyPlain ? 4f : 12f;
-                float target = capPerScale * (float)s;
+                // 目标墨迹高：优先用 OpenCV 自己的实测值（平台/版本自动对齐）；
+                // 量不到时退回经验倍率（Simplex 系列约 22px@scale1、Plain 约 10px@scale1）
+                float measured = OpenCvInkHeight(face, s);
+                float target = measured >= 2f
+                    ? measured
+                    : (face == HersheyFonts.HersheyPlain ? 10f : 22f) * (float)s;
                 // 常见中文无衬线的大写高约 0.72em，先用它起猜，再用实测迭代收敛
                 float px = Math.Max(8f, target / 0.72f);
                 for (int i = 0; i < 3; i++)
@@ -162,12 +220,12 @@ namespace VisionToolDemo.Vision
                     px = Math.Max(8f, Math.Min(2000f, px * k));
                 }
                 float inkTop = 0f;
-                using (var f = CreateFont(px)) inkTop = InkBox("H", f).top;
+                using (var f = CreateFont(px)) inkTop = InkTopOf(f);
                 // 键里带 scale×1000：调用方一律用常量 scale，但只要有算子按图像尺寸算字号，
                 // 键就会随每张图连续变化 → 只增不删的字典会一直长。上限内清空重算是安全的：
                 // 命中率下降最多多几次 Measure，绝不会出错。
                 if (HersheyMetrics.Count >= 512) HersheyMetrics.Clear();
-                var res = (px, inkTop);
+                var res = (px, inkTop, target);
                 HersheyMetrics[key] = res;
                 return res;
             }
@@ -194,10 +252,9 @@ namespace VisionToolDemo.Vision
             try
             {
                 var m = ResolveHersheyMetrics(face, scale);
-                float capPerScale = face == HersheyFonts.HersheyPlain ? 4f : 12f;
                 float capTop = bottomLeftOrigin
-                    ? dst.Rows - org.Y - capPerScale * (float)scale   // 原点在左下：y 自底向上
-                    : org.Y - capPerScale * (float)scale;             // 常规：org.Y 是基线
+                    ? dst.Rows - org.Y - m.capHeight   // 原点在左下：y 自底向上
+                    : org.Y - m.capHeight;             // 常规：org.Y 是基线
                 int yTop = (int)Math.Round(capTop - m.inkTop);
                 DrawText(dst, text, org.X, yTop, color, (int)Math.Round(m.px), shadow: thickness >= 2);
             }
@@ -260,15 +317,19 @@ namespace VisionToolDemo.Vision
                 {
                     g.Clear(Color.Transparent);
                     g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    // 排版必须与 InkBox 的测量用同一套：InkBox 用 GenericTypographic（无行距冗余），
+                    // DrawString 默认格式会再压一段 leading —— 两套混用会让字整体下移 4~5px，
+                    // 表现就是"字号对了、位置整片偏低"。
+                    using var sf = new StringFormat(StringFormat.GenericTypographic);
                     // 位图原点对应图坐标 (x0,y0)：文字左上角在图上是 (x,y)，映射到位图就是 (x-x0, y-y0)
                     // （未裁剪时恰为 (2,2)，即上面留的边）
                     if (shadow)
                     {
                         // 先在右下 1px 处压一层黑字当描边，再在上面画本色字
                         using var shadowBrush = new SolidBrush(Color.FromArgb(235, 0, 0, 0));
-                        g.DrawString(text, font, shadowBrush, x - x0 + 1, y - y0 + 1);
+                        g.DrawString(text, font, shadowBrush, x - x0 + 1, y - y0 + 1, sf);
                     }
-                    g.DrawString(text, font, brush, x - x0, y - y0);
+                    g.DrawString(text, font, brush, x - x0, y - y0, sf);
                 }
 
                 var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height),
@@ -347,8 +408,7 @@ namespace VisionToolDemo.Vision
             try
             {
                 var m = ResolveHersheyMetrics(face, scale);
-                float capPerScale = face == HersheyFonts.HersheyPlain ? 4f : 12f;
-                float capTop0 = -capPerScale * (float)scale;
+                float capTop0 = -m.capHeight;
                 int px = (int)Math.Round(m.px);
                 using var font = CreateFont(px);
 
@@ -380,6 +440,8 @@ namespace VisionToolDemo.Vision
                 {
                     g.Clear(Color.Transparent);
                     g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    // 与 DrawText 用同一套排版（见 DrawText 里的说明）：否则批量与逐条会差几像素
+                    using var sf = new StringFormat(StringFormat.GenericTypographic);
                     bool shadow = thickness >= 2;
                     using var shadowBrush = shadow ? new SolidBrush(Color.FromArgb(235, 0, 0, 0)) : null;
                     foreach (var it in placed)
@@ -390,8 +452,8 @@ namespace VisionToolDemo.Vision
                             (int)Math.Clamp(it.Color.Val2, 0, 255),
                             (int)Math.Clamp(it.Color.Val1, 0, 255),
                             (int)Math.Clamp(it.Color.Val0, 0, 255)));
-                        if (shadowBrush != null) g.DrawString(it.Text, font, shadowBrush, lx + 1, ly + 1);
-                        g.DrawString(it.Text, font, brush, lx, ly);
+                        if (shadowBrush != null) g.DrawString(it.Text, font, shadowBrush, lx + 1, ly + 1, sf);
+                        g.DrawString(it.Text, font, brush, lx, ly, sf);
                     }
                 }
 

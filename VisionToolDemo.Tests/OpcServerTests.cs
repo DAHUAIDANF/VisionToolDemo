@@ -90,13 +90,31 @@ namespace VisionToolDemo.Tests
                 AutomationContext.DryRun = true;
                 var task = new OpcServerWriteTask();
                 using Mat src = new Mat();
-                using Mat outMat = task.Execute(src, new[] { 1, 0, 1250 });
+                // 参数顺序：写入项=1（结果1）、值来源=**1 常量**（0 是"取变量"，那时必须填变量名）、常量值=1250
+                using Mat outMat = task.Execute(src, new[] { 1, 1, 1250 });
                 Assert.Contains("干跑", task.LastSummary);
                 var items = task.LastResultItems;
                 Assert.NotEmpty(items);
                 Assert.Contains(items, i => i.Name == "节点" && i.Value == "结果1");
                 Assert.Contains(items, i => i.Name == "写入值" && i.Value == "12.5");
                 Assert.Contains(items, i => i.Name == "判定" && (i.Value ?? "").Contains("—"));
+            }
+            finally { AutomationContext.DryRun = old; }
+        }
+
+        [Fact]
+        public void DryRun_VariableSourceWithoutName_FailsLoudly()
+        {
+            // 来源=变量却没填变量名：宁可报错，也不能猜一个 OK 上报给上位机
+            bool old = AutomationContext.DryRun;
+            try
+            {
+                AutomationContext.DryRun = true;
+                var task = new OpcServerWriteTask();
+                using Mat src = new Mat();
+                var ex = Assert.Throws<InvalidOperationException>(() => task.Execute(src, new[] { 1, 0, 0 }));
+                Assert.Contains("变量名", ex.Message);
+                Assert.DoesNotContain(task.LastResultItems, i => i.Name == "写入值");   // 没有值就不该有"写入值"这一行
             }
             finally { AutomationContext.DryRun = old; }
         }
