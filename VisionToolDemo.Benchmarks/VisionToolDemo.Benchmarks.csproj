@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- 必须跟主工程同一个目标框架：算子在 VisionToolDemo（WPF 工程）里，net8.0 引不进来 -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Platforms>x64</Platforms>
+    <!-- 允许在 Linux 上编译（CI 与本地自查只做编译守护；运行仍必须 Windows） -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>VisionToolDemo.Benchmarks</AssemblyName>
+    <RootNamespace>VisionToolDemo.Benchmarks</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- 基准工程不进产品发布目录 -->
+    <EnableDefaultItems>true</EnableDefaultItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VisionToolDemo\VisionToolDemo.csproj" />
+  </ItemGroup>
+
+</Project>

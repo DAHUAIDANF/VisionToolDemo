@@ -81,12 +81,21 @@ dotnet test VisionToolDemo.Tests/VisionToolDemo.Tests.csproj
 python3 tools/check_mvvm_bindings.py && python3 tools/check_cn_putext.py && python3 tools/check_memory_leaks.py
 ```
 
+6. 性能基准（必须在 Windows 上跑，结果写 `BenchmarkDotNet.Artifacts`）：
+
+```bash
+dotnet run --project VisionToolDemo.Benchmarks -c Release -- --filter *
+```
+
+7. 持续集成：`.github/workflows/ci.yml` 在 Windows runner 上编译三个工程、跑全量测试与三个静态检查
+
 ## 使用文档
 
 - [软件使用说明](docs/软件使用说明.md) —— 现场操作手册（九个页面怎么用、监视墙托盘位号用法、常见问题自查表、上线前自检清单）
 - [软件接口详细文档](docs/软件接口详细文档.md) —— 开发与集成契约（算子 / 参数 / 结构化结果 / 节点 / 通信接口 + 199 个算子 791 条参数全表）
 - [生产运维说明](docs/生产运维说明.md) —— 日志、原子写、批量续跑、相机自愈、权限与审计
 - [MVVM 规范](docs/MVVM规范.md) —— 视图 / 视图模型边界与绑定校验口径
+- [重构路线图](docs/重构路线图-参数强类型化与UI解耦.md) —— 参数强类型化与 UI 解耦的分批计划、验收线与风险
 - [权限人工核对清单](docs/权限人工核对清单.md) —— 按钮级权限人工验收
 - [深度学习使用说明](docs/深度学习使用说明.md)
 - [目标跟踪说明](docs/目标跟踪说明.md)

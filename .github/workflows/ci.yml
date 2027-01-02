@@ -1,0 +1,70 @@
+name: CI
+
+# 为什么要有这个：项目已经有 60+ 个测试文件、3 个工程检查脚本，
+# 但过去它们只靠"人记得在本机跑"。一次漏跑就可能把"看着能编译、跑起来假 OK"的改动推上去。
+# 这个流水线只做三件最便宜的事：编译（两工程 + 基准）、跑测试、跑三个静态检查脚本。
+# 不做打包发布、不做签名——那些依赖证书，不适合放公开仓库的默认流水线里。
+
+on:
+  push:
+    branches: [ master, operators-structured-results ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    # 必须 Windows：目标框架是 net8.0-windows + WPF，测试运行时需要 Microsoft.WindowsDesktop.App
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 缓存 NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'packages.config') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 还原
+        run: dotnet restore VisionToolDemo/VisionToolDemo.csproj
+
+      - name: 编译主工程（Release，0 警告是仓库约定）
+        run: dotnet build VisionToolDemo/VisionToolDemo.csproj -c Release --no-restore --nologo
+
+      - name: 编译测试工程
+        run: dotnet build VisionToolDemo.Tests/VisionToolDemo.Tests.csproj -c Release --nologo
+
+      - name: 编译基准工程（只编译不跑：基准要人工按需跑，不能拖慢每次推送）
+        run: dotnet build VisionToolDemo.Benchmarks/VisionToolDemo.Benchmarks.csproj -c Release --nologo
+
+      - name: 单元测试
+        run: dotnet test VisionToolDemo.Tests/VisionToolDemo.Tests.csproj -c Release --no-build --nologo --logger "trx;LogFileName=test-results.trx"
+
+      - name: 静态检查：MVVM 绑定
+        run: python tools/check_mvvm_bindings.py
+
+      - name: 静态检查：中文显示（GDI+ 画字）
+        run: python tools/check_cn_putext.py
+
+      - name: 静态检查：内存泄漏风险
+        run: python tools/check_memory_leaks.py
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: VisionToolDemo.Tests/TestResults/*.trx
+          if-no-files-found: ignore

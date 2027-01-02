@@ -81,12 +81,21 @@ dotnet test VisionToolDemo.Tests/VisionToolDemo.Tests.csproj
 python3 tools/check_mvvm_bindings.py && python3 tools/check_cn_putext.py && python3 tools/check_memory_leaks.py
 ```
 
+6. Benchmarks (Windows only; artifacts under `BenchmarkDotNet.Artifacts`):
+
+```bash
+dotnet run --project VisionToolDemo.Benchmarks -c Release -- --filter *
+```
+
+7. CI: `.github/workflows/ci.yml` builds all three projects, runs the full test suite and the three static checks on a Windows runner.
+
 ## Documentation
 
 - [Software Usage Guide](docs/软件使用说明.md) (Chinese) — field manual: all nine pages, tray-slot monitor wall, troubleshooting table, pre-go-live checklist
 - [Interface Reference](docs/软件接口详细文档.md) (Chinese) — integration contract: operators, parameters, structured results, nodes, communication APIs, and the full table of 199 operators with 791 parameters
 - [Production Operations Notes](docs/生产运维说明.md) (Chinese) — logging, atomic writes, resumable batches, camera self-healing, permissions and audit
 - [MVVM Rules](docs/MVVM规范.md) (Chinese) — view / view-model boundaries and binding-check rules
+- [Refactoring Roadmap](docs/重构路线图-参数强类型化与UI解耦.md) (Chinese) — batched plan, acceptance lines and risks for typed parameters and UI decoupling
 - [Permission Manual Checklist](docs/权限人工核对清单.md) (Chinese)
 - [Deep-Learning Usage Guide](docs/深度学习使用说明.md) (Chinese)
 - [Object Tracking Guide](docs/目标跟踪说明.md) (Chinese)
