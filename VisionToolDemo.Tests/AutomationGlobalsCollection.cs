@@ -50,6 +50,8 @@ namespace VisionToolDemo.Tests
             typeof(StopAndReportDirTests),
             // 批量续跑会写 AppLog，必须与别的日志测试串行
             typeof(ResumeAndRecoveryTests),
+            // 标定算子读 AutomationContext.DryRun：干跑时不写变换文件
+            typeof(PointPairCalibTests),
         ];
 
         [Fact]

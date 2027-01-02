@@ -80,7 +80,7 @@ namespace VisionToolDemo.Tests
         public void Detect_真人脸图_检出至少一个框且在图像内()
         {
             Assert.True(File.Exists(LenaPath), "测试资源 lena.jpg 应存在（csproj 已配置拷贝）");
-            using var bgr = Cv2.ImRead(LenaPath, ImreadModes.Color);
+            using var bgr = VisionHelper.ImReadUnicode(LenaPath, ImreadModes.Color);
             Assert.False(bgr.Empty(), "lena.jpg 应能被 OpenCvSharp 解码");
             var faces = FaceDetector.Detect(bgr, ModelPath);
             Assert.NotEmpty(faces);

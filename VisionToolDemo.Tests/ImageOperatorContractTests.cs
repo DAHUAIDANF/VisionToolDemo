@@ -54,19 +54,18 @@ namespace VisionToolDemo.Tests
 
 
         /// <summary>
-        /// 逐像素最大绝对差（0 表示两图完全相同）。
+        /// 两图的 L1 差范数（0 表示逐像素完全一致）。
         ///
-        /// 不能用 Cv2.CountNonZero(diff)：那个函数只接受单通道图，对 3 通道 BGR 图会抛
-        /// OpenCVException: cn == 1。预处理算子的输出多数是 3 通道，所以必须走 MinMaxLoc
-        /// （它对多通道是合法的，返回跨通道极值）。
+        /// 为什么不用更直观的两个 API：
+        /// - Cv2.CountNonZero 只吃单通道，3 通道 BGR 直接抛 cn == 1；
+        /// - Cv2.MinMaxLoc 走 C# 重载时总要传 minIdx/maxIdx，多通道会被断言挡掉
+        ///   （cn == 1 && mask 空 || cn > 1 && mask 空 && !minIdx && !maxIdx）。
+        /// Cv2.Norm 对多通道是合法的，且对 8U/16F 都在 double 上累加，不会溢出。
         /// </summary>
-        private static double MaxAbsDiff(Mat a, Mat b)
+        private static double PixelDiff(Mat a, Mat b)
         {
             Assert.Equal(a.Type(), b.Type());
-            using Mat diff = new();
-            Cv2.Absdiff(a, b, diff);
-            Cv2.MinMaxLoc(diff, out _, out double maxVal, out _, out _);
-            return maxVal;
+            return Cv2.Norm(a, b, NormTypes.L1);
         }
 
         public static IEnumerable<object[]> All()
@@ -103,7 +102,7 @@ namespace VisionToolDemo.Tests
             using Mat diff = new();
             Assert.Equal(a.Type(), b.Type());
             Cv2.Absdiff(a, b, diff);
-            Assert.True(MaxAbsDiff(a, b) == 0, $"{name}: 两次执行结果不一致（重复性不满足）");
+            Assert.True(PixelDiff(a, b) == 0, $"{name}: 两次执行结果不一致（重复性不满足）");
         }
 
         [Theory]
@@ -116,7 +115,7 @@ namespace VisionToolDemo.Tests
             IVisionTask task = Make(name);
             using Mat _ = task.Execute(scene, Defaults(task));
 
-Assert.True(MaxAbsDiff(scene, refCopy) == 0, $"{name}: 改写了输入图（上下游会互相踩）");
+Assert.True(PixelDiff(scene, refCopy) == 0, $"{name}: 改写了输入图（上下游会互相踩）");
         }
 
         [Theory]

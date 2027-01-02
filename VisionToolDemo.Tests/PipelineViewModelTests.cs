@@ -180,7 +180,7 @@ namespace VisionToolDemo.Tests
                 Assert.True(new FileInfo(png).Length > 0, "png 应该写出来了");
                 Assert.True(new FileInfo(jpg).Length > 0, "jpg 应该写出来了");
                 // 读回尺寸一致，确认存的是"显示图"而不是空图
-                using (var back = Cv2.ImRead(png, ImreadModes.Color))
+                using (var back = VisionHelper.ImReadUnicode(png, ImreadModes.Color))
                     Assert.Equal(new Size(24, 16), back.Size());
             }
             finally

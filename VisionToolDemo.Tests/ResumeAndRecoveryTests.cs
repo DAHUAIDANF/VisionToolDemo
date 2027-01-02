@@ -56,7 +56,7 @@ namespace VisionToolDemo.Tests
         private static void WriteImage(string path)
         {
             using var img = new OpenCvSharp.Mat(8, 8, OpenCvSharp.MatType.CV_8UC3, OpenCvSharp.Scalar.All(128));
-            OpenCvSharp.Cv2.ImWrite(path, img);
+            VisionHelper.ImWriteUnicode(path, img);
         }
 
         private string MakeInput(string name, params string[] files)

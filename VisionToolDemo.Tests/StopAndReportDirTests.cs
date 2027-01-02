@@ -87,8 +87,8 @@ namespace VisionToolDemo.Tests
             Directory.CreateDirectory(dir);
             using (var img = new OpenCvSharp.Mat(8, 8, OpenCvSharp.MatType.CV_8UC3, OpenCvSharp.Scalar.All(128)))
             {
-                OpenCvSharp.Cv2.ImWrite(Path.Combine(dir, "img0.png"), img);
-                OpenCvSharp.Cv2.ImWrite(Path.Combine(dir, "img1_结果.png"), img);
+                VisionHelper.ImWriteUnicode(Path.Combine(dir, "img0.png"), img);
+                VisionHelper.ImWriteUnicode(Path.Combine(dir, "img1_结果.png"), img);
             }
 
             string op = VisionTaskRegistry.GetVisionToolNames().First(n => n.Contains("灰度"));

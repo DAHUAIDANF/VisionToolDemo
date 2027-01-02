@@ -5,6 +5,7 @@ using System.Linq;
 using OpenCvSharp;
 using VisionToolDemo.Vision.Train;
 using Xunit;
+using VisionToolDemo.Vision;
 
 namespace VisionToolDemo.Tests
 {
@@ -380,7 +381,7 @@ namespace VisionToolDemo.Tests
         private static void WritePng(string path, int b, int g, int r, int w = 64, int h = 64)
         {
             using var m = new Mat(h, w, MatType.CV_8UC3, new Scalar(b, g, r));
-            Cv2.ImWrite(path, m);
+            VisionHelper.ImWriteUnicode(path, m);
         }
     }
 }

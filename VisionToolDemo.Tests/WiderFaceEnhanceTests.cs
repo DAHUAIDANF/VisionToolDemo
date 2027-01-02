@@ -56,7 +56,7 @@ namespace VisionToolDemo.Tests
         public void FaceDetector_WIDER5人合影_检出多张人脸()
         {
             Assert.True(File.Exists(FewPath));
-            using var bgr = Cv2.ImRead(FewPath, ImreadModes.Color);
+            using var bgr = VisionHelper.ImReadUnicode(FewPath, ImreadModes.Color);
             Assert.False(bgr.Empty());
             var faces = FaceDetector.Detect(bgr, ModelPath);
             _output.WriteLine($"wider_few 检出 {faces.Length} 张人脸（标注 5 人）");
@@ -71,7 +71,7 @@ namespace VisionToolDemo.Tests
         public void FaceDetector_WIDER行进队列_检出多张人脸()
         {
             Assert.True(File.Exists(ManyPath));
-            using var bgr = Cv2.ImRead(ManyPath, ImreadModes.Color);
+            using var bgr = VisionHelper.ImReadUnicode(ManyPath, ImreadModes.Color);
             Assert.False(bgr.Empty());
             var faces = FaceDetector.Detect(bgr, ModelPath);
             _output.WriteLine($"wider_many 检出 {faces.Length} 张人脸（标注 9 人）");
@@ -85,7 +85,7 @@ namespace VisionToolDemo.Tests
         {
             Assert.True(File.Exists(DlModelPath), "训练模型缺失: " + DlModelPath);
             Assert.True(File.Exists(FewPath));
-            using var bgr = Cv2.ImRead(FewPath, ImreadModes.Color);
+            using var bgr = VisionHelper.ImReadUnicode(FewPath, ImreadModes.Color);
 
             var task = new DeepLearnTask
             {
@@ -127,7 +127,7 @@ namespace VisionToolDemo.Tests
         {
             Assert.True(File.Exists(DlModelPath));
             Assert.True(File.Exists(FewPath));
-            using var bgr = Cv2.ImRead(FewPath, ImreadModes.Color);
+            using var bgr = VisionHelper.ImReadUnicode(FewPath, ImreadModes.Color);
 
             var task = new DeepLearnTask
             {

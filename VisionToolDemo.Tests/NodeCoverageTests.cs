@@ -35,9 +35,19 @@ namespace VisionToolDemo.Tests
 
         private static AutomationRunResult DryRun(AutomationGraph g, int maxSteps = 2000)
         {
+            // 干跑开关是进程级静态：只管开不管关，后面的用例（如"标定要写变换文件"）
+            // 就会拿到 DryRun=true，表现为"该落的文件没落"，而单独跑它又是好的。
+            bool saved = AutomationContext.DryRun;
             AutomationContext.DryRun = true;
             AutomationContext.BeginRound();
-            return AutomationRunner.Run(g, maxSteps, null);
+            try
+            {
+                return AutomationRunner.Run(g, maxSteps, null);
+            }
+            finally
+            {
+                AutomationContext.DryRun = saved;
+            }
         }
 
         /// <summary>执行后收集日志（用于失败时诊断）</summary>

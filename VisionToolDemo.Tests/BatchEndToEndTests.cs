@@ -32,7 +32,7 @@ namespace VisionToolDemo.Tests
                     for (int y = 0; y < 64; y++)
                         for (int x = 0; x < 64; x++)
                             img.Set(y, x, new Vec3b((byte)rnd.Next(256), (byte)rnd.Next(256), (byte)rnd.Next(256)));
-                    Cv2.ImWrite(Path.Combine(dir, "img" + k + ".png"), img);
+                    VisionHelper.ImWriteUnicode(Path.Combine(dir, "img" + k + ".png"), img);
                 }
 
                 // 挑一个不需要模板、不需要文本参数的算子：用注册表按"含 灰度"找一个稳的

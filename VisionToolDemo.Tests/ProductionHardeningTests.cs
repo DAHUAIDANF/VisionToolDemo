@@ -183,8 +183,8 @@ namespace VisionToolDemo.Tests
             {
                 using (var img = new Mat(32, 32, MatType.CV_8UC3, Scalar.All(100)))
                 {
-                    Cv2.ImWrite(Path.Combine(dir, "a.png"), img);
-                    Cv2.ImWrite(Path.Combine(dir, "b.png"), img);
+                    VisionHelper.ImWriteUnicode(Path.Combine(dir, "a.png"), img);
+                    VisionHelper.ImWriteUnicode(Path.Combine(dir, "b.png"), img);
                 }
                 string op = VisionTaskRegistry.GetVisionToolNames().First();
                 IVisionTask probe = VisionTaskRegistry.CreateTask(op);

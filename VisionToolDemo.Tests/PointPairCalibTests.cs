@@ -18,6 +18,9 @@ namespace VisionToolDemo.Tests
     ///   · 点全共线还硬解出一个矩阵（现场表现为"标定成功了但位置全偏"）；
     ///   · 示教表少一列只报"格式错误"，不给行号（现场只能逐行数）。
     /// </summary>
+    // 标定算子内部读 AutomationContext.DryRun（干跑不落盘），属于自动化全局状态：
+    // 必须与 NodeCoverageTests 等串行，否则会被别的类置成干跑，变成"变换文件没写出来"。
+    [Collection(AutomationGlobals.CollectionName)]
     public class PointPairCalibTests
     {
         private static List<CalibPair> MakePairs(Affine2D m, int n = 9)

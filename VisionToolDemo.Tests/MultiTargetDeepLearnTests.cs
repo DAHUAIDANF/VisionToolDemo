@@ -6,6 +6,7 @@ using OpenCvSharp;
 using VisionToolDemo.Vision.Tasks;
 using Xunit;
 using Xunit.Abstractions;
+using VisionToolDemo.Vision;
 
 namespace VisionToolDemo.Tests
 {
@@ -37,7 +38,7 @@ namespace VisionToolDemo.Tests
         {
             string file = Path.Combine(TrainDir, cls, $"{cls}_{index:D2}.bmp");
             Assert.True(File.Exists(file), $"素材缺失: {file}");
-            using var small = Cv2.ImRead(file, ImreadModes.Color);
+            using var small = VisionHelper.ImReadUnicode(file, ImreadModes.Color);
             Assert.False(small.Empty(), $"{file} 解码失败");
             using var scaled = new Mat();
             Cv2.Resize(small, scaled, new OpenCvSharp.Size(side, side), 0, 0, InterpolationFlags.Area);
@@ -86,8 +87,8 @@ namespace VisionToolDemo.Tests
             Assert.False(result.Empty(), "结果图不应为空");
 
             // 存图供视觉确认（临时诊断产物，验证后清理）
-            Cv2.ImWrite(@"C:\Users\huang\Desktop\VisionToolDemo\_multi_scene.bmp", scene);
-            Cv2.ImWrite(@"C:\Users\huang\Desktop\VisionToolDemo\_multi_result.bmp", result);
+            VisionHelper.ImWriteUnicode(@"C:\Users\huang\Desktop\VisionToolDemo\_multi_scene.bmp", scene);
+            VisionHelper.ImWriteUnicode(@"C:\Users\huang\Desktop\VisionToolDemo\_multi_result.bmp", result);
 
             // 4. 断言：6 个目标全部识别，类别与摆放一致
             var boxes = task.LastBoxes;
