@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -110,11 +111,13 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
-            MmPerPixel = paramValues[6] / 1000.0;
+            // 取值走强类型层（P2）：9 个槽位换成命名字段；像素当量 /1000 换算留在原位。
+            FlatnessParams fp = ParamCodec.FromValues<FlatnessParams>(this, paramValues);
+            MmPerPixel = fp.MicronPerPixel / 1000.0;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
-            List<GeometryFit.P2> pts = SamplePoints(gray, paramValues[0], paramValues[1],
-                paramValues[2], paramValues[3], paramValues[4], paramValues[5]);
+            List<GeometryFit.P2> pts = SamplePoints(gray, fp.SampleMode, fp.Threshold,
+                fp.Polarity, fp.ScanStep, fp.MaxContours, fp.MinAreaPercent);
             LastPointCount = pts.Count;
 
             if (pts.Count < 4)
@@ -169,7 +172,7 @@ namespace VisionToolDemo.Vision.Tasks
             FlatnessValue = edgeOk[0] || edgeOk[1] || edgeOk[2] || edgeOk[3] ? flat : double.NaN;
 
             // 良品分数线：四边直线度最大值不超过公差即 OK
-            JudgeTolerance(FlatnessValue, Pv(paramValues, 7), Pv(paramValues, 8));
+            JudgeTolerance(FlatnessValue, fp.TolerancePx, fp.ToleranceMicron);
 
             // 对边平行度：0-2 与 1-3
             double par = 0; bool parOk = false;

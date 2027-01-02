@@ -519,6 +519,69 @@ namespace VisionToolDemo.Tests
             Assert.Equal(200000, q.MaxPoints);
         }
 
+        [Fact(DisplayName = "真实算子：圆度 9 槽位、当量与两级公差往返一致")]
+        public void RealTask_Roundness_ShapeAndRoundTrip()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.RoundnessTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(RoundnessParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(9, defaults.Length);
+            RoundnessParams p = ParamCodec.FromValues<RoundnessParams>(task, defaults);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, p));       // 往返一致：链里存的还是同一组数
+
+            int[] custom = new[] { 1, 200, 1, 3, 5, 40, 12, 8, 8 };
+            RoundnessParams q = ParamCodec.FromValues<RoundnessParams>(task, custom);
+            Assert.Equal(1, q.SampleMode);
+            Assert.Equal(200, q.Threshold);
+            Assert.Equal(3, q.ScanStep);
+            Assert.Equal(5, q.MaxContours);
+            Assert.Equal(40, q.MinAreaPercent);
+            Assert.Equal(12, q.MicronPerPixel);      // 换算（/1000）在算子内部，这里保持原值
+            Assert.Equal(8, q.TolerancePx);
+        }
+
+        [Fact(DisplayName = "真实算子：平面度 9 槽位、短数组按参数表默认值补齐")]
+        public void RealTask_Flatness_ShapeAndPad()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.FlatnessTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(FlatnessParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(9, defaults.Length);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, ParamCodec.FromValues<FlatnessParams>(task, defaults)));
+
+            // 老配方只有前 6 位：补齐后取样参数取默认、公差取 0（=不判），与旧行为一致
+            int[] shortRun = new[] { 1, 100, 2, 2, 3, 10 };
+            FlatnessParams q = ParamCodec.FromValues<FlatnessParams>(task, shortRun);
+            Assert.Equal(1, q.SampleMode);
+            Assert.Equal(100, q.Threshold);
+            Assert.Equal(10, q.MinAreaPercent);
+            Assert.Equal(0, q.MicronPerPixel);
+            Assert.Equal(0, q.TolerancePx);        // 0 = 不判，向后兼容
+            Assert.Equal(0, q.ToleranceMicron);
+        }
+
+        [Fact(DisplayName = "真实算子：点到点距离 8 槽位、分割位置与最小面积按小数读")]
+        public void RealTask_PointToPoint_ShapeAndValues()
+        {
+            var task = new VisionToolDemo.Vision.Tasks.PointToPointTask();
+            Assert.Empty(ParamCodec.ValidateShape(task, typeof(PointToPointParams)));
+
+            int[] defaults = ParamCodec.DefaultValues(task);
+            Assert.Equal(8, defaults.Length);
+            Assert.Equal(defaults, ParamCodec.ToValues(task, ParamCodec.FromValues<PointToPointParams>(task, defaults)));
+
+            int[] custom = new[] { 90, 0, 2, 30, 5, 8, 12, 12 };
+            PointToPointParams q = ParamCodec.FromValues<PointToPointParams>(task, custom);
+            Assert.Equal(90, q.Threshold);
+            Assert.Equal(0, q.Polarity);
+            Assert.Equal(2, q.FeaturePoint);
+            Assert.Equal(30, q.SplitPercent);      // 分割位置%
+            Assert.Equal(5, q.MinAreaPercent);
+            Assert.Equal(12, q.TolerancePx);
+        }
+
         [Fact(DisplayName = "真实算子：直线度 9 槽位、两级公差上限夹取")]
         public void RealTask_Straightness_ShapeAndDefaults()
         {

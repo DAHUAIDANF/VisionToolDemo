@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using OpenCvSharp;
+using VisionToolDemo.Vision.Params;
 
 namespace VisionToolDemo.Vision.Tasks
 {
@@ -94,7 +95,10 @@ namespace VisionToolDemo.Vision.Tasks
             Mat dst = VisionHelper.ToBgrCopy(srcMat);
             if (srcMat == null || srcMat.Empty()) return dst;
 
-            MmPerPixel = paramValues[5] / 1000.0;
+            // 取值走强类型层（P2）：8 个槽位换成命名字段；像素当量 /1000 换算留在原位。
+            // 手动点模式只用当量与公差（5~7），0~4 是自动取点的分割参数。
+            PointToPointParams pp = ParamCodec.FromValues<PointToPointParams>(this, paramValues);
+            MmPerPixel = pp.MicronPerPixel / 1000.0;
 
             // —— 手动模式：用户在图上点过两个点就直接按手动点测距（自动取点对不上真实目标时用） ——
             if (HasManualPoints)
@@ -113,7 +117,7 @@ namespace VisionToolDemo.Vision.Tasks
                     (PointA.X + PointB.X) / 2 - 40, (PointA.Y + PointB.Y) / 2 - 8, Scalar.Yellow);
                 DrawText(dst, string.Format("dx {0:F2}  dy {1:F2}  ang {2:F2}deg", DeltaX, DeltaY, AngleDeg),
                     6, 20, Scalar.LimeGreen);
-                JudgeTolerance(Distance, Pv(paramValues, 6), Pv(paramValues, 7));
+                JudgeTolerance(Distance, pp.TolerancePx, pp.ToleranceMicron);
                 if (TolState == ResultState.Ng)
                     DrawText(dst, string.Format("NG: 距离 {0} > {1}", Unit(Distance), TolLimitText()),
                         6, 40, Scalar.Red);
@@ -121,9 +125,9 @@ namespace VisionToolDemo.Vision.Tasks
                     Unit(Distance), DeltaX, DeltaY, AngleDeg, TolSuffix());
                 return dst;
             }
-            int threshold = paramValues[0], polarity = paramValues[1], feature = paramValues[2];
-            double splitPct = paramValues[3];
-            double minAreaPct = paramValues[4];
+            int threshold = pp.Threshold, polarity = pp.Polarity, feature = pp.FeaturePoint;
+            double splitPct = pp.SplitPercent;
+            double minAreaPct = pp.MinAreaPercent;
 
             using Mat gray = VisionHelper.ToGray(srcMat);
             using Mat bin = new();

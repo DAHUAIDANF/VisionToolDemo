@@ -135,7 +135,7 @@ public static class TypedBridge
 
 ## 5. P2 完成记录与 P3 规范（硬条款）
 
-### 5.1 P2：高参算子迁移已收口（14 个）
+### 5.1 P2：高参算子迁移已收口（17 个）
 
 按"只换取值段、算法主体与参数顺序不动"的口径，以下算子已改走 `ParamCodec.FromValues<T>`：
 
@@ -155,6 +155,9 @@ public static class TypedBridge
 | 椭圆拟合 | 10 | 手动画点分支只存过 6 项，后 4 项补齐 |
 | 直线度 | 9 | 手动画点跳过取样槽位，公差 7/8 与当量 6 照常生效 |
 | 涂抹 | 9 | 笔刷半径保留 `Math.Max(1, …)`（代码兜底比参数表 `Min=2` 更宽松，不能收紧） |
+| 圆度 | 9 | 与直线度同族参数表；`Pv(paramValues, 7/8)` 换成 `rp.TolerancePx/ToleranceMicron`（补齐语义与 Pv 的"缺项取 0"一致） |
+| 平面度 | 9 | 同上；老配方只有前 6 位时，当量与两级公差补齐为 0（=不判），与旧行为逐行等价 |
+| 点到点距离 | 8 | 手动点分支只用 5~7（当量+两级公差），0~4 是自动取点的分割参数；两处 `JudgeTolerance` 同源 |
 
 迁移中反复出现的一类坑：**参数表的下限不代表代码的下限**。涂抹半径 `Min=2` 但代码兜 1；这类地方必须按「逐行等价」保留原兜底，不能"顺手"让编解码统一。
 
@@ -197,7 +200,7 @@ public sealed class BlurTask : TypedVisionTask<BlurParams>
 `dotnet test` 在 Linux 云端跑不起来（缺 `Microsoft.WindowsDesktop.App 8.0.0`），因此每条迁移都用同一套离线验证：
 
 - `VisionToolDemo.Tests/ParamCodecTests.cs`：xUnit 真用例，随 CI 在 Windows 上跑。
-- `/tmp/pcheck`（不入库）：脚本从算子源码解析参数表（展开 `..RoiRegion.ParamDescs()`）生成**影子算子**，配合真实 `ParamCodec` 在 Linux console 真跑。当前覆盖 14 个算子 + 基类转接，**101 项断言**。
+- `/tmp/pcheck`（不入库）：脚本从算子源码解析参数表（展开 `..RoiRegion.ParamDescs()`）生成**影子算子**，配合真实 `ParamCodec` 在 Linux console 真跑。当前覆盖 14 个算子 + 基类转接，**101 项断言**（另有 3 个新迁算子改由 CI 的 `ParamCodecTests` 真跑）。
 - 槽位语义顺序靠脚本比对「record 注释里的中文名」与「算子 `ParamName` 序列」，机器只能钉形状/类型/默认值/向后兼容。
 
 ### 5.4 下一步
