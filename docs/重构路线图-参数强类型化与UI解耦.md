@@ -218,15 +218,19 @@ public sealed class BlurTask : TypedVisionTask<BlurParams>
 - 关键一致性：面板的夹取/取奇调的是 `ParamCodec.Normalize`，与执行路径**同一套规则**。原来面板与执行各写一份，典型症状是"面板能填偶数核，运行后实际用的是奇数"，现在不可能发生。
 - 浏览模式（算子库预览、还没入链）下，补齐后的数组经 `SyncBrowserValues` 交回 `_browserValues`，保证面板编的与预览执行读的是**同一份引用**。
 
-### 6.2 没做完的部分（诚实记录）
+### 6.2 U1b：参数行渲染搬进 XAML（已完）
 
-- `PipelinePage.xaml.cs` 行数 2610 → 2614，**没下降**。原因：控件创建（Slider/TextBox/按钮/Grid 布局）仍在 View，这次只搬了逻辑。要真正减行数得做 U1b：`ItemsControl` + `DataTemplate`，把参数行渲染交给 XAML。
-- 因此 U1 的验收口径改成两条而不是一条：
-  1. 逻辑层可单测（`ParameterEditorViewModelTests` 7 个用例）；
-  2. code-behind 里不再出现参数夹取算术（已达成，`grep "Math.Max(def.Min" PipelinePage.xaml.cs` 为空）。
-- 目标 `<1200 行` 留到 U1b/U2/U3 一起算。
+- 结构：`ParamHost` 拆成 `ParamHintHost`（StackPanel，留给掩膜/涂抹/几何这些"视图专用一次性提示条"）+ `ParamRowsHost`（`ItemsControl`，`GroupStyle.HeaderTemplate` 显示组名，`ItemTemplateSelector` 选模板）。
+- 行模板：`NumberParamRowTemplate`（标签 + 人话值 + 可选「← 用图上框选填充 ROI」+ 滑块/输入框，宽跨度 >400 自动切输入框）、`TextParamRowTemplate`（多行文本框）。模板绑定名与 `ParamRowViewModel` 公开成员一一对应，已人工逐项核对（`check_mvvm_bindings.py` 会剔除 `DataTemplate`，抓不到模板内绑定名）。
+- 分组：`CollectionViewSource.GetDefaultView(rows)` → `ListCollectionView.GroupDescriptions` 每次重建先 `Clear()` 再 `Add`，避免重复进入同一算子时组头翻倍。
+- ROI 填充按钮：code-behind 新增 `_paramStep` 记住当前编辑步，`RoiFill_Click` 调 `FillRoiFromSelection(step)` 后遍历 `ParamsVm.Rows` 逐个 `Refresh()`，让界面读到成对更新后的同一份参数数组。
+- 焦点刷新链摘要：原来每重建一次面板就给每个分组挂一次 `LostFocus`，改为构造时给 `ParamRowsHost` 挂一次（冒泡覆盖所有子控件）。
+- `ParamRowViewModel` 实现 `INotifyPropertyChanged`，暴露 `Label/HelpText/ValueLineText/Min/Max/IsSlider/IsWideInput/ShowRoiFill/NumberText/SliderValue/Text`；`SetNumber` 走 `ParamCodec.Normalize`（与执行路径同一套夹取/取奇），写回后 `RaiseAll()` 回显生效值。
+
+**行数变化（实测）**：`PipelinePage.xaml.cs` 2614 → **2470 行**（−144）。删掉 `AddParamRow` 局部函数（约 170 行）、分组渲染循环与随之失去使用者的 `ParamValueLine`/`_syncing`。控件创建真正交给 XAML 后行数才降，这是 U1a 没做到的部分。
 
 ### 6.3 风险与已知限制
 
-- `ParameterEditorViewModelTests` 只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端只验证了编译与静态检查，**用例执行结果待 CI 或本机确认**。
+- `ParameterEditorViewModelTests`（7 个）只能在 Windows 上跑（测试工程引用 WPF 主工程，Linux 云端缺 `Microsoft.WindowsDesktop.App`）。本轮在云端验证的是三工程编译（0 错误 0 警告）+ 四项静态检查通过，**用例执行结果待 CI 或本机确认**。
 - `ParamsVm` 是页面级单例：一次只服务一个算子的面板。多标签同时编辑不在当前 UI 模型内（原本也不支持），不引入新约束。
+- 数字输入框用 `UpdateSourceTrigger=PropertyChanged`：输入过程中被夹取的值会立刻回显（如上限 10 时输入 12 显示 10），属预期；空串不写回，旧值保留。

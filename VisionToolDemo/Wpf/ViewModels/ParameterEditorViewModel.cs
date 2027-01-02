@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using VisionToolDemo.Vision;
 using VisionToolDemo.Vision.Params;
 using VisionToolDemo.Vision.Automation;
 using VisionToolDemo.Vision.Tasks;
+using VisionToolDemo.Wpf;
 
 namespace VisionToolDemo.Wpf.ViewModels
 {
@@ -26,16 +29,21 @@ namespace VisionToolDemo.Wpf.ViewModels
         void SyncBrowserValues(int[] values);
     }
 
-    /// <summary>参数面板里的一行。</summary>
-    public sealed class ParamRowViewModel
+    /// <summary>参数面板里的一行（可直接绑定到 DataTemplate）。</summary>
+    public sealed class ParamRowViewModel : INotifyPropertyChanged
     {
-        public ParamRowViewModel(TaskParamDesc def, int index, string group, bool virtualRoi)
+        private readonly ParameterEditorViewModel _owner;
+
+        public ParamRowViewModel(ParameterEditorViewModel owner, TaskParamDesc def, int index, string group, bool virtualRoi)
         {
+            _owner = owner;
             Def = def ?? throw new ArgumentNullException(nameof(def));
             Index = index;
             Group = group ?? "常规";
             IsVirtualRoi = virtualRoi;
         }
+
+        public event PropertyChangedEventHandler PropertyChanged;
 
         /// <summary>参数定义（名字/范围/默认值/格式/提示都是它）</summary>
         public TaskParamDesc Def { get; }
@@ -53,6 +61,89 @@ namespace VisionToolDemo.Wpf.ViewModels
         public bool IsText => Def.TextDefault != null;
 
         public string Name => Def.ParamName;
+
+        // ---------- 绑定给控件用 ----------
+
+        /// <summary>参数名标签（含取值图例）</summary>
+        public string Label => ParamDisplay.LabelText(Def);
+
+        /// <summary>悬停说明（范围/默认/图例/算子提示，永远有内容）</summary>
+        public string HelpText => ParamDisplay.HelpText(Def);
+
+        /// <summary>当前值的人话（"形态学核 = 11"）</summary>
+        public string ValueLineText => _owner != null ? _owner.ValueLine(this) : "";
+
+        /// <summary>滑块范围（Slider 要 double）</summary>
+        public double Min => Def.Min;
+        public double Max => Def.Max;
+
+        /// <summary>参数跨度大用输入框，小用滑块（与原来 >400 的分界一致）</summary>
+        public bool IsSlider => !IsText && Def.Max - Def.Min <= 400;
+        public bool IsWideInput => !IsText && !IsSlider;
+
+        /// <summary>算子级 ROI 的「启用区域」行才显示"用图上框选填充"按钮</summary>
+        public bool ShowRoiFill => !IsText && Def.ParamName != null && Def.ParamName.StartsWith("启用区域");
+
+        /// <summary>输入框里的文本（双向：写回走 owner.SetNumber，夹取后回显生效值）</summary>
+        public string NumberText
+        {
+            get
+            {
+                int v = _owner != null && _owner.Values != null && Index >= 0 && Index < _owner.Values.Length
+                    ? _owner.Values[Index] : Def.DefaultValue;
+                return v.ToString(CultureInfo.InvariantCulture);
+            }
+            set
+            {
+                if (_owner == null || IsText) return;
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int raw)) return;
+                _owner.SetNumber(this, raw);
+                RaiseAll();
+            }
+        }
+
+        /// <summary>滑块值（双向；夹取/取奇后回显生效值）</summary>
+        public double SliderValue
+        {
+            get
+            {
+                int v = _owner != null && _owner.Values != null && Index >= 0 && Index < _owner.Values.Length
+                    ? _owner.Values[Index] : Def.DefaultValue;
+                return v;
+            }
+            set
+            {
+                if (_owner == null || IsText) return;
+                _owner.SetNumber(this, (int)Math.Round(value));
+                RaiseAll();
+            }
+        }
+
+        /// <summary>文本槽位内容（双向：写回走 owner.SetText）</summary>
+        public string Text
+        {
+            get => _owner != null ? _owner.TextOf(this) : (Def.TextDefault ?? "");
+            set
+            {
+                if (_owner == null || !IsText) return;
+                _owner.SetText(this, value);
+                Raise(nameof(Text));
+            }
+        }
+
+        /// <summary>值被夹取/改写后，界面要同步的三处</summary>
+        private void RaiseAll()
+        {
+            Raise(nameof(NumberText));
+            Raise(nameof(SliderValue));
+            Raise(nameof(ValueLineText));
+        }
+
+        private void Raise(string name)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+        /// <summary>外部（比如"用图上框选填充 ROI"）改了值之后让界面刷新</summary>
+        public void Refresh() => RaiseAll();
     }
 
     /// <summary>
@@ -115,14 +206,14 @@ namespace VisionToolDemo.Wpf.ViewModels
             }
 
             for (int i = 0; i < defs.Length; i++)
-                _rows.Add(new ParamRowViewModel(defs[i], i, ParamGroups.GroupOf(defs[i]), false));
+                _rows.Add(new ParamRowViewModel(this, defs[i], i, ParamGroups.GroupOf(defs[i]), false));
 
             // 包装型算子级 ROI：ParamDescriptions 里没有这 5 项，面板虚拟追加，位置在参数数组末尾
             if (roiTotal > 0 && !RoiRegion.HasBuiltInRoi(defs))
             {
                 TaskParamDesc[] roiDefs = RoiRegion.ParamDescs();
                 for (int k = 0; k < roiDefs.Length; k++)
-                    _rows.Add(new ParamRowViewModel(roiDefs[k], defs.Length + k, "ROI 区域", true));
+                    _rows.Add(new ParamRowViewModel(this, roiDefs[k], defs.Length + k, "ROI 区域", true));
             }
             return _rows;
         }

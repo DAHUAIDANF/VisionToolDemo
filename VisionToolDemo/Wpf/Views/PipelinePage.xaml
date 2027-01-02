@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="VisionToolDemo.Wpf.Views.PipelinePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:VisionToolDemo.Wpf.Views"
              Background="{DynamicResource Bg}" Focusable="True">
 
         <UserControl.Resources>
@@ -8,6 +9,42 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/VisionToolDemo;component/Wpf/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+            <!-- 参数行（数字）：标签 + 人话值 + 可选「用图上框选填充 ROI」+ 滑块/输入框。
+                 夹取与取奇在 ParameterEditorViewModel.SetNumber 里做，这里只负责显示与双向绑定。 -->
+            <DataTemplate x:Key="NumberParamRowTemplate">
+                <StackPanel Margin="0,0,0,8" ToolTip="{Binding HelpText}">
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource DimText}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ValueLineText}" Style="{StaticResource MonoText}"
+                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                    <Button Content="← 用图上框选填充 ROI" Style="{StaticResource FlatButton}"
+                            Margin="0,4,0,0" Padding="8,2" FontSize="11" HorizontalAlignment="Left"
+                            Visibility="{Binding ShowRoiFill, Converter={StaticResource BoolToVis}}"
+                            Click="RoiFill_Click" />
+                    <TextBox Text="{Binding NumberText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Visibility="{Binding IsWideInput, Converter={StaticResource BoolToVis}}" />
+                    <Grid Visibility="{Binding IsSlider, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="70" />
+                        </Grid.ColumnDefinitions>
+                        <Slider Minimum="{Binding Min}" Maximum="{Binding Max}" TickFrequency="1"
+                                IsSnapToTickEnabled="True" Value="{Binding SliderValue, Mode=TwoWay}" />
+                        <TextBox Grid.Column="1" Margin="6,0,0,0"
+                                 Text="{Binding NumberText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                </StackPanel>
+            </DataTemplate>
+
+            <!-- 参数行（文本）：内容存 ChainStep.Texts / 算子 NodeText，不进参数数组 -->
+            <DataTemplate x:Key="TextParamRowTemplate">
+                <StackPanel Margin="0,0,0,8" ToolTip="{Binding HelpText}">
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource DimText}" TextWrapping="Wrap" />
+                    <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Margin="0,4,0,0" Padding="6,3" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="30" />
+                </StackPanel>
+            </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
     <DockPanel>
@@ -220,7 +257,26 @@
                             <StackPanel x:Name="TemplateHost" />
                             <StackPanel x:Name="ModelHost" />
                             <StackPanel x:Name="TrackHost" />
-                            <StackPanel x:Name="ParamHost" />
+                            <!-- 特殊算子的面板顶部说明与按钮（掩膜/涂抹/几何），由 code-behind 构建 -->
+                            <StackPanel x:Name="ParamHintHost" />
+
+                            <!-- 参数行：按 Group 分组渲染；行模板由 ParamRowTemplateSelector 选数字/文本 -->
+                            <ItemsControl x:Name="ParamRowsHost">
+                                <ItemsControl.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource SectionHeader}"
+                                                           Margin="0,6,0,0" />
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ItemsControl.GroupStyle>
+                                <ItemsControl.ItemTemplateSelector>
+                                    <views:ParamRowTemplateSelector TextTemplate="{StaticResource TextParamRowTemplate}"
+                                                                    NumberTemplate="{StaticResource NumberParamRowTemplate}" />
+                                </ItemsControl.ItemTemplateSelector>
+                            </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
