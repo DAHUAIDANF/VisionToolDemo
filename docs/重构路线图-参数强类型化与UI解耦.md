@@ -130,3 +130,77 @@ public static class TypedBridge
 - `.github/workflows/ci.yml`：Windows runner，还原 → 编译主工程/测试工程/基准工程 → `dotnet test` → 三个静态检查脚本 → 上传 trx。分支限 `master`、`operators-structured-results`，PR 与手动也可触发。
 - `VisionToolDemo.Benchmarks/`：BenchmarkDotNet 0.14，`Job.ShortRun`，`MemoryDiagnoser`，Markdown 导出；6 个单步基准 + 1 条典型 5 步链；参数取算子默认值；固定种子生成 1920×1080 图（含矩形/圆孔/亮边特征）。
 - 基准**不进 CI 执行**，只在 CI 编译（防止被改坏，也不拖慢每次推送）。
+
+---
+
+## 5. P2 完成记录与 P3 规范（硬条款）
+
+### 5.1 P2：高参算子迁移已收口（14 个）
+
+按"只换取值段、算法主体与参数顺序不动"的口径，以下算子已改走 `ParamCodec.FromValues<T>`：
+
+| 算子 | 槽位 | 备注意点 |
+|---|---|---|
+| 字符识别OCR | 16 | 四代老配方（12/13/14/15 项）短数组补齐 |
+| 深度学习推理 | 14 | 4~8 位是 `RoiRegion.ParamDescs()` 用集合表达式 spread 进来的 ROI |
+| 畸变校正 | 12 | `/1e6`、`/100` 换算留原位 |
+| 字符校验OCV | 12 | 原手写 `Math.Clamp` 与参数表重复，已删除 |
+| 表面划伤检测 | 11 | 线性度 `/100`、像素当量 `/1000`、结构元强制奇数留原位 |
+| 鼠标点击 | 11 | 后 3 项（变量模式/随机偏移/半径）老配方补齐 0/0/5 |
+| 定位算子 | 10 | 「角度上下限反了就互换」留原位（业务规则，不是夹取） |
+| 脏污坏点检测 | 10 | 形态学核取奇、「最大面积不小于最小面积」留原位 |
+| 异物偏位检测 | 10 | 像素当量 `/1000` 留原位 |
+| 平行垂直度 | 10 | 手动画线分支与自动取样分支共用一份参数 |
+| Lens缺陷检测 | 10 | 背景核取奇留原位 |
+| 椭圆拟合 | 10 | 手动画点分支只存过 6 项，后 4 项补齐 |
+| 直线度 | 9 | 手动画点跳过取样槽位，公差 7/8 与当量 6 照常生效 |
+| 涂抹 | 9 | 笔刷半径保留 `Math.Max(1, …)`（代码兜底比参数表 `Min=2` 更宽松，不能收紧） |
+
+迁移中反复出现的一类坑：**参数表的下限不代表代码的下限**。涂抹半径 `Min=2` 但代码兜 1；这类地方必须按「逐行等价」保留原兜底，不能"顺手"让编解码统一。
+
+### 5.2 P3：新算子只走强类型入口（硬条款）
+
+三条规则，全部由 CI 与基类强制，不靠自觉：
+
+1. **新算子继承 `TypedVisionTask<TParams>`**：子类只写 `ExecuteTyped(Mat, TParams)`，`Execute(Mat, int[])` 由基类转接。夹取、取奇、短数组补齐、形状早抛四处逻辑只在 `ParamCodec` 一处。
+2. **已接入强类型的算子不许再按索引读 `paramValues`**：`tools/check_typed_entry.py` 扫描 `Vision/Tasks`、`Vision/Automation`，命中 `paramValues[` 或 `paramValues.Length`（跳过注释行）即判违规，CI 红。
+3. **文本参数不进 `int[]`**：需要文本的算子照旧实现 `IStringParamTask`，由链运行器在 `Execute` 前注入 `NodeText`；record 里的文本槽位在编解码中恒为 `""`。
+
+示例（可直接复制，20 行）：
+
+```csharp
+public sealed record BlurParams(int Kernel, int SigmaX100) : ITaskParams;
+
+public sealed class BlurTask : TypedVisionTask<BlurParams>
+{
+    public override string TaskName => "自定义模糊";
+    public override TaskParamDesc[] ParamDescriptions => new[]
+    {
+        new TaskParamDesc { ParamName = "核大小", Min = 3, Max = 31, DefaultValue = 5,
+                            ForceOdd = true, DisplayFormat = "k:{0}", Tip = "必须为奇数" },
+        new TaskParamDesc { ParamName = "σ×100", Min = 0, Max = 1000, DefaultValue = 0,
+                            DisplayFormat = "σ:{0}/100", Tip = "0=按核大小自动" },
+    };
+
+    protected override Mat ExecuteTyped(Mat srcMat, BlurParams p)
+    {
+        if (srcMat == null || srcMat.Empty()) return new Mat();
+        var dst = new Mat();
+        Cv2.GaussianBlur(srcMat, dst, new Size(p.Kernel, p.Kernel), p.SigmaX100 / 100.0);
+        return dst;
+    }
+}
+```
+
+### 5.3 验证手段（云端无 Windows 运行时下的替代）
+
+`dotnet test` 在 Linux 云端跑不起来（缺 `Microsoft.WindowsDesktop.App 8.0.0`），因此每条迁移都用同一套离线验证：
+
+- `VisionToolDemo.Tests/ParamCodecTests.cs`：xUnit 真用例，随 CI 在 Windows 上跑。
+- `/tmp/pcheck`（不入库）：脚本从算子源码解析参数表（展开 `..RoiRegion.ParamDescs()`）生成**影子算子**，配合真实 `ParamCodec` 在 Linux console 真跑。当前覆盖 14 个算子 + 基类转接，**101 项断言**。
+- 槽位语义顺序靠脚本比对「record 注释里的中文名」与「算子 `ParamName` 序列」，机器只能钉形状/类型/默认值/向后兼容。
+
+### 5.4 下一步
+
+- U1：`ParameterEditorViewModel`（参数面板从 `PipelinePage.xaml.cs` 拆出，约 40% 体量）。
+- P4（可选）：参数面板改为从 record 元数据生成控件，届时 U1 与 P4 合并做，避免写两遍。

@@ -66,6 +66,11 @@ jobs:
       - name: 静态检查：内存泄漏风险
         run: python tools/check_memory_leaks.py
 
+      # P3 守卫：已接入强类型层的算子不许再按索引读 paramValues，
+      # 否则短数组补齐/夹取/取奇会漏掉，正是强类型化要消灭的错位来源。
+      - name: 静态检查：强类型入口守卫
+        run: python tools/check_typed_entry.py
+
       - name: 上传测试报告
         if: always()
         uses: actions/upload-artifact@v4
